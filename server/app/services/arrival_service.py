@@ -502,7 +502,7 @@ class ArrivalService:
     ) -> bool:
         """실시간 그룹은 방면 이름으로, 시간표 그룹(방면 없음)은 그 방면 쪽 방향으로 맞춘다."""
         if group.towards:
-            return self._index.same_station(group.towards, towards)
+            return self._index.same_station(group.towards, towards, group.line)
         if group.source != "timetable":
             return False
         target = self._index.resolve(towards, line or group.line)

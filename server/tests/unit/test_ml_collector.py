@@ -318,13 +318,25 @@ def test_main_without_keys_fails_clearly(tmp_path, monkeypatch, capsys):
 
 @respx.mock
 def test_station_on_a_line_missing_from_our_table_still_maps_by_name(http, store, index, clock):
-    # 역 DB에는 창동이 4호선으로만 있다. 이름으로 찾은 역을 그대로 잇는다(설계 §2.4).
+    # 역사마스터에는 창동이 4호선으로만 있다. 서울시 역 정보에 1호선이 있으니 그 역에 잇는다.
     def mutate(body: dict) -> None:
         body["realtimePositionList"][0].update(statnId="1001000116", statnNm="창동")
 
     respx.get(POSITION_URL).mock(return_value=fixture_response("seoul_position_line5", mutate))
     _collector(http, store, index, clock).poll_line("1호선")
     assert store.known_stations("1호선")["1001000116"] == index.resolve("창동", "1호선").id
+
+
+@respx.mock
+def test_name_shared_by_two_lines_maps_to_the_station_on_this_line(http, store, index, clock):
+    # 위치 API는 7호선 이수를 "총신대입구(이수)"로 부른다. 4호선 총신대입구에 이으면 운행표의
+    # 7호선에서 이수가 빠져, 이수에서 타거나 내리는 경로가 나오지 않는다(2026-12-18).
+    def mutate(body: dict) -> None:
+        body["realtimePositionList"][0].update(statnId="1007000736", statnNm="총신대입구(이수)")
+
+    respx.get(POSITION_URL).mock(return_value=fixture_response("seoul_position_line5", mutate))
+    _collector(http, store, index, clock).poll_line("7호선")
+    assert store.known_stations("7호선")["1007000736"] == "이수"
 
 
 def test_restart_reconnects_stations_that_resolve_now(http, store, index, clock):

@@ -360,7 +360,14 @@ class ArrivalService:
                     continue  # 이 역에서 끝나는 열차는 탈 수 없다(서울역 공항철도 "서울행")
                 if dest in BRANCH_SKIP.get((station.id, line), frozenset()):
                     continue  # 이 역을 지나지 않는 본선 열차(관리자 안내)
-                key = (line, arrival_direction(item), towards)
+                direction = arrival_direction(item)
+                if towards and self._index.same_station(towards, station.id):
+                    # 예전 종착역(인천공항1터미널·종합운동장)은 연장 구간 쪽 열차의 방면이 이 역
+                    # 자신으로 온다. 그 방향의 다음 역으로 바꾼다(모르면 그대로 둔다).
+                    next_id = self._index.neighbor(station.id, line, direction)
+                    found = self._index.get(next_id) if next_id else None
+                    towards = found.name if found else towards
+                key = (line, direction, towards)
                 trains = grouped.setdefault(key, [])
                 message = str(item.get("arvlMsg2") or "")
                 if is_departed(message):

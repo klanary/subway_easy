@@ -6,6 +6,8 @@
 - 조회한 역이 아닌 역의 행이 섞여 올 수 있다(인천 예술회관에서 김포공항·신창 열차).
 - 이 역에서 끝나는 열차(서울역 공항철도 "서울행")는 탈 수 없다.
 - 같은 열차가 두 행(도착·출발 등)으로 올 수 있다.
+- 예전 종착역(인천공항1터미널·종합운동장)은 연장 구간 쪽 열차의 방면을 그 역 자신으로 준다
+  (2026-12-18 실제 응답 "인천공항2터미널행 - 인천공항1터미널방면").
 """
 
 import json
@@ -284,3 +286,63 @@ async def test_time_picker_keeps_mainline_neighbors_at_branch_stations(client, r
         "대림",
         "문래",
     )
+
+
+# 연장 전 종착역이라 연장 구간 쪽 열차의 방면이 그 역 자신으로 온다(2026-12-18 실제 응답).
+# 공항철도 응답의 상행은 실제 하행이다.
+FORMER_TERMINAL_ROWS = {
+    "인천공항1터미널": toward(
+        "1065", "상행", "인천공항2터미널", "인천공항1터미널", "인천공항1터미널", "A2"
+    ),
+    "종합운동장": toward("1009", "상행", "중앙보훈병원", "종합운동장", "종합운동장", "N1"),
+}
+
+
+def heading(body, line, direction):
+    group = next(g for g in body["groups"] if (g["line"], g["direction"]) == (line, direction))
+    return group["towards"], group["prevStation"], group["nextStation"]
+
+
+async def test_heading_at_former_terminals_is_the_next_station(client, respx_mock):
+    # 묶음 제목이 "인천공항1터미널 방면"처럼 그 역 자신이면 어느 쪽 열차인지 알 수 없다.
+    for name, row in FORMER_TERMINAL_ROWS.items():
+        answer(respx_mock, name, [row])
+    airport = (await client.get(ARRIVALS.format("인천공항1터미널"))).json()
+    sports = (await client.get(ARRIVALS.format("종합운동장"))).json()
+    assert heading(airport, "공항철도", "하행") == (
+        "인천공항2터미널",
+        "공항화물청사",
+        "인천공항2터미널",
+    )
+    assert heading(sports, "9호선", "상행") == ("삼전", "봉은사", "삼전")
+
+
+async def test_waiting_from_a_route_finds_trains_at_former_terminals(client, respx_mock):
+    # 경로의 첫 탈 곳은 방면을 다음 정차역 이름으로 보낸다. 묶음의 방면이 그 역 자신이면
+    # 방면 거르기에서 빠져 기다리는 화면에 열차가 하나도 나오지 않는다.
+    for name, row in FORMER_TERMINAL_ROWS.items():
+        answer(respx_mock, name, [row])
+    airport = await client.get(
+        ARRIVALS.format("인천공항1터미널"),
+        params={"line": "공항철도", "towards": "인천공항2터미널"},
+    )
+    sports = await client.get(
+        ARRIVALS.format("종합운동장"), params={"line": "9호선", "towards": "삼전"}
+    )
+    assert trains(airport.json(), "공항철도", "하행") == ["인천공항2터미널"]
+    assert trains(sports.json(), "9호선", "상행") == ["중앙보훈병원"]
+
+
+async def test_time_picker_heading_at_former_terminals(client, respx_mock):
+    exact = {"barvlDt": "300"}  # 초 단위 열차라야 [시각 선택] 묶음에 들어간다
+    for name, row in FORMER_TERMINAL_ROWS.items():
+        answer(respx_mock, name, [{**row, **exact}])
+    at = {"at": (NOW + timedelta(minutes=2)).isoformat()}
+    airport = (await client.get(ARRIVALS.format("인천공항1터미널"), params=at)).json()
+    sports = (await client.get(ARRIVALS.format("종합운동장"), params=at)).json()
+    assert heading(airport, "공항철도", "하행") == (
+        "인천공항2터미널",
+        "공항화물청사",
+        "인천공항2터미널",
+    )
+    assert heading(sports, "9호선", "상행") == ("삼전", "봉은사", "삼전")

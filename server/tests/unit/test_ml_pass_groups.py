@@ -92,12 +92,25 @@ def test_station_times_use_the_last_five_days():
 
 
 def test_station_seen_on_less_than_half_of_the_days_is_left_out():
-    days = weekdays(6)
+    # 역도 시각·행선지처럼 묶음이 보인 최근 5일로 정한다(설계 §6.4 넷째 규칙, 최종 리뷰).
     five = (*ABCD, "E")
-    rare = daily(days[:2], H8, stations=five) + daily(days[2:], H8)  # E는 엿새 중 이틀
+    days = weekdays(6)
+    rare = daily(days[:2], H8, stations=five) + daily(days[2:], H8)  # 최근 5일 중 E는 하루
     assert "E" not in group(rare)[0].stations
-    half = daily(days[:3], H8, stations=five) + daily(days[3:], H8)  # E는 엿새 중 사흘
+    days = weekdays(4)
+    half = daily(days[:2], H8, stations=five) + daily(days[2:], H8)  # 나흘 중 E는 이틀
     assert group(half)[0].stations["E"] == H8 + 4 * HOP
+
+
+def test_stations_follow_a_destination_change():
+    # 광교행이던 열차가 정자행으로 바뀌면, 행선지와 함께 정자 너머의 역도 빠져야 한다.
+    # 옛 날이 더 많아도 정자 너머 역이 옛 시각으로 남으면 안 된다(2026-12-18 최종 리뷰).
+    days = weekdays(10)
+    old = daily(days[:6], H8, prefix="o", stations=("A", "B", "C", "D", "E"), dest="F행")
+    new = daily(days[6:], H8, prefix="n", stations=("A", "B", "C"), dest="D행")  # D가 새 종착역
+    [g] = group(old + new)
+    assert g.dest_name == "D행"
+    assert g.stations == {"A": H8, "B": H8 + HOP, "C": H8 + 2 * HOP}
 
 
 def test_lonely_last_run_is_dropped():

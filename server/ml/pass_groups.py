@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 MIN_PASS_DEPARTURES = 3  # 출발이 이보다 적은 운행은 뺀다
 SAME_RUN_SEC = 240  # 기준 시각이 이 안이면 같은 운행으로 본다
-RECENT_DAYS = 5  # 역 시각과 행선지는 묶음이 보인 최근 이만큼의 날로 정한다
+RECENT_DAYS = 5  # 역과 그 시각, 행선지는 묶음이 보인 최근 이만큼의 날로 정한다
 LONELY_SEC = 1_800  # 앞뒤 묶음이 모두 이보다 멀면 따로 떨어진 운행으로 보고 뺀다
 
 RunKey = tuple[date, str]  # (운행일, 운행 이름)
@@ -131,18 +131,22 @@ def _join_days(by_day: dict[date, list[tuple[float, str]]]) -> list[list[Member]
 def _shape(
     members: list[Member], runs: dict[RunKey, dict[str, "Departure"]]
 ) -> tuple[dict[str, int], str | None]:
-    """묶음의 역별 출발 시각과 행선지. 최근 5일로 정하고, 절반이 안 되는 날에만 보인 역은 뺀다."""
-    members = sorted(members, key=lambda m: m[1])
-    seen: dict[str, list[int]] = defaultdict(list)  # 역 → 날짜순 출발 시각(하루 하나)
-    for _, day, name in members:
+    """묶음의 역별 출발 시각과 행선지를 묶음이 보인 최근 5일로 정한다(설계 §6.4 넷째 규칙).
+
+    그 5일의 절반이 안 되는 날에만 보인 역은 뺀다. 역도 행선지와 같은 날들로 정해야, 행선지가
+    바뀐 뒤(광교행 → 정자행) 새 종착역 너머의 역이 옛 시각으로 남지 않는다(최종 리뷰).
+    """
+    recent = sorted(members, key=lambda m: m[1])[-RECENT_DAYS:]
+    seen: dict[str, list[int]] = defaultdict(list)  # 역 → 출발 시각(하루 하나)
+    for _, day, name in recent:
         for statn, p in runs[(day, name)].items():
             seen[statn].append(p.secs)
     stations = {
-        statn: round(statistics.median(secs[-RECENT_DAYS:]))
+        statn: round(statistics.median(secs))
         for statn, secs in sorted(seen.items())
-        if len(secs) * 2 >= len(members)
+        if len(secs) * 2 >= len(recent)
     }
-    dests = Counter(_common_dest(runs[(day, name)]) for _, day, name in members[-RECENT_DAYS:])
+    dests = Counter(_common_dest(runs[(day, name)]) for _, day, name in recent)
     return stations, dests.most_common(1)[0][0]
 
 

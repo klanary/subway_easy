@@ -206,3 +206,51 @@ async def test_airport_line_fills_only_the_missing_side(client, respx_mock, serv
     assert [t["destination"] for t in airport["상행"]["trains"]] == ["서울"]
     assert airport["하행"]["source"] == "measured"
     assert [t["destination"] for t in airport["하행"]["trains"]] == ["인천공항2터미널"]
+
+
+def toward(subway_id, updn, dest, statn, towards, no, **ids):
+    """방면을 정해 준 실시간 행(성수·신도림처럼 한 방향에 방면이 둘인 역)."""
+    row = item(subway_id, updn, dest, statn, no=no)
+    row["trainLineNm"] = f"{dest}행 - {towards}방면"
+    row.update(ids)
+    return row
+
+
+def neighbors(body, towards):
+    group = next(g for g in body["groups"] if g["towards"] == towards)
+    return group["prevStation"], group["nextStation"]
+
+
+SEONGSU_ROWS = [
+    toward(
+        "1002", "내선", "신설동", "성수", "용답", "B1", statnId="1002000211", statnTid="1002002111"
+    ),
+    toward(
+        "1002", "외선", "시청", "성수", "뚝섬", "M1", statnId="1002000211", statnTid="1002000210"
+    ),
+]
+SINDORIM_ROWS = [
+    toward("1002", "내선", "까치산", "신도림", "도림천", "B2"),
+    toward("1002", "내선", "시청", "신도림", "문래", "M2"),
+]
+
+
+async def test_branch_train_shows_branch_neighbors(client, respx_mock):
+    # 성수·신도림에서 출발하는 지선 열차는 본선과 같은 방향 이름을 쓴다. 방향만 보고 이웃 역을
+    # 붙이면 다음 역이 본선 역(뚝섬·문래)으로 나온다. 지선 열차는 이 역에서 출발해 이전 역이 없다.
+    answer(respx_mock, "성수", SEONGSU_ROWS)
+    answer(respx_mock, "신도림", SINDORIM_ROWS)
+    seongsu = (await client.get(ARRIVALS.format("성수"))).json()
+    sindorim = (await client.get(ARRIVALS.format("신도림"))).json()
+    assert neighbors(seongsu, "용답") == (None, "용답")
+    assert neighbors(sindorim, "도림천") == (None, "도림천")
+
+
+async def test_mainline_neighbors_at_branch_stations_unchanged(client, respx_mock):
+    # 지선 규칙이 같은 응답의 본선 열차까지 바꾸면 안 된다.
+    answer(respx_mock, "성수", SEONGSU_ROWS)
+    answer(respx_mock, "신도림", SINDORIM_ROWS)
+    seongsu = (await client.get(ARRIVALS.format("성수"))).json()
+    sindorim = (await client.get(ARRIVALS.format("신도림"))).json()
+    assert neighbors(seongsu, "뚝섬") == ("건대입구", "뚝섬")
+    assert neighbors(sindorim, "문래") == ("대림", "문래")

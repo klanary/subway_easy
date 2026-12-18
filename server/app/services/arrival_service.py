@@ -45,6 +45,13 @@ BRANCH_SKIP: dict[tuple[str, str], frozenset[str]] = {
     ("서울", "경의중앙선"): _GYEONGUI_MAINLINE,
     ("신촌", "경의중앙선"): _GYEONGUI_MAINLINE,
 }
+# (역, 호선) → 이 역에서 갈라지는 지선의 첫 역. 지선 열차는 본선과 같은 방향 이름을 써서
+# 방향만으로는 다음 역을 알 수 없다(성수지선 용답, 까치산지선 도림천). 이 역에서 출발하는
+# 열차라 이전 역은 없다.
+BRANCH_STARTS: dict[tuple[str, str], str] = {
+    ("성수", "2호선"): "용답",
+    ("신도림", "2호선"): "도림천",
+}
 FILL_BUDGET_SEC = 3.0  # 시간표 대체 전체에 쓰는 시간 상한
 
 
@@ -453,6 +460,9 @@ class ArrivalService:
             # 세 역을 한 줄에 놓으므로 괄호 속 부기명(충정로(경기대입구))은 뺀다
             return re.sub(r"\(.*\)$", "", found.name) if found else station_id
 
+        branch = BRANCH_STARTS.get((station.id, group.line))
+        if branch and group.towards and self._index.same_station(group.towards, branch):
+            return group.model_copy(update={"prev_station": None, "next_station": name(branch)})
         return group.model_copy(
             update={
                 "prev_station": name(self._index.neighbor(station.id, group.line, opposite)),

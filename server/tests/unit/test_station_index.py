@@ -99,6 +99,28 @@ def test_real_table_resolves_position_api_names(raw, line, expected):
     assert station is not None and station.id == expected and line in station.lines
 
 
+@pytest.mark.parametrize(
+    "station_id, expected",
+    [
+        ("세종대왕릉", [("세종왕릉", None)]),
+        ("화전", [("한국항공대", None)]),
+        ("원곡", [("시우", None)]),
+        ("4.19민주묘지", [("4.19 민주묘지", None)]),
+        (
+            "올림픽공원",
+            [
+                ("올림픽공원", frozenset({"9호선"})),
+                ("올림픽공원(한국체대)", frozenset({"5호선"})),
+            ],
+        ),
+    ],
+)
+def test_real_realtime_names_of_renamed_stations(real_index, station_id, expected):
+    # 실시간 도착 API는 이 이름으로만 답한다(2026-12-18 21:05 실제 응답). 화면 이름으로 물으면
+    # 자료가 없다(INFO-200)고 하고, 올림픽공원은 9호선 열차만 준다.
+    assert real_index.realtime_queries(real_index.get(station_id)) == expected
+
+
 def test_real_neighbors_in_each_direction(real_index):
     """역 시트의 이전역·다음역(수동 검토 2026-11-22): 반대 방향의 다음 역이 이전 역."""
     assert real_index.neighbor("시청", "1호선", "상행") == "종각"

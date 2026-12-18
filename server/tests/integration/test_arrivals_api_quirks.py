@@ -95,6 +95,24 @@ async def test_sinchon_gyeongui_uses_own_name(client, respx_mock):
     assert trains(body, "2호선", "내선") == ["성수"]
 
 
+async def test_renamed_stations_ask_the_realtime_name(client, respx_mock):
+    # 실시간 도착 API는 세종대왕릉을 "세종왕릉", 올림픽공원 5호선을 "올림픽공원(한국체대)"으로만
+    # 안다(2026-12-18 실제 응답). 화면 이름으로 물으면 자료가 없다고 답한다.
+    answer(respx_mock, "세종대왕릉", [])
+    answer(respx_mock, "세종왕릉", [item("1081", "하행", "여주", "세종왕릉", no="K7")])
+    answer(respx_mock, "올림픽공원", [item("1009", "상행", "중앙보훈병원", "올림픽공원", no="N2")])
+    answer(
+        respx_mock,
+        "올림픽공원(한국체대)",
+        [item("1005", "하행", "마천", "올림픽공원(한국체대)", no="F1")],
+    )
+    sejong = (await client.get(ARRIVALS.format("세종대왕릉"))).json()
+    olympic = (await client.get(ARRIVALS.format("올림픽공원"))).json()
+    assert trains(sejong, "경강선", "하행") == ["여주"]
+    assert trains(olympic, "5호선", "하행") == ["마천"]
+    assert trains(olympic, "9호선", "상행") == ["중앙보훈병원"]
+
+
 async def test_mainline_trains_dropped_at_seoul_and_sinchon(client, respx_mock):
     """관리자 안내: 1063의 서울역·신촌에서 덕소·팔당·용문·지평·청량리·용산행은 오지 않는 열차다."""
     answer(

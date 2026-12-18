@@ -12,7 +12,7 @@ from app.core.clock import kst_from_epoch
 from app.core.errors import NotFound, UpstreamFailure
 from app.models.schemas import ArrivalGroup, ArrivalsResponse, TimetableTrain, Train
 from app.services.measured_store import MeasuredStore
-from app.services.normalize import SUBWAY_ID_TO_LINE, normalize_line
+from app.services.normalize import SUBWAY_ID_TO_LINE, arrival_direction, normalize_line
 from app.services.position_eta import estimate_arrival
 from app.services.position_service import PositionService
 from app.services.remaining_time import (
@@ -350,7 +350,7 @@ class ArrivalService:
                     continue  # 이 역에서 끝나는 열차는 탈 수 없다(서울역 공항철도 "서울행")
                 if dest in BRANCH_SKIP.get((station.id, line), frozenset()):
                     continue  # 이 역을 지나지 않는 본선 열차(관리자 안내)
-                key = (line, str(item.get("updnLine") or ""), towards)
+                key = (line, arrival_direction(item), towards)
                 trains = grouped.setdefault(key, [])
                 message = str(item.get("arvlMsg2") or "")
                 if is_departed(message):

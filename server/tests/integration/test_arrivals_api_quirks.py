@@ -8,6 +8,7 @@
 - 같은 열차가 두 행(도착·출발 등)으로 올 수 있다.
 """
 
+import json
 import re
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -17,7 +18,7 @@ import pytest
 
 from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
 from app.core.clock import KST
-from tests.helpers import fixture_response
+from tests.helpers import FIXTURES_DIR, fixture_response
 
 ARRIVALS = "/v1/stations/{}/arrivals"
 NOW = datetime(2026, 11, 22, 11, 30, 0, tzinfo=KST)
@@ -133,8 +134,9 @@ async def test_trains_ending_here_dropped(client, respx_mock):
     )
     answer(respx_mock, "서울역", [])
     body = (await client.get(ARRIVALS.format("서울"))).json()
-    assert trains(body, "공항철도", "하행") == []
-    assert trains(body, "공항철도", "상행") == ["인천공항2터미널"]
+    # 도착 API의 공항철도 방향은 반대다: "상행"으로 온 인천공항행이 실제로는 하행이다.
+    assert trains(body, "공항철도", "상행") == []
+    assert trains(body, "공항철도", "하행") == ["인천공항2터미널"]
 
 
 async def test_same_train_twice_shown_once_latest(client, respx_mock):
@@ -149,3 +151,58 @@ async def test_same_train_twice_shown_once_latest(client, respx_mock):
     body = (await client.get(ARRIVALS.format("시청"))).json()
     group = next(g for g in body["groups"] if (g["line"], g["direction"]) == ("1호선", "하행"))
     assert [t["message"] for t in group["trains"]] == ["시청 도착"]
+
+
+async def test_sillim_line_trains_are_shown(client, respx_mock):
+    # 신림선 실시간은 subwayId 1094로 온다(2026-12-17 확인). 모르는 번호라고 버리면 안 된다.
+    answer(respx_mock, "신림", [item("1094", "상행", "샛강", "신림", no="S1")])
+    body = (await client.get(ARRIVALS.format("신림"))).json()
+    assert trains(body, "신림선", "상행") == ["샛강"]
+
+
+def measured_with(services, cells: dict, stations: dict) -> None:
+    """실측 픽스처에 칸과 역 연결을 더해 서버에 넣는다."""
+    from app.services.measured import MeasuredData
+    from ml.publish import server_b1, server_b2
+
+    def load(name: str) -> dict:
+        return json.loads((FIXTURES_DIR / "measured" / name).read_text(encoding="utf-8"))
+
+    b1 = load("b1_small.json")
+    b1["cells"].update(cells)
+    b1["stations"].update(stations)
+    data = MeasuredData.from_artifacts(server_b1(b1), server_b2(load("b2_small.json")))
+    services.measured.replace(data)
+
+
+def measured_run(secs: int, dest: str) -> dict:
+    return {
+        "secs": secs,
+        "train_no": None,
+        "n_days": 3,
+        "dest_name": dest,
+        "express": 0,
+        "first_seen": "2026-11-16",
+        "last_seen": "2026-11-18",
+        "official": False,
+    }
+
+
+async def test_airport_line_fills_only_the_missing_side(client, respx_mock, services):
+    # "하행"으로 온 서울행은 실제로 상행이다. 바로잡지 않으면 상행(실측)과 하행(실시간)이
+    # 둘 다 서울행을 보여 준다. 빠진 하행만 실측의 인천공항행으로 채워야 한다.
+    measured_with(
+        services,
+        cells={
+            "3|공항철도|0|HD": [measured_run(41_760, "서울")],
+            "3|공항철도|1|HD": [measured_run(41_760, "인천공항2터미널")],
+        },
+        stations={"공항철도|HD": {"station_id": "홍대입구", "name": "홍대입구"}},
+    )
+    answer(respx_mock, "홍대입구", [item("1065", "하행", "서울", "홍대입구", no="A1")])
+    body = (await client.get(ARRIVALS.format("홍대입구"))).json()
+    airport = {g["direction"]: g for g in body["groups"] if g["line"] == "공항철도"}
+    assert airport["상행"]["source"] == "realtime"
+    assert [t["destination"] for t in airport["상행"]["trains"]] == ["서울"]
+    assert airport["하행"]["source"] == "measured"
+    assert [t["destination"] for t in airport["하행"]["trains"]] == ["인천공항2터미널"]

@@ -18,7 +18,7 @@ from urllib.parse import quote
 import httpx
 
 from app.clients.endpoints import SEOUL_REALTIME_BASE
-from app.services.normalize import SUBWAY_ID_TO_LINE
+from app.services.normalize import SUBWAY_ID_TO_LINE, arrival_direction
 from app.services.remaining_time import parse_train_line_nm
 from app.services.station_index import StationIndex
 
@@ -32,7 +32,7 @@ def collect(index: StationIndex, rows_by_api_name: dict[str, list[dict]]) -> lis
     for station in index.all():
         for item in rows_by_api_name.get(station.api_name, []):
             line = SUBWAY_ID_TO_LINE.get(str(item.get("subwayId")))
-            direction = str(item.get("updnLine") or "")
+            direction = arrival_direction(item)
             if line is None or line not in station.lines or not direction:
                 continue
             _, towards = parse_train_line_nm(item.get("trainLineNm"))

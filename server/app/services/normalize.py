@@ -1,6 +1,7 @@
 """역·호선 이름 정규화와 초성 변환 (스펙 6.5). 역 데이터 빌드 스크립트와 서버가 함께 쓴다."""
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 # 출처마다 다른 호선 표기를 하나로 맞춘다. P1 §2·§3의 호선 표기 목록으로 보탠다.
@@ -52,8 +53,30 @@ SUBWAY_ID_TO_LINE: dict[str, str] = {
     "1081": "경강선",
     "1092": "우이신설선",
     "1093": "서해선",
+    "1094": "신림선",
     "1032": "GTX-A",
 }
+
+# 도착 API(realtimeStationArrival)는 공항철도 전체와 2호선 성수지선(용답·신답·용두·신설동,
+# 역 번호가 10020021로 시작)의 방향을 시간표·위치 API와 반대로 준다(2026-12-17 전 구간 대조).
+_AIRPORT_RAILROAD_ID = "1065"
+_LINE2_ID = "1002"
+_SEONGSU_BRANCH_PREFIX = "10020021"
+_OPPOSITE = {"상행": "하행", "하행": "상행", "내선": "외선", "외선": "내선"}
+
+
+def arrival_direction(item: Mapping[str, object]) -> str:
+    """도착 정보 한 줄의 방향(상행·하행·내선·외선). 없으면 ""."""
+    direction = str(item.get("updnLine") or "")
+    subway_id = str(item.get("subwayId") or "")
+    on_branch = any(
+        str(item.get(key) or "").startswith(_SEONGSU_BRANCH_PREFIX)
+        for key in ("statnId", "statnFid", "statnTid")
+    )
+    if subway_id == _AIRPORT_RAILROAD_ID or (subway_id == _LINE2_ID and on_branch):
+        return _OPPOSITE.get(direction, direction)
+    return direction
+
 
 CHOSUNG = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 

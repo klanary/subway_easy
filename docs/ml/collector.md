@@ -187,6 +187,24 @@ scp -i <개인 키 파일> "ubuntu@<VM 주소>:subway_easy/server/ml_data/backup
 3. VM에서 `nano ~/subway_easy/server/.env`로 `GITHUB_RELEASE_TOKEN=<토큰>` 한 줄을 더한다. 값은 다른 곳에 붙여 넣지 않는다.
 4. 처음 한 번 손으로 돌려 확인: `sudo systemctl start subway-ml-publish && journalctl -u subway-ml-publish -n 20`. 저장소의 Releases에 `measured-timetable`이 생기면 된다.
 
+### 신분당선은 원본 응답에서 만든다 (2026-12-18)
+
+신분당선은 열차 번호 하나가 하루에 여러 번 오간다. 이벤트 표는 (운행일·호선·번호·역·상태)마다 한 줄만 남겨 첫 운행만 남으므로, 밤 작업은 이 노선만 원본 응답(`raw_snapshots`)을 읽어 운행으로 나눈다(`ml/passes.py`). 여러 날의 운행은 통째로 묶어 시간표를 만든다(`ml/pass_groups.py`). 묶음 이름은 실제 열차 번호가 아니라서 서버와 앱에 보내지 않는다. 검산 결과는 `docs/ml/2026-12-shinbundang-trips.md`.
+
+- 원본은 14일만 남는다. 원본이 없는 날은 이미 저장한 신분당선 기록을 그대로 둔다.
+- **처음 반영할 때 한 번** 지난 기록을 되살린다. 가장 오래된 백업을 풀어 수집 DB와 함께 준다. 낮에 돌린다(밤 작업 시간 01:00~04:00은 피한다). 낮에는 수집기가 돌고 있어 메모리가 빠듯하므로 `nice`를 붙인다.
+
+```bash
+cd ~/subway_easy/server
+mkdir -p ml_data/tmp
+nice -n 19 gunzip -c ml_data/backups/collector-<가장 오래된 날>.sqlite.gz > ml_data/tmp/oldest.sqlite
+nice -n 19 .venv/bin/python -m ml.recover_passes --source ml_data/collector.sqlite --source ml_data/tmp/oldest.sqlite
+rm -f ml_data/tmp/oldest.sqlite ml_data/tmp/oldest.sqlite-shm ml_data/tmp/oldest.sqlite-wal
+```
+
+  원본이 남은 날마다 정상 응답이 더 많은 쪽에서 신분당선 출발과 수집 횟수를 다시 뽑고, 그 밖의 날의 신분당선 기록(첫 운행만 담긴 예전 기록)과 예전 변경 판단은 지운다. 다른 노선은 건드리지 않고 수집 DB는 읽기만 한다. 수집 DB가 없거나 상태 파일이 깨졌거나 원본이 하나도 없으면 아무것도 바꾸지 않고 종료 코드 2로 멈춘다. 두 번 돌려도 결과가 같다.
+- 되살린 뒤 바로 내보내려면 밤 작업을 한 번 돌리고(`sudo systemctl start subway-ml-nightly`) `nice -n 19 .venv/bin/python -m ml.publish --rebuild`를 돌린다. `--rebuild`는 요일과 상관없이 실측 시간표·구간 시간·운행표를 모두 새로 올린다. 서버는 6시간마다 새 자료를 확인한다.
+
 ## 5. 상태 확인
 
 ```bash

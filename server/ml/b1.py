@@ -5,6 +5,8 @@
 
 - 열차 번호가 날마다 같은 노선: (요일 구분, 호선, 방향, 역, 열차 번호)별 출발 시각의 중앙값.
 - 날마다 다른 노선: 하루 출발 시각을 모아 `slot_width`초 안의 것끼리 묶어 대표 시각을 낸다.
+- 같은 번호가 하루 여러 번 오가는 노선(신분당선): 여러 날의 운행을 통째로 묶는다
+  (`ml/pass_groups.py`).
 - 관측 일수가 `min_days` 미만인 칸은 내지 않는다.
 """
 
@@ -13,14 +15,15 @@ import json
 import statistics
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Set
+from collections.abc import Callable, Set
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
 from app.core.clock import KST
 from ml.dataset import Run, Visit, station_ids, station_names
-from ml.passes import load_runs
+from ml.pass_groups import group_passes
+from ml.passes import PASS_LINES, load_runs
 from ml.scopes import Scope, band_of, scope_key
 
 VERSION = 2  # 2: first_seen·last_seen, scopes, 창·기준일 정보
@@ -247,6 +250,62 @@ def _near_bands(secs: int) -> set[int]:
     return {band_of(secs), band_of(secs - EPOCH_MARGIN_SEC), band_of(secs + EPOCH_MARGIN_SEC)}
 
 
+def _activity(
+    active: dict[Scope, set[date]] | None,
+    seen_dates: dict[Scope, set[date]],
+    unit: tuple[int, str, int],
+) -> Callable[[float], Set[date]]:
+    """기준 시각 → 그 단위의 활동 날짜. 수집 기록(`active`)에 없으면 출발이 보인 날을 쓴다."""
+
+    def lookup(base: float) -> Set[date]:
+        scope = (*unit, band_of(base))
+        if active is not None and scope in active:
+            return active[scope]
+        return seen_dates.get(scope, set())
+
+    return lookup
+
+
+def _pass_entries(
+    points: list[Departure],
+    *,
+    min_days: int,
+    stale_days: dict[int, int] | None,
+    active: dict[Scope, set[date]] | None,
+    seen_dates: dict[Scope, set[date]],
+) -> dict[tuple[int, str, int, str], list[Entry]]:
+    """운행을 통째로 묶는 노선의 칸별 항목. 묶음 이름은 기준 시각 순서로 "000"부터 붙인다.
+
+    묶음 이름은 실제 열차 번호가 아니다(서버와 앱에 보내지 않는다).
+    """
+    units: dict[tuple[int, str, int], list[Departure]] = defaultdict(list)
+    for p in points:
+        units[(p.day_type, p.line, p.direction)].append(p)
+    out: dict[tuple[int, str, int, str], list[Entry]] = defaultdict(list)
+    for unit, unit_points in sorted(units.items()):
+        day_type, line, direction = unit
+        groups = group_passes(
+            unit_points,
+            min_days=min_days,
+            stale_days=stale_days.get(day_type) if stale_days else None,
+            active=_activity(active, seen_dates, unit),
+        )
+        for i, group in enumerate(groups):
+            for statn_id, secs in group.stations.items():
+                out[(day_type, line, direction, statn_id)].append(
+                    Entry(
+                        secs=secs,
+                        train_no=f"{i:03d}",
+                        n_days=len(group.days),
+                        dest_name=group.dest_name,
+                        express=0,
+                        first_seen=group.days[0].isoformat(),
+                        last_seen=group.days[-1].isoformat(),
+                    )
+                )
+    return out
+
+
 def build_b1_from_points(
     points: list[Departure],
     *,
@@ -267,8 +326,15 @@ def build_b1_from_points(
     1. 창(`window`): 요일 구분별로 가장 최근 N개 날짜만 쓴다.
     2. 안 보인 열차 빼기(`stale_days`): 그 단위의 최근 활동 날짜에 연속으로 안 보인 열차를 뺀다.
     3. 기준일(`epochs`): 시간표가 바뀐 것으로 확정된 단위는 변경일 이후 날짜만 쓴다.
+
+    운행을 통째로 묶는 노선(`modes`를 주지 않으면 `PASS_LINES`)은 기준일을 쓰지 않는다.
+    시간표가 바뀌면 묶음의 최근 5일 시각이 스스로 따라간다(설계 §6.4).
     """
     epochs = epochs or {}
+    if modes is None:
+        grouped: Set[str] = PASS_LINES
+    else:
+        grouped = {line for line, mode in modes.items() if mode == "passes"}
     if as_of is not None:
         points = [p for p in points if p.service_date <= as_of]
     if window is not None:
@@ -285,7 +351,8 @@ def build_b1_from_points(
         points = [
             p
             for p in points
-            if not any(
+            if p.line in grouped
+            or not any(
                 (epoch := epochs.get((p.day_type, p.line, p.direction, band))) is not None
                 and p.service_date < epoch
                 for band in _near_bands(p.secs)
@@ -296,7 +363,11 @@ def build_b1_from_points(
     lines = sorted({p.line for p in points})
     if modes is None:
         modes = {
-            line: "train_no" if stability.get(line, 1.0) >= STABLE_RATIO else "slots"
+            line: "passes"
+            if line in PASS_LINES
+            else "train_no"
+            if stability.get(line, 1.0) >= STABLE_RATIO
+            else "slots"
             for line in lines
         }
     else:
@@ -316,33 +387,47 @@ def build_b1_from_points(
     retraining: set[Scope] = set()
     for scope, epoch in sorted(epochs.items()):
         day_type, line, _, _ = scope
+        if line in grouped:
+            continue
         after = [d for d in used_dates.get((line, day_type), ()) if d >= epoch]
         if (line, day_type) in used_dates and len(after) < min_days_after_change:
             retraining.add(scope)
             scopes[scope_key(scope)] = {"state": "retraining", "since": epoch.isoformat()}
 
+    pass_entries = _pass_entries(
+        [p for p in points if modes[p.line] == "passes"],
+        min_days=min_days,
+        stale_days=stale_days,
+        active=active,
+        seen_dates=seen_dates,
+    )
     cells: dict[str, list[dict]] = {}
     for (day_type, line, direction, statn_id), group in sorted(by_cell.items()):
-        if modes[line] == "train_no":
-            entries = _by_train_no(group)
-        else:
-            entries = _by_slots(group, slot_width)
         kept: list[Entry] = []
-        for entry in entries:
-            scope = (day_type, line, direction, band_of(entry.secs))
-            if scope in retraining:
-                continue
-            changed = any((day_type, line, direction, b) in epochs for b in _near_bands(entry.secs))
-            if entry.n_days < (min_days_after_change if changed else min_days):
-                continue
-            if stale_days is not None and day_type in stale_days:
-                activity = active[scope] if active is not None and scope in active else None
-                if activity is None:
-                    activity = seen_dates[scope]
-                last = date.fromisoformat(entry.last_seen)
-                if sum(d > last for d in activity) >= stale_days[day_type]:
+        if modes[line] == "passes":
+            kept = pass_entries.get((day_type, line, direction, statn_id), [])
+        else:
+            if modes[line] == "train_no":
+                entries = _by_train_no(group)
+            else:
+                entries = _by_slots(group, slot_width)
+            for entry in entries:
+                scope = (day_type, line, direction, band_of(entry.secs))
+                if scope in retraining:
                     continue
-            kept.append(entry)
+                changed = any(
+                    (day_type, line, direction, b) in epochs for b in _near_bands(entry.secs)
+                )
+                if entry.n_days < (min_days_after_change if changed else min_days):
+                    continue
+                if stale_days is not None and day_type in stale_days:
+                    activity = active[scope] if active is not None and scope in active else None
+                    if activity is None:
+                        activity = seen_dates[scope]
+                    last = date.fromisoformat(entry.last_seen)
+                    if sum(d > last for d in activity) >= stale_days[day_type]:
+                        continue
+                kept.append(entry)
         if kept:
             kept.sort(key=lambda e: (e.secs, e.train_no or ""))
             cells[f"{day_type}|{line}|{direction}|{statn_id}"] = [vars(e).copy() for e in kept]

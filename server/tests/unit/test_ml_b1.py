@@ -393,3 +393,59 @@ def test_departure_seen_before_arrival_is_not_trusted():
     by_station = {p.statn_id: p for p in departure_points([run], fallback_dwell=30)}
     assert (by_station["A"].secs, by_station["A"].estimated) == (H8 + 40, False)
     assert by_station["B"].estimated and by_station["B"].secs > H8 + 200
+
+
+# --- 신분당선: 여러 날의 운행을 통째로 묶기(세 노선 계획 Task 9) ---
+
+
+def _pass_points(days, starts):
+    """날마다 운행 이름이 다른 신분당선 하행 운행들(starts는 운행마다 A에 닿는 초)."""
+    events = [
+        o
+        for day in days
+        for k, start in enumerate(starts)
+        for o in trip(day, start, train_no=f"{day.day}-{k:02d}", line="신분당선", direction=1)
+    ]
+    return departure_points(build_runs(events))
+
+
+def test_pass_line_uses_groups():
+    from ml.b1 import build_b1_from_points
+
+    days = weekdays(5)
+    nine = _points(days, {"100": H8, "101": H8 + 600})
+    art = build_b1_from_points(nine + _pass_points(days, [H8, H8 + 600, H8 + 1200]))
+    assert art["modes"]["신분당선"] == "passes"
+    cells = {k: v for k, v in art["cells"].items() if "|신분당선|" in k}
+    assert set(cells) == {"1|신분당선|1|A", "1|신분당선|1|B", "1|신분당선|1|C"}
+    assert all(len(entries) == 3 for entries in cells.values())
+    assert [e["train_no"] for e in cells["1|신분당선|1|A"]] == ["000", "001", "002"]
+    assert cells["1|신분당선|1|A"][0] == {
+        "secs": H8 + 30, "train_no": "000", "n_days": 5, "dest_name": "D행", "express": 0,
+        "first_seen": days[0].isoformat(), "last_seen": days[-1].isoformat(), "official": False,
+    }  # fmt: skip
+    alone = build_b1_from_points(nine)
+    assert {k: v for k, v in art["cells"].items() if "|9호선|" in k} == alone["cells"]
+
+
+def test_pass_line_ignores_confirmed_changes():
+    from ml.b1 import build_b1_from_points
+
+    days = weekdays(5)
+    points = _pass_points(days, [H8, H8 + 600])
+    plain = build_b1_from_points(points)
+    art = build_b1_from_points(points, epochs={(1, "신분당선", 1, 8): days[4]})
+    assert art["cells"] == plain["cells"] != {}
+    assert not any("신분당선" in key for key in art["scopes"])
+
+
+def test_pass_line_counts_only_collected_days():
+    from ml.b1 import build_b1_from_points
+
+    days = weekdays(8)
+    points = _pass_points(days[:5], [H8, H8 + 600]) + _pass_points(days[5:], [H8])
+    collected = {(1, "신분당선", 1, 8): set(days[:5])}  # 8시대 수집이 마지막 사흘 빠졌다
+    kept = build_b1_from_points(points, stale_days={1: 3}, active=collected)
+    assert [e["train_no"] for e in kept["cells"]["1|신분당선|1|A"]] == ["000", "001"]
+    dropped = build_b1_from_points(points, stale_days={1: 3})
+    assert [e["train_no"] for e in dropped["cells"]["1|신분당선|1|A"]] == ["000"]

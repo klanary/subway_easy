@@ -13,7 +13,7 @@ import sqlite3
 import statistics
 import zlib
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from datetime import date, datetime
 from pathlib import Path
 
@@ -228,6 +228,26 @@ class PointStore:
 
     def all_lines(self) -> list[str]:
         return [line for (line,) in self._con.execute("SELECT DISTINCT line FROM departures")]
+
+    def keep_only(self, line: str, days: Set[date]) -> int:
+        """그 호선에서 `days` 밖의 출발과 수집 횟수를 지운다. 지운 출발 수."""
+        stored = self._con.execute(
+            "SELECT service_date FROM departures WHERE line = ?"
+            " UNION SELECT service_date FROM coverage WHERE line = ?",
+            (line, line),
+        ).fetchall()
+        removed = 0
+        for (day,) in stored:
+            if date.fromisoformat(day) in days:
+                continue
+            removed += self._con.execute(
+                "DELETE FROM departures WHERE line = ? AND service_date = ?", (line, day)
+            ).rowcount
+            self._con.execute(
+                "DELETE FROM coverage WHERE line = ? AND service_date = ?", (line, day)
+            )
+        self._con.commit()
+        return removed
 
     def prune(self, before: date) -> int:
         """`before`보다 앞선 날을 지운다. 지운 출발 수."""

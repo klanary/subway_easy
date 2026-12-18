@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from ml.b1 import departure_points
 from ml.changes import (
     ChangeState,
     CorruptState,
@@ -14,9 +15,10 @@ from ml.changes import (
     mark,
     render,
 )
+from ml.dataset import build_runs
 from ml.points import PointStore
-from tests.ml_helpers import cover, weekdays
-from tests.unit.test_ml_changes_signals import day_points
+from tests.ml_helpers import cover, trip, weekdays
+from tests.unit.test_ml_changes_signals import H6, day_points
 
 DAYS = weekdays(12)  # 11-02(월)부터 평일 12일. DAYS[9]는 금요일(11-13), DAYS[10]은 월요일(11-16)
 SCOPE = (1, "9호선", 0, 6)
@@ -339,3 +341,27 @@ def test_cli_with_corrupt_state_exits_2(tmp_path):
     assert main(["show", "--state", str(state_path)]) == 2
     assert state_path.read_text(encoding="utf-8") == "{"
     assert json.loads("{}") == {}
+
+
+def pass_points(day, shift=0):
+    """그 날 06:00부터 6분 간격 신분당선 상행 10대. 운행 이름은 날마다 다르다."""
+    events = [
+        o
+        for i in range(10)
+        for o in trip(day, H6 + 360 * i + shift, train_no=f"{day.day}-{i:02d}", line="신분당선")
+    ]
+    return departure_points(build_runs(events))
+
+
+def test_detector_skips_pass_lines(store):
+    # 신분당선은 날마다 1~3분씩 달리 다녀 변경과 평소 흔들림을 가르기 어렵다.
+    # 변경은 여러 날을 묶는 방식이 스스로 따라간다(설계 2026-12-18 6.4).
+    for i, day in enumerate(DAYS[:7]):
+        shift = 180 if i >= 5 else 0
+        put(store, day, shift=shift)
+        store.put(pass_points(day, shift=shift))
+        cover(store, [day], line="신분당선")
+    state = ChangeState()
+    run(store, state, 6)
+    assert [(r.scope, r.status) for r in state.records] == [(SCOPE, "confirmed")]
+    assert set(state.checked) == {"9호선|1"}

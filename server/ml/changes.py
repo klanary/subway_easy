@@ -22,6 +22,7 @@ from pathlib import Path
 from app.core.clock import KST
 from ml.b0 import B0, TIMETABLE_LINES, load_diff_log
 from ml.b1 import WINDOW, Departure, Entry, build_b1_from_points
+from ml.passes import PASS_LINES
 from ml.points import PointStore
 from ml.scopes import Scope, band_of, merge_bands, parse_scope_key, scope_key
 
@@ -549,9 +550,13 @@ def detect_day(
     """그 날 출발이 있는 호선마다, 전날까지의 기준표와 견줘 상태를 옮긴다.
 
     이미 판단한 날(같거나 앞선 날)은 건너뛴다. 날짜순으로 불러야 한다.
+    신분당선(`PASS_LINES`)은 판단하지 않는다. 날마다 1~3분씩 달리 다녀 변경과 평소 흔들림을
+    가르기 어렵고, 변경은 여러 날을 묶는 방식이 스스로 따라간다(설계 2026-12-18 6.4).
     """
     changed: list[ChangeRecord] = []
     for line, day_type in store.lines(day):
+        if line in PASS_LINES:
+            continue
         key = f"{line}|{day_type}"
         if key in state.checked and state.checked[key] >= day:
             continue

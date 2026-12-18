@@ -8,10 +8,11 @@ import respx
 from app.core.clock import KST
 from ml import alerts, nightly
 from ml.b0 import RefreshResult, record_refresh
-from ml.changes import ChangeState
+from ml.changes import ChangeState, mark
 from ml.nightly import main, run_nightly
 from ml.store import Store
-from tests.ml_helpers import weekdays, write_db
+from tests.ml_helpers import add_raw as add_api_raw
+from tests.ml_helpers import trip, weekdays, write_db
 from tests.unit.test_ml_changes_signals import day_events
 
 DAYS = weekdays(8)
@@ -481,3 +482,33 @@ def test_main_crash_is_reported_as_failure(tmp_path, paths, monkeypatch):
     monkeypatch.setattr(nightly, "run_nightly", boom)
     assert main(_main_args(tmp_path / "c.sqlite", paths, tmp_path / ".env")) == 1
     assert len(sent) == 1
+
+
+def test_nightly_enforce_leaves_pass_line_alone(tmp_path):
+    # 감지기를 나중에 적용 모드로 켜도 신분당선 칸은 바뀌지 않아야 한다(설계 2026-12-18 6.4).
+    # 확정 기록대로라면 11-11부터 이틀만 남아 3일 규칙에 걸려 칸이 모두 사라진다.
+    db = make_db(tmp_path, [0] * 7)
+    events = [
+        o
+        for day in DAYS[:7]
+        for i in range(10)
+        for o in trip(day, H6 + 360 * i, train_no=str(2001 + i), line="신분당선", direction=1)
+    ]
+    add_api_raw(write_db(db, events), events)
+    cells = {}
+    for enforce in (False, True):
+        root = tmp_path / ("enforce" if enforce else "observe")
+        paths = {
+            "points_path": root / "points.sqlite",
+            "state_path": root / "change_state.json",
+            "out_path": root / "measured_timetable.json",
+            "log_path": root / "changes.md",
+        }
+        state = ChangeState()
+        scopes = [(1, "신분당선", 1, band) for band in range(5, 25)]
+        mark(state, scopes, DAYS[5], today=DAYS[6], note="시험")
+        state.save(paths["state_path"])
+        assert night(db, paths, 7, enforce=enforce) == 0
+        cells[enforce] = {k: v for k, v in artifact(paths)["cells"].items() if "|신분당선|" in k}
+    assert len(cells[False]) == 3 and all(len(v) == 10 for v in cells[False].values())
+    assert cells[True] == cells[False]

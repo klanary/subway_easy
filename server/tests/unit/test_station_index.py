@@ -105,3 +105,22 @@ def test_real_neighbors_in_each_direction(real_index):
     assert real_index.neighbor("시청", "1호선", "하행") == "서울"
     assert real_index.neighbor("시청", "2호선", "내선") == "을지로입구"
     assert real_index.neighbor("시청", "2호선", "모름") is None
+
+
+def test_real_neighbors_match_the_timetable_side(real_index):
+    """도착 API가 반대로 주던 방향을 바로잡은 뒤의 이웃 역(2026-12-18).
+
+    공항철도는 서울 쪽이 상행, 성수지선은 성수 쪽이 내선이다(시간표·위치 API와 같은 쪽).
+    """
+    n = real_index.neighbor
+    assert (n("홍대입구", "공항철도", "상행"), n("홍대입구", "공항철도", "하행")) == (
+        "공덕",
+        "디지털미디어시티",
+    )
+    assert (n("용답", "2호선", "내선"), n("용답", "2호선", "외선")) == ("성수", "신답")
+    assert n("신설동", "2호선", "내선") == "용두"
+    assert (n("신림", "신림선", "상행"), n("신림", "신림선", "하행")) == ("당곡", "서원")
+    # 바뀌면 안 되는 것: 2호선 본선과 까치산지선
+    assert (n("성수", "2호선", "내선"), n("성수", "2호선", "외선")) == ("건대입구", "뚝섬")
+    assert (n("신도림", "2호선", "내선"), n("신도림", "2호선", "외선")) == ("문래", "대림")
+    assert n("도림천", "2호선", "외선") == "신도림"

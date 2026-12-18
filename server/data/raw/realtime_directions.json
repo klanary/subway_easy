@@ -339,13 +339,13 @@
   "stationId": "검암",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "청라국제도시"
+  "nextId": "계양"
  },
  {
   "stationId": "검암",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "계양"
+  "nextId": "청라국제도시"
  },
  {
   "stationId": "경기광주",
@@ -399,13 +399,13 @@
   "stationId": "계양",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "검암"
+  "nextId": "김포공항"
  },
  {
   "stationId": "계양",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "김포공항"
+  "nextId": "검암"
  },
  {
   "stationId": "고덕",
@@ -555,13 +555,13 @@
   "stationId": "공덕",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "홍대입구"
+  "nextId": "서울"
  },
  {
   "stationId": "공덕",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "서울"
+  "nextId": "홍대입구"
  },
  {
   "stationId": "공릉",
@@ -591,13 +591,13 @@
   "stationId": "공항화물청사",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "인천공항1터미널"
+  "nextId": "운서"
  },
  {
   "stationId": "공항화물청사",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "운서"
+  "nextId": "인천공항1터미널"
  },
  {
   "stationId": "과천",
@@ -622,6 +622,12 @@
   "line": "1호선",
   "direction": "하행",
   "nextId": "안양"
+ },
+ {
+  "stationId": "관악산",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "서울대벤처타운"
  },
  {
   "stationId": "광교",
@@ -1113,13 +1119,13 @@
   "stationId": "김포공항",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "계양"
+  "nextId": "마곡나루"
  },
  {
   "stationId": "김포공항",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "마곡나루"
+  "nextId": "계양"
  },
  {
   "stationId": "김포공항",
@@ -1494,6 +1500,18 @@
   "nextId": "장한평"
  },
  {
+  "stationId": "당곡",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "보라매병원"
+ },
+ {
+  "stationId": "당곡",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "신림"
+ },
+ {
   "stationId": "당산",
   "line": "2호선",
   "direction": "내선",
@@ -1612,6 +1630,18 @@
   "line": "1호선",
   "direction": "하행",
   "nextId": "신길"
+ },
+ {
+  "stationId": "대방",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "샛강"
+ },
+ {
+  "stationId": "대방",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "서울지방병무청"
  },
  {
   "stationId": "대성리",
@@ -2151,13 +2181,13 @@
   "stationId": "디지털미디어시티",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "마곡나루"
+  "nextId": "홍대입구"
  },
  {
   "stationId": "디지털미디어시티",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "홍대입구"
+  "nextId": "마곡나루"
  },
  {
   "stationId": "뚝섬",
@@ -2211,13 +2241,13 @@
   "stationId": "마곡나루",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "김포공항"
+  "nextId": "디지털미디어시티"
  },
  {
   "stationId": "마곡나루",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "디지털미디어시티"
+  "nextId": "김포공항"
  },
  {
   "stationId": "마두",
@@ -2794,6 +2824,42 @@
   "line": "7호선",
   "direction": "하행",
   "nextId": "신풍"
+ },
+ {
+  "stationId": "보라매",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "서울지방병무청"
+ },
+ {
+  "stationId": "보라매",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "보라매공원"
+ },
+ {
+  "stationId": "보라매공원",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "보라매"
+ },
+ {
+  "stationId": "보라매공원",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "보라매병원"
+ },
+ {
+  "stationId": "보라매병원",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "보라매공원"
+ },
+ {
+  "stationId": "보라매병원",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "당곡"
  },
  {
   "stationId": "보문",
@@ -3444,6 +3510,12 @@
   "nextId": "여의도"
  },
  {
+  "stationId": "샛강",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "대방"
+ },
+ {
   "stationId": "서강대",
   "line": "경의중앙선",
   "direction": "상행",
@@ -3512,8 +3584,20 @@
  {
   "stationId": "서울",
   "line": "공항철도",
-  "direction": "상행",
+  "direction": "하행",
   "nextId": "공덕"
+ },
+ {
+  "stationId": "서울대벤처타운",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "서원"
+ },
+ {
+  "stationId": "서울대벤처타운",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "관악산"
  },
  {
   "stationId": "서울대입구",
@@ -3538,6 +3622,30 @@
   "line": "수인분당선",
   "direction": "하행",
   "nextId": "압구정로데오"
+ },
+ {
+  "stationId": "서울지방병무청",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "대방"
+ },
+ {
+  "stationId": "서울지방병무청",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "보라매"
+ },
+ {
+  "stationId": "서원",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "신림"
+ },
+ {
+  "stationId": "서원",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "서울대벤처타운"
  },
  {
   "stationId": "서정리",
@@ -4353,13 +4461,13 @@
   "stationId": "신답",
   "line": "2호선",
   "direction": "내선",
-  "nextId": "용두"
+  "nextId": "용답"
  },
  {
   "stationId": "신답",
   "line": "2호선",
   "direction": "외선",
-  "nextId": "용답"
+  "nextId": "용두"
  },
  {
   "stationId": "신당",
@@ -4458,6 +4566,18 @@
   "nextId": "봉천"
  },
  {
+  "stationId": "신림",
+  "line": "신림선",
+  "direction": "상행",
+  "nextId": "당곡"
+ },
+ {
+  "stationId": "신림",
+  "line": "신림선",
+  "direction": "하행",
+  "nextId": "서원"
+ },
+ {
   "stationId": "신목동",
   "line": "9호선",
   "direction": "상행",
@@ -4526,7 +4646,7 @@
  {
   "stationId": "신설동",
   "line": "2호선",
-  "direction": "외선",
+  "direction": "내선",
   "nextId": "용두"
  },
  {
@@ -5259,13 +5379,13 @@
   "stationId": "영종",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "운서"
+  "nextId": "청라국제도시"
  },
  {
   "stationId": "영종",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "청라국제도시"
+  "nextId": "운서"
  },
  {
   "stationId": "영통",
@@ -5511,25 +5631,25 @@
   "stationId": "용답",
   "line": "2호선",
   "direction": "내선",
-  "nextId": "신답"
+  "nextId": "성수"
  },
  {
   "stationId": "용답",
   "line": "2호선",
   "direction": "외선",
-  "nextId": "성수"
+  "nextId": "신답"
  },
  {
   "stationId": "용두",
   "line": "2호선",
   "direction": "내선",
-  "nextId": "신설동"
+  "nextId": "신답"
  },
  {
   "stationId": "용두",
   "line": "2호선",
   "direction": "외선",
-  "nextId": "신답"
+  "nextId": "신설동"
  },
  {
   "stationId": "용마산",
@@ -5595,13 +5715,13 @@
   "stationId": "운서",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "공항화물청사"
+  "nextId": "영종"
  },
  {
   "stationId": "운서",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "영종"
+  "nextId": "공항화물청사"
  },
  {
   "stationId": "운정",
@@ -5966,13 +6086,13 @@
  {
   "stationId": "인천공항1터미널",
   "line": "공항철도",
-  "direction": "하행",
+  "direction": "상행",
   "nextId": "공항화물청사"
  },
  {
   "stationId": "인천공항2터미널",
   "line": "공항철도",
-  "direction": "하행",
+  "direction": "상행",
   "nextId": "인천공항1터미널"
  },
  {
@@ -6669,13 +6789,13 @@
   "stationId": "청라국제도시",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "영종"
+  "nextId": "검암"
  },
  {
   "stationId": "청라국제도시",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "검암"
+  "nextId": "영종"
  },
  {
   "stationId": "청량리",
@@ -7269,13 +7389,13 @@
   "stationId": "홍대입구",
   "line": "공항철도",
   "direction": "상행",
-  "nextId": "디지털미디어시티"
+  "nextId": "공덕"
  },
  {
   "stationId": "홍대입구",
   "line": "공항철도",
   "direction": "하행",
-  "nextId": "공덕"
+  "nextId": "디지털미디어시티"
  },
  {
   "stationId": "홍제",

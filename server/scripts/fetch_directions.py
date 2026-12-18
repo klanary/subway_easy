@@ -1,13 +1,16 @@
 """서울시 실시간 도착을 전 역에 한 번씩 물어 "방향(상행·하행·내선·외선) → 다음 역"을 모은다.
 
-사용법 (server/에서): SEOUL_KEY=<실시간 인증키> python -m scripts.fetch_directions
+사용법 (server/에서):
+    SEOUL_KEY=<실시간 인증키> python -m scripts.fetch_directions [--lines 호선,호선] [역 id ...]
 
 - 경로의 첫 탑승은 "다음 역"만 안다. 시간표는 방향으로 묻기 때문에 둘을 잇는 표가 필요하다
   (재설계 스펙 5.3). 결과는 data/raw/realtime_directions.json이고 scripts.build_stations의
   네 번째 입력이다.
 - 낮(열차 운행 중)에 실행해야 한다. 역마다 1회, 서울 노선 역 수만큼 호출한다.
+- 역 id를 주면 그 역만 묻고, --lines를 주면 그 호선만 모은다(일부 노선만 다시 모을 때).
 """
 
+import argparse
 import json
 import os
 import sys
@@ -26,14 +29,23 @@ OUT_PATH = Path("data/raw/realtime_directions.json")
 QUOTA_CODE = "ERROR-337"  # 2026-11-12 실제 응답: {"status": 500, "code": "ERROR-337", ...}
 
 
-def collect(index: StationIndex, rows_by_api_name: dict[str, list[dict]]) -> list[dict]:
-    """실시간 행에서 (역, 호선, 방향, 다음 역)을 뽑는다. 다음 역을 우리 역으로 잇지 못하면 뺀다."""
+def collect(
+    index: StationIndex,
+    rows_by_api_name: dict[str, list[dict]],
+    lines: frozenset[str] | None = None,
+) -> list[dict]:
+    """실시간 행에서 (역, 호선, 방향, 다음 역)을 뽑는다. 다음 역을 우리 역으로 잇지 못하면 뺀다.
+
+    `lines`를 주면 그 호선의 행만 쓴다.
+    """
     found: set[tuple[str, str, str, str]] = set()
     for station in index.all():
         for item in rows_by_api_name.get(station.api_name, []):
             line = SUBWAY_ID_TO_LINE.get(str(item.get("subwayId")))
             direction = arrival_direction(item)
             if line is None or line not in station.lines or not direction:
+                continue
+            if lines is not None and line not in lines:
                 continue
             _, towards = parse_train_line_nm(item.get("trainLineNm"))
             nxt = index.resolve(towards, line) if towards else None
@@ -44,15 +56,27 @@ def collect(index: StationIndex, rows_by_api_name: dict[str, list[dict]]) -> lis
     ]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="실시간 도착에서 방향별 다음 역을 모은다.")
+    parser.add_argument("--lines", help="쉼표로 나눈 호선 이름. 주면 그 호선만 모은다.")
+    parser.add_argument("stations", nargs="*", help="물을 역 id. 안 주면 실시간이 되는 모든 역.")
+    args = parser.parse_args(argv)
     key = os.environ.get("SEOUL_KEY", "")
     if not key:
         print("SEOUL_KEY 환경 변수에 서울시 실시간 인증키를 넣으세요.")
         return 2
     index = StationIndex.load("data/stations.sqlite")
-    names = sorted(
-        {s.api_name for s in index.all() if any(index.realtime_supported(x) for x in s.lines)}
-    )
+    if args.stations:
+        unknown = [s for s in args.stations if index.get(s) is None]
+        if unknown:
+            print(f"모르는 역 id: {unknown}")
+            return 2
+        names = sorted({index.get(s).api_name for s in args.stations})
+    else:
+        names = sorted(
+            {s.api_name for s in index.all() if any(index.realtime_supported(x) for x in s.lines)}
+        )
+    lines = frozenset(x.strip() for x in args.lines.split(",")) if args.lines else None
     rows: dict[str, list[dict]] = {}
     with httpx.Client(timeout=10.0) as client:
         for name in names:
@@ -68,7 +92,7 @@ def main() -> int:
             time.sleep(0.05)
     # 이전 실행 결과와 합친다(시각마다 다니는 열차가 달라 모일수록 빈 방향이 줄어든다).
     old = json.loads(OUT_PATH.read_text(encoding="utf-8")) if OUT_PATH.exists() else []
-    merged = {tuple(x.values()): x for x in [*old, *collect(index, rows)]}
+    merged = {tuple(x.values()): x for x in [*old, *collect(index, rows, lines)]}
     result = [merged[k] for k in sorted(merged)]
     OUT_PATH.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"역 {len(names)}개 조회, 방향 {len(result)}개 저장 {OUT_PATH}")

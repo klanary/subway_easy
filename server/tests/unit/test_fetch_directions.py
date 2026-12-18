@@ -20,3 +20,16 @@ def test_collect_uses_corrected_directions():
         {"stationId": "신림", "line": "신림선", "direction": "상행", "nextId": "당곡"},
         {"stationId": "용답", "line": "2호선", "direction": "내선", "nextId": "성수"},
     ]
+
+
+def test_collect_can_be_limited_to_lines():
+    # 신림선만 모으려고 신림을 물으면 2호선 행도 같이 온다. 고른 호선만 남긴다.
+    rows = {
+        "신림": [
+            row("1002", "외선", "성수행 - 봉천방면", "1002000230"),
+            row("1094", "상행", "샛강행 - 당곡방면", "1094000408"),
+        ]
+    }
+    assert collect(INDEX, rows, lines=frozenset({"신림선"})) == [
+        {"stationId": "신림", "line": "신림선", "direction": "상행", "nextId": "당곡"},
+    ]

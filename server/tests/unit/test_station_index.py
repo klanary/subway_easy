@@ -185,3 +185,37 @@ def test_real_neighbors_at_line_specific_names_and_a_terminal(real_index):
     assert real_index.neighbor("서울", "GTX-A", "상행") == "연신내"
     assert real_index.neighbor("신촌", "경의중앙선", "하행") == "서울"
     assert real_index.neighbor("신창", "1호선", "상행") == "온양온천"
+
+
+def test_eungam_realtime_name_resolves_only_as_a_heading(real_index):
+    # 실시간 API는 응암을 "응암순환(상선)"으로 부른다(새절 상행·구산 하행의 방면, 2026-12-18).
+    # 행선으로는 바꾸지 않는다: 순환으로 들어가는 상행 열차의 행선도 이 이름인데, 응암에서
+    # 끝나지 않고 번호를 바꿔 역촌으로 간다(바꾸면 "이 역에서 끝나는 열차"로 빠진다).
+    assert real_index.resolve_towards("응암순환(상선)", "6호선").id == "응암"
+    assert real_index.resolve("응암순환(상선)") is None
+    assert real_index.resolve_towards("증산(명지대앞)", "6호선").id == "증산"
+
+
+def test_real_neighbors_on_the_eungam_loop(real_index):
+    """6호선 응암 순환(응암 → 역촌 → … → 구산 → 응암, 한 방향)의 이웃 역(2026-12-18).
+
+    새절에서 온 열차는 응암에서 번호를 바꿔 역촌으로 들어가고(공식 시간표도 이 출발을 응암
+    상행에 둔다), 구산에서 돌아 나온 열차는 응암에서 새절로 간다(열차 번호·위치로 확인).
+    """
+    n = real_index.neighbor
+    assert (n("응암", "6호선", "상행"), n("응암", "6호선", "하행")) == ("역촌", "새절")
+    assert (n("새절", "6호선", "상행"), n("구산", "6호선", "하행")) == ("응암", "응암")
+    assert real_index.direction("응암", "6호선", "역촌") == "상행"
+    assert real_index.direction("구산", "6호선", "응암") == "하행"
+
+
+def test_previous_station_on_the_eungam_loop(real_index):
+    # 한 방향 순환에는 반대 방향이 없다. 같은 방향으로 이 역에 닿는 역이 이전 역이다.
+    p = real_index.previous
+    assert (p("응암", "6호선", "상행"), p("응암", "6호선", "하행")) == ("새절", "구산")
+    loop = [p(s, "6호선", "하행") for s in ("불광", "독바위", "연신내", "구산")]
+    assert loop == ["역촌", "불광", "독바위", "연신내"]
+    assert p("새절", "6호선", "하행") == "응암"
+    # 바뀌면 안 되는 것: 양방향 노선, 지선이 갈리는 역(같은 방향으로 닿는 역이 둘)
+    assert p("종합운동장", "9호선", "상행") == "봉은사"
+    assert (p("신도림", "2호선", "내선"), p("신도림", "2호선", "외선")) == ("대림", "문래")

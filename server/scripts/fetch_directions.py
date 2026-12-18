@@ -25,7 +25,7 @@ import httpx
 from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.services.normalize import SUBWAY_ID_TO_LINE, arrival_direction
 from app.services.remaining_time import parse_train_line_nm
-from app.services.station_index import Station, StationIndex
+from app.services.station_index import NEXT_STATION_FIXES, Station, StationIndex
 
 OUT_PATH = Path("data/raw/realtime_directions.json")
 QUOTA_CODE = "ERROR-337"  # 2026-11-12 실제 응답: {"status": 500, "code": "ERROR-337", ...}
@@ -69,8 +69,12 @@ def collect(
         for line, direction, item in _station_rows(index, station, rows_by_name):
             if lines is not None and line not in lines:
                 continue
+            fixed = NEXT_STATION_FIXES.get((station.id, line, direction))
+            if fixed is not None:  # 방면이 실제 다음 역과 다르게 오는 곳(6호선 응암 순환)
+                found.add((station.id, line, direction, fixed))
+                continue
             destination, towards = parse_train_line_nm(item.get("trainLineNm"))
-            nxt = index.resolve(towards, line) if towards else None
+            nxt = index.resolve_towards(towards, line) if towards else None
             if nxt is None:
                 continue
             if nxt.id != station.id:

@@ -24,6 +24,7 @@ _INCREASING_UP = frozenset({"9호선", "우이신설선"})
 _NO_RULE = frozenset({"경의중앙선", "공항철도"})
 _FR_CODE = re.compile(r"^([A-Z]*)(\d+)$")
 _WRAP_GAP = 30  # 순환선에서 이보다 크게 번호가 뛰면 한 바퀴를 넘은 것
+_OPPOSITE = {"상행": "하행", "하행": "상행", "내선": "외선", "외선": "내선"}
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,17 @@ LINE_API_NAMES: dict[tuple[str, str], str] = {
     ("올림픽공원", "5호선"): "올림픽공원(한국체대)",
 }
 
+# 실시간 방면이 그 묶음 열차의 실제 다음 역과 다른 곳: (역 id, 호선, 방향) → 실제 다음 역 id.
+# 6호선 응암 순환(응암 → 역촌 → … → 구산 → 응암, 한 방향. 2026-12-18 열차 번호·위치·공식
+# 시간표로 확인): 새절에서 오는 열차는 상행 "응암순환(상선)행"으로 와서 응암에서 번호를 바꿔
+# 역촌으로 들어간다(공식 시간표도 이 출발을 응암 상행에 둔다). 하행은 늘 "역촌방면"으로 오지만
+# 그 열차는 순환을 돌아 구산에서 와서 새절로 나간다(공식 시간표 응암 하행도 그렇다).
+# 이웃 역 모으기(scripts/fetch_directions.py)와 도착 묶음의 방면이 함께 쓴다.
+NEXT_STATION_FIXES: dict[tuple[str, str, str], str] = {
+    ("응암", "6호선", "상행"): "역촌",
+    ("응암", "6호선", "하행"): "새절",
+}
+
 
 class StationIndex:
     def __init__(
@@ -88,6 +100,10 @@ class StationIndex:
         for alias, station_id in aliases.items():
             self._search_keys[station_id].append(alias)
         self._shared_api_names = {name for name, n in api_name_counts.items() if n > 1}
+        # 실시간 조회 이름 → 역(여러 역이 같이 쓰는 이름은 뺀다)
+        self._by_api_name = {
+            s.api_name: s for s in stations if s.api_name not in self._shared_api_names
+        }
 
     @classmethod
     def load(cls, db_path: str | Path) -> "StationIndex":
@@ -152,6 +168,22 @@ class StationIndex:
                 return next_id
         return None
 
+    def previous(self, station_id: str, line: str, direction: str) -> str | None:
+        """`direction` 방향 열차가 이 역 바로 앞에 서는 역 id. 모르면 None.
+
+        같은 방향으로 이 역에 닿는 역이 하나면 그 역이다(반대 방향이 없는 6호선 응암 순환).
+        없거나 둘 이상(지선이 갈리는 역)이면 반대 방향의 다음 역을 쓴다.
+        """
+        back = {
+            sid
+            for (sid, ln, next_id), d in self._directions.items()
+            if ln == line and next_id == station_id and d == direction
+        }
+        if len(back) == 1:
+            return back.pop()
+        opposite = _OPPOSITE.get(direction)
+        return self.neighbor(station_id, line, opposite) if opposite else None
+
     def direction(self, station_id: str, line: str, next_id: str) -> str | None:
         """이 역에서 `next_id` 역 쪽으로 가는 열차의 방향(상행·하행·내선·외선). 모르면 None.
 
@@ -192,6 +224,21 @@ class StationIndex:
                     if line in station.lines:
                         return station
             return candidates[0]
+        return None
+
+    def resolve_towards(self, raw_name: str, line: str | None = None) -> Station | None:
+        """실시간 방면 이름을 역으로 바꾼다. 화면 이름으로 못 찾으면 실시간 조회 이름으로 찾는다.
+
+        응암은 실시간에서 "응암순환(상선)"으로만 불린다(새절 상행·구산 하행의 방면, 2026-12-18).
+        행선에는 쓰지 않는다: 순환으로 들어가는 상행 열차의 행선도 이 이름인데, 응암에서 끝나지
+        않고 번호를 바꿔 역촌으로 간다.
+        """
+        found = self.resolve(raw_name, line)
+        if found is not None:
+            return found
+        station = self._by_api_name.get(raw_name)
+        if station is not None and (line is None or line in station.lines):
+            return station
         return None
 
     def same_station(self, a: str, b: str) -> bool:

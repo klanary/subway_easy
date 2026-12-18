@@ -24,7 +24,7 @@ from app.services.remaining_time import (
     is_stale,
     parse_train_line_nm,
 )
-from app.services.station_index import Station, StationIndex
+from app.services.station_index import NEXT_STATION_FIXES, Station, StationIndex
 from app.services.timetable_service import TimetableService
 
 logger = logging.getLogger("app.arrivals")
@@ -361,12 +361,7 @@ class ArrivalService:
                 if dest in BRANCH_SKIP.get((station.id, line), frozenset()):
                     continue  # 이 역을 지나지 않는 본선 열차(관리자 안내)
                 direction = arrival_direction(item)
-                if towards and self._index.same_station(towards, station.id):
-                    # 예전 종착역(인천공항1터미널·종합운동장)은 연장 구간 쪽 열차의 방면이 이 역
-                    # 자신으로 온다. 그 방향의 다음 역으로 바꾼다(모르면 그대로 둔다).
-                    next_id = self._index.neighbor(station.id, line, direction)
-                    found = self._index.get(next_id) if next_id else None
-                    towards = found.name if found else towards
+                towards = self._heading(station, line, direction, towards)
                 key = (line, direction, towards)
                 trains = grouped.setdefault(key, [])
                 message = str(item.get("arvlMsg2") or "")
@@ -408,6 +403,27 @@ class ArrivalService:
                     )
                 )
         return result
+
+    def _heading(
+        self, station: Station, line: str, direction: str, towards: str | None
+    ) -> str | None:
+        """묶음의 방면. 실시간 방면이 실제 다음 역과 다르게 오는 곳을 바로잡는다."""
+        fixed = NEXT_STATION_FIXES.get((station.id, line, direction))
+        if fixed is not None:  # 6호선 응암 순환
+            found = self._index.get(fixed)
+            return found.name if found else towards
+        target = self._index.resolve_towards(towards, line) if towards else None
+        if target is None:
+            return towards
+        if target.id == station.id:
+            # 예전 종착역(인천공항1터미널·종합운동장)은 연장 구간 쪽 열차의 방면이 이 역
+            # 자신으로 온다. 그 방향의 다음 역으로 바꾼다(모르면 그대로 둔다).
+            next_id = self._index.neighbor(station.id, line, direction)
+            found = self._index.get(next_id) if next_id else None
+            return found.name if found else towards
+        if self._index.resolve(towards, line) is None:
+            return target.name  # 실시간 조회 이름으로만 오는 방면(응암순환(상선) → 응암)
+        return towards
 
     async def _apply_positions(
         self, groups: list[ArrivalGroup], station: Station
@@ -457,13 +473,9 @@ class ArrivalService:
         return out
 
     def _with_neighbors(self, group: ArrivalGroup, station: Station) -> ArrivalGroup:
-        """열차가 오는 쪽 역(반대 방향의 다음 역)과 가는 쪽 역을 붙인다. 모르면 비워 둔다."""
-        if group.direction is None:
+        """열차가 오는 쪽 역(`StationIndex.previous`)과 가는 쪽 역을 붙인다. 모르면 비워 둔다."""
+        if group.direction is None or group.direction not in directions(group.line):
             return group
-        pair = directions(group.line)
-        if group.direction not in pair:
-            return group
-        opposite = pair[1] if group.direction == pair[0] else pair[0]
 
         def name(station_id: str | None) -> str | None:
             found = self._index.get(station_id) if station_id else None
@@ -475,7 +487,7 @@ class ArrivalService:
             return group.model_copy(update={"prev_station": None, "next_station": name(branch)})
         return group.model_copy(
             update={
-                "prev_station": name(self._index.neighbor(station.id, group.line, opposite)),
+                "prev_station": name(self._index.previous(station.id, group.line, group.direction)),
                 "next_station": name(self._index.neighbor(station.id, group.line, group.direction)),
             }
         )

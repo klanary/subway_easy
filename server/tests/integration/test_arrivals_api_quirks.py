@@ -364,3 +364,73 @@ async def test_time_picker_heading_at_former_terminals(client, respx_mock):
         "인천공항2터미널",
     )
     assert heading(sports, "9호선", "상행") == ("삼전", "봉은사", "삼전")
+
+
+# 6호선 응암 순환(2026-12-18 실제 응답·열차 번호): 실시간 API는 응암을 "응암순환(상선)"으로
+# 부른다. 응암의 상행은 새절에서 와서 번호를 바꿔 역촌으로 들어가는 열차이고, 하행("역촌방면")은
+# 순환을 돌아 구산에서 와서 새절로 나가는 열차다.
+EUNGAM_LOOP_ROWS = {
+    "응암순환(상선)": [
+        toward("1006", "상행", "응암순환(상선)", "응암순환(상선)", "응암순환(상선)", "6290"),
+        toward("1006", "하행", "신내", "응암순환(상선)", "역촌", "6297"),
+    ],
+    "새절(신사)": [
+        toward("1006", "상행", "응암순환(상선)", "새절(신사)", "응암순환(상선)", "6290"),
+        toward("1006", "하행", "신내", "새절(신사)", "증산(명지대앞)", "6297"),
+    ],
+    "구산": [toward("1006", "하행", "신내", "구산", "응암순환(상선)", "6297")],
+}
+
+
+async def test_eungam_loop_headings_follow_the_trains(client, respx_mock):
+    # 전에는 응암 하행이 "역촌 방면"(실제로는 새절로 간다), 새절·구산이 "응암순환(상선) 방면"이었고
+    # 이전·다음 역이 비거나 틀렸다.
+    for name, rows in EUNGAM_LOOP_ROWS.items():
+        answer(respx_mock, name, rows)
+    eungam = (await client.get(ARRIVALS.format("응암"))).json()
+    saejeol = (await client.get(ARRIVALS.format("새절"))).json()
+    gusan = (await client.get(ARRIVALS.format("구산"))).json()
+    assert heading(eungam, "6호선", "상행") == ("역촌", "새절", "역촌")
+    assert heading(eungam, "6호선", "하행") == ("새절(신사)", "구산", "새절")
+    assert heading(saejeol, "6호선", "상행") == ("응암", "증산", "응암")
+    assert heading(saejeol, "6호선", "하행") == ("증산(명지대앞)", "응암", "증산")
+    assert heading(gusan, "6호선", "하행") == ("응암", "연신내", "응암")
+
+
+async def test_loop_train_coming_round_keeps_its_seconds_at_eungam(client, respx_mock):
+    # 응암에서 번호를 바꿔 순환으로 들어가는 열차의 하행 행은 "응암순환(상선) 도착"으로 오지만,
+    # 초 단위 값은 순환을 돌아 응암에 다시 올 때까지다(2026-12-18 6299·6305·6307: 720~900초).
+    # 그 뒤 새절로 나가므로 "새절 방면" 묶음의 그 시간 뒤 열차가 맞다. 문구로 읽거나 빼지 않는다.
+    coming_round = toward("1006", "하행", "봉화산", "응암순환(상선)", "역촌", "6305")
+    coming_round.update(
+        arvlMsg2="응암순환(상선) 도착", arvlMsg3="응암순환(상선)", arvlCd="1", barvlDt="900"
+    )
+    answer(respx_mock, "응암순환(상선)", [*EUNGAM_LOOP_ROWS["응암순환(상선)"], coming_round])
+    body = (await client.get(ARRIVALS.format("응암"))).json()
+    group = next(g for g in body["groups"] if (g["line"], g["direction"]) == ("6호선", "하행"))
+    assert group["towards"] == "새절(신사)"
+    assert [(t["destination"], t["remainingSec"]) for t in group["trains"]] == [
+        ("신내", 180),
+        ("봉화산", 890),
+    ]
+
+
+async def test_waiting_on_the_eungam_loop_finds_the_right_trains(client, respx_mock):
+    # 경로의 첫 탈 곳은 방면을 다음 정차역 이름으로 보낸다. 전에는 응암에서 역촌 쪽을 기다리면
+    # 새절로 나가는 열차가 나왔고, 나머지는 열차가 하나도 나오지 않았다.
+    for name, rows in EUNGAM_LOOP_ROWS.items():
+        answer(respx_mock, name, rows)
+
+    async def wait(station, towards):
+        params = {"line": "6호선", "towards": towards}
+        body = (await client.get(ARRIVALS.format(station), params=params)).json()
+        return [
+            (g["direction"], [t["destination"] for t in g["trains"]])
+            for g in body["groups"]
+            if g["source"] == "realtime"
+        ]
+
+    assert await wait("응암", "역촌") == [("상행", ["응암순환(상선)"])]
+    assert await wait("응암", "새절(신사)") == [("하행", ["신내"])]
+    assert await wait("새절", "응암") == [("상행", ["응암순환(상선)"])]
+    assert await wait("구산", "응암") == [("하행", ["신내"])]

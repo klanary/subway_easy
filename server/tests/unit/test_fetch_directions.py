@@ -131,3 +131,31 @@ def test_collect_skips_rows_of_another_station():
     # 역이 아니다.
     rows = {"신림": [{**row("1002", "외선", "성수행 - 서울대입구방면"), "statnNm": "봉천"}]}
     assert collect(INDEX, rows) == []
+
+
+def test_collect_reads_eungam_by_its_realtime_name():
+    # 실시간 API는 응암을 "응암순환(상선)"으로 부른다. 새절 상행·구산 하행의 방면이 이 이름이다
+    # (2026-12-18 실제 응답, 다음 역 번호도 응암).
+    rows = {
+        "새절(신사)": [row("1006", "상행", "응암순환(상선)행 - 응암순환(상선)방면")],
+        "구산": [row("1006", "하행", "봉화산행 - 응암순환(상선)방면")],
+    }
+    assert collect(INDEX, rows) == [
+        {"stationId": "구산", "line": "6호선", "direction": "하행", "nextId": "응암"},
+        {"stationId": "새절", "line": "6호선", "direction": "상행", "nextId": "응암"},
+    ]
+
+
+def test_collect_follows_the_trains_at_eungam():
+    # 응암의 하행은 늘 "역촌방면"으로 오지만 그 열차는 순환을 돌아 구산에서 와서 새절로 나간다.
+    # 상행(응암순환(상선)행)은 응암에서 번호를 바꿔 역촌으로 들어간다(2026-12-18 열차 번호로 확인).
+    rows = {
+        "응암순환(상선)": [
+            row("1006", "하행", "신내행 - 역촌방면"),
+            row("1006", "상행", "응암순환(상선)행 - 응암순환(상선)방면"),
+        ]
+    }
+    assert collect(INDEX, rows) == [
+        {"stationId": "응암", "line": "6호선", "direction": "상행", "nextId": "역촌"},
+        {"stationId": "응암", "line": "6호선", "direction": "하행", "nextId": "새절"},
+    ]

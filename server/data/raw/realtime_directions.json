@@ -828,6 +828,12 @@
   "nextId": "동작"
  },
  {
+  "stationId": "구산",
+  "line": "6호선",
+  "direction": "하행",
+  "nextId": "응암"
+ },
+ {
   "stationId": "구성",
   "line": "GTX-A",
   "direction": "상행",
@@ -3524,6 +3530,12 @@
  {
   "stationId": "새절",
   "line": "6호선",
+  "direction": "상행",
+  "nextId": "응암"
+ },
+ {
+  "stationId": "새절",
+  "line": "6호선",
   "direction": "하행",
   "nextId": "증산"
  },
@@ -6044,8 +6056,14 @@
  {
   "stationId": "응암",
   "line": "6호선",
-  "direction": "하행",
+  "direction": "상행",
   "nextId": "역촌"
+ },
+ {
+  "stationId": "응암",
+  "line": "6호선",
+  "direction": "하행",
+  "nextId": "새절"
  },
  {
   "stationId": "의왕",

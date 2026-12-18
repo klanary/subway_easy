@@ -192,7 +192,10 @@ class ArrivalService:
                 if group.line not in lines or group.direction is None:
                     continue
                 key = (group.line, group.direction)
-                towards_of.setdefault(key, group.towards)
+                if not self._is_branch_start(group, station):
+                    # 방향마다 한 묶음이라 본선 열차와 섞인다. 지선 방면(성수 용답 등)을 묶음
+                    # 이름으로 쓰면 본선 열차의 이웃 역까지 지선 쪽으로 바뀐다(최종 리뷰).
+                    towards_of.setdefault(key, group.towards)
                 for train in group.trains:
                     if train.exact and train.remaining_sec is not None:
                         # 고른 시각 전에 오는 열차도 번호를 기억한다: 위치 계산으로 다시 나오지 않게
@@ -460,8 +463,8 @@ class ArrivalService:
             # 세 역을 한 줄에 놓으므로 괄호 속 부기명(충정로(경기대입구))은 뺀다
             return re.sub(r"\(.*\)$", "", found.name) if found else station_id
 
-        branch = BRANCH_STARTS.get((station.id, group.line))
-        if branch and group.towards and self._index.same_station(group.towards, branch):
+        if self._is_branch_start(group, station):
+            branch = BRANCH_STARTS[(station.id, group.line)]
             return group.model_copy(update={"prev_station": None, "next_station": name(branch)})
         return group.model_copy(
             update={
@@ -469,6 +472,11 @@ class ArrivalService:
                 "next_station": name(self._index.neighbor(station.id, group.line, group.direction)),
             }
         )
+
+    def _is_branch_start(self, group: ArrivalGroup, station: Station) -> bool:
+        """이 역에서 출발하는 지선 열차의 묶음인지(방면이 지선의 첫 역)."""
+        branch = BRANCH_STARTS.get((station.id, group.line))
+        return bool(branch and group.towards and self._index.same_station(group.towards, branch))
 
     def _heads_towards(
         self, group: ArrivalGroup, station: Station, towards: str, line: str | None

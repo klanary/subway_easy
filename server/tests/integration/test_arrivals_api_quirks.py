@@ -254,3 +254,33 @@ async def test_mainline_neighbors_at_branch_stations_unchanged(client, respx_moc
     sindorim = (await client.get(ARRIVALS.format("신도림"))).json()
     assert neighbors(seongsu, "뚝섬") == ("건대입구", "뚝섬")
     assert neighbors(sindorim, "문래") == ("대림", "문래")
+
+
+async def test_time_picker_keeps_mainline_neighbors_at_branch_stations(client, respx_mock):
+    # [시각 선택]은 방향마다 한 묶음이라 지선 열차와 본선 열차가 섞인다. 지선 열차의 행이 먼저
+    # 와도 묶음의 방면과 이웃 역은 본선 것이어야 한다(2026-12-18 최종 리뷰).
+    exact = {"barvlDt": "300"}  # 초 단위 열차라야 [시각 선택] 묶음에 들어간다
+    answer(respx_mock, "성수", [{**row, **exact} for row in SEONGSU_ROWS])
+    answer(respx_mock, "신도림", [{**row, **exact} for row in SINDORIM_ROWS])
+    at = {"at": (NOW + timedelta(minutes=2)).isoformat()}
+    seongsu = (await client.get(ARRIVALS.format("성수"), params=at)).json()
+    sindorim = (await client.get(ARRIVALS.format("신도림"), params=at)).json()
+
+    def group(body, direction):
+        return next(
+            g for g in body["groups"] if (g["line"], g["direction"]) == ("2호선", direction)
+        )
+
+    outer, inner = group(seongsu, "외선"), group(sindorim, "내선")
+    assert sorted(t["destination"] for t in outer["trains"]) == ["시청", "신설동"]
+    assert (outer["towards"], outer["prevStation"], outer["nextStation"]) == (
+        "뚝섬",
+        "건대입구",
+        "뚝섬",
+    )
+    assert sorted(t["destination"] for t in inner["trains"]) == ["까치산", "시청"]
+    assert (inner["towards"], inner["prevStation"], inner["nextStation"]) == (
+        "문래",
+        "대림",
+        "문래",
+    )

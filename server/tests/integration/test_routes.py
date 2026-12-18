@@ -8,6 +8,7 @@ import pytest
 from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
 from app.services.trips import TripsData
 from tests.helpers import fixture_response
+from tests.unit.test_eungam_loop import WEEKDAY, build
 
 URL = "/v1/routes"
 STATIONS = ["마포", "여의나루", "여의도", "샛강", "노량진"]
@@ -185,3 +186,27 @@ async def test_route_response_is_gzipped(client, trips_loaded):
     headers = {"Accept-Encoding": "gzip"}
     r = await client.get(URL, params={"from": "마포", "to": "노량진"}, headers=headers)
     assert r.headers.get("content-encoding") == "gzip"
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "towards", "sec"),
+    [
+        ("새절", "역촌", "응암", 210),
+        ("응암", "역촌", "역촌", 100),
+        ("증산", "구산", "새절(신사)", 820),
+    ],
+)
+async def test_route_into_eungam_loop(client, services, tmp_path, start, end, towards, sec):
+    # 2026-12-18까지 "경로 없음"(404)이거나 3호선·공항철도로 돌아가던 길. 열차가 응암에서 번호만
+    # 바꿔 순환으로 들어가므로 갈아타지 않는다.
+    services.measured.replace_trips(TripsData.from_artifact(build(tmp_path, WEEKDAY)))
+    params = {"from": start, "to": end, "departAt": "2026-12-18T21:15:00+09:00"}
+    r = await get(client, **params)
+    assert r.status_code == 200
+    (route,) = r.json()["routes"]
+    (step,) = steps(route)
+    assert route["transfers"] == 0 and route["totalSec"] == sec
+    assert (step["lineName"], step["trainNo"]) == ("6호선", "6286")
+    assert (step["boardStationId"], step["alightStationId"]) == (start, end)
+    assert route["firstBoarding"]["towards"] == towards
+    assert [c["trainNo"] for c in step["candidates"]] == ["6286", "6288", "6290"]

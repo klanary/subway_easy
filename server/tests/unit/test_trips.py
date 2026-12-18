@@ -38,6 +38,18 @@ def test_from_artifact_indexes_patterns_by_stop(day):
     assert day.stop_index("없는역") is None
 
 
+def test_every_stop_is_boardable_by_default(day):
+    assert [p.last_board for p in day.patterns] == [2, 1]
+
+
+def test_stops_after_last_board_are_not_found_for_boarding():
+    data = artifact()
+    data["day_types"]["1"][0]["last_board"] = 1  # 5호선은 여의나루까지만 탄다
+    day = TripsData.from_artifact(data).day(1)
+    assert [day.patterns[p].line for p, _ in day.patterns_at(day.stop_index("여의도"))] == ["9호선"]
+    assert [pos for _, pos in day.patterns_at(day.stop_index("여의나루"))] == [1]
+
+
 def test_earliest_trip_binary_search(day):
     five = next(p for p in day.patterns if p.line == "5호선")
     assert five.earliest_trip(0, 0) == 0

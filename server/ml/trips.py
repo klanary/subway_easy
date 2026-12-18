@@ -3,6 +3,7 @@
 - 공식(1~9호선): 시간표 캐시 행을 (요일, 호선, 방향, TRAIN_NO)로 묶어 운행 하나로.
   급행은 서는 역에만 행이 있으므로 자연히 서는 역만 남는다.
   같은 번호가 3시간 넘게 끊기면 운행을 나눈다.
+  6호선 상행은 응암에서 번호를 바꿔 들어가는 순환까지 이어 붙인다(`_ride_into_loop`).
 - 실측(그 밖 노선): B1 칸을 열차 번호로 묶는다(도착 = 출발 − 그 역 평소 정차). 번호로 못 묶는 노선
   (`slots`)은 첫 역 출발마다 B2 구간 중앙값을 이어 어림 운행을 만든다.
 - 결과는 같은 정차 순서를 가진 운행끼리 묶은 패턴 목록이다. 한 패턴 안의 운행은 첫 출발 순이고
@@ -14,8 +15,9 @@
 import json
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from itertools import takewhile
 from pathlib import Path
 
 from app.services.geo import haversine_m
@@ -27,6 +29,11 @@ TRIP_GAP_SEC = 1_800  # 정차 사이가 이만큼 비면 같은 번호라도 �
 DEFAULT_DWELL_SEC = 30
 AVG_SPEED_MPS = 12.5  # 종착역 어림용 평균 속도(시속 45km, 정차 포함)
 MIN_HOP_SEC = 60
+# 6호선 응암 순환(응암 → 역촌 → … → 구산 → 응암, 한 방향). 새절에서 온 상행 열차는 응암에서 번호를
+# 하행으로 바꿔 순환으로 들어가고 손님은 그대로 타고 간다. 공식 시간표는 그 출발을 응암 상행
+# 파일에 하행 번호로 둔다(2026-12-18 확인. 한 번호가 두 방향 파일에 다 나오는 곳은 여기뿐이다).
+LOOP_LINE, LOOP_STATION = "6호선", "응암"
+LOOP_WAIT_SEC = 300  # 상행 도착 → 순환 출발(실제 20~140초), 순환 출발 → 역촌 도착(100초)
 
 
 @dataclass
@@ -48,6 +55,7 @@ class _Trip:
     estimated: int
     stops: list[_Stop]
     last_statn: str | None = None  # 실측 운행의 마지막 관측 역(statn_id). 종착역까지 잇는 데 쓴다
+    last_board: int | None = None  # 이 위치 뒤의 정차에서는 내리기만 한다(6호선 응암 순환)
 
 
 def _secs(text: str | None) -> int | None:
@@ -114,7 +122,44 @@ def _official(cache_dir: Path, stations_db: Path) -> list[_Trip]:
             run.append(stop)
         if run:
             trips.append(_official_trip(day_type, line, direction, train_no, run))
+    _ride_into_loop(trips)
     return [t for t in trips if len(t.stops) >= 2]
+
+
+def _ride_into_loop(trips: list[_Trip]) -> None:
+    """응암에 온 상행 운행 뒤에 같은 열차가 도는 순환 구간을 잇는다.
+
+    하행 운행은 역촌에서 시작하는 그대로 둔다. 하행 앞에 응암을 붙이면 한 운행이 응암에 두 번 서서
+    응암 → 새절이 순환을 한 바퀴 돌 수 있다. 순환 안에서 타는 것은 실시간에 보이는 번호인 하행
+    운행이 맡으므로, 이어 붙인 역에서는 내리기만 한다.
+    """
+    arrivals: dict[int, list[_Trip]] = defaultdict(list)
+    departures: list[_Trip] = []  # 하행 번호로 응암 상행 파일에 든 정차 하나짜리
+    downs: dict[tuple[int, str | None], list[_Trip]] = defaultdict(list)
+    for t in trips:
+        if t.line != LOOP_LINE:
+            continue
+        if t.direction == "하행":
+            downs[t.day_type, t.train_no].append(t)
+        elif t.stops[-1].station == LOOP_STATION:
+            (arrivals[t.day_type] if len(t.stops) > 1 else departures).append(t)
+    for departure in departures:
+        leaves = departure.stops[0].dep
+        same_no = downs[departure.day_type, departure.train_no]
+        loop = next((t for t in same_no if 0 <= t.stops[0].arr - leaves <= LOOP_WAIT_SEC), None)
+        if loop is None:
+            continue
+        waiting = [
+            t
+            for t in arrivals[departure.day_type]
+            if t.last_board is None and 0 <= leaves - t.stops[-1].arr <= LOOP_WAIT_SEC
+        ]
+        # 방금 들어온 열차가 나간다. 앞선 도착이 없으면(첫차) 응암에서 시작하는 운행으로 둔다.
+        trip = max(waiting, key=lambda t: t.stops[-1].arr, default=departure)
+        trip.stops[-1].dep = leaves
+        trip.last_board = len(trip.stops) - 1
+        in_loop = takewhile(lambda s: s.station != LOOP_STATION, loop.stops)
+        trip.stops.extend(replace(s) for s in in_loop)
 
 
 def _official_trip(day_type, line, direction, train_no, run) -> _Trip:
@@ -304,7 +349,10 @@ def build_trips(
     *,
     built_on: date,
 ) -> dict:
-    """서버용 운행표(`trips-server`). 형식은 구현 계획 2026-11-18 Task 1."""
+    """서버용 운행표(`trips-server`). 형식은 구현 계획 2026-11-18 Task 1.
+
+    `last_board`는 응암 순환으로 들어가는 패턴에만 있다(뜻은 `app/services/trips.py`).
+    """
     trips = _official(cache_dir, stations_db) if cache_dir is not None else []
     if b1 is not None:
         trips += _measured(b1, b2, _coords(stations_db))
@@ -318,11 +366,11 @@ def build_trips(
 
     grouped: dict[tuple, list[_Trip]] = defaultdict(list)
     for trip in trips:
-        key = (trip.day_type, trip.line, trip.direction, tuple(s.station for s in trip.stops))
-        grouped[key].append(trip)
+        stations = tuple(s.station for s in trip.stops)
+        grouped[trip.day_type, trip.line, trip.direction, stations, trip.last_board].append(trip)
 
     day_types: dict[str, list[dict]] = {"1": [], "2": [], "3": []}
-    for (day_type, line, direction, stops), members in sorted(
+    for (day_type, line, direction, stops, last_board), members in sorted(
         grouped.items(), key=lambda kv: kv[0][:3]
     ):
         members.sort(key=lambda t: t.stops[0].dep)
@@ -340,6 +388,7 @@ def build_trips(
                     "line": line,
                     "direction": direction,
                     "stops": [idx(s) for s in stops],
+                    **({} if last_board is None else {"last_board": last_board}),
                     "trips": [
                         [
                             t.train_no,

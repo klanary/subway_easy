@@ -107,6 +107,8 @@ def _raptor(
                         current[stop] = a
                         new_parents[stop] = (k, p, trip, board, pos)
                         marked.add(stop)
+                if pos > pattern.last_board:
+                    continue  # 내리기만 하는 역(6호선 응암 순환)
                 prev = arrivals.get(stop)
                 if prev is not None and (trip is None or prev <= pattern.dep(trip, pos)):
                     earlier = pattern.earliest_trip(pos, prev)

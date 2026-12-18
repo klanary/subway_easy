@@ -5,6 +5,8 @@
 - 시각은 패턴마다 `array('i')` 하나(운행 × 정차 × [도착, 출발]). 객체를 운행·정차마다 만들지 않는다
   (작업 1 최종 리뷰: 무료 서버 512MB).
 - 시각은 운행일 0시부터 초(24시 넘으면 86400 이상).
+- `last_board`(있는 패턴만): 이 위치 뒤의 정차에서는 내리기만 한다. 6호선 상행 열차는 응암에서
+  번호를 바꿔 순환으로 들어가므로, 순환 안에서 타는 것은 바뀐 번호(하행)의 운행이 맡는다.
 """
 
 from array import array
@@ -27,12 +29,20 @@ class TripMeta:
 
 
 class Pattern:
-    __slots__ = ("line", "direction", "stops", "n_trips", "times", "_meta", "_deps")
+    __slots__ = ("line", "direction", "stops", "last_board", "n_trips", "times", "_meta", "_deps")
 
-    def __init__(self, line: str, direction: str, stops: tuple[int, ...], rows: list[list]):
+    def __init__(
+        self,
+        line: str,
+        direction: str,
+        stops: tuple[int, ...],
+        rows: list[list],
+        last_board: int | None = None,
+    ):
         self.line = line
         self.direction = direction
         self.stops = stops
+        self.last_board = len(stops) - 1 if last_board is None else last_board
         self.n_trips = len(rows)
         self.times = array("i")
         self._meta: list[TripMeta] = []
@@ -71,12 +81,12 @@ class DayTrips:
         self.patterns = patterns
         by_stop: dict[int, list[tuple[int, int]]] = defaultdict(list)
         for p, pattern in enumerate(patterns):
-            for pos, stop in enumerate(pattern.stops):
+            for pos, stop in enumerate(pattern.stops[: pattern.last_board + 1]):
                 by_stop[stop].append((p, pos))
         self._by_stop = dict(by_stop)
 
     def patterns_at(self, stop: int) -> list[tuple[int, int]]:
-        """그 정차를 지나는 (패턴 번호, 패턴 안 정차 위치)."""
+        """그 정차에서 탈 수 있는 (패턴 번호, 패턴 안 정차 위치)."""
         return self._by_stop.get(stop, [])
 
     def stop_index(self, station_id: str) -> int | None:
@@ -101,7 +111,13 @@ class TripsData:
             int(day_type): DayTrips(
                 stations,
                 [
-                    Pattern(p["line"], p["direction"], tuple(p["stops"]), p["trips"])
+                    Pattern(
+                        p["line"],
+                        p["direction"],
+                        tuple(p["stops"]),
+                        p["trips"],
+                        p.get("last_board"),
+                    )
                     for p in patterns
                 ],
             )

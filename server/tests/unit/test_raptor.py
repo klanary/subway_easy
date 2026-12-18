@@ -19,9 +19,9 @@ def trip(no, times, *, express=0):
     return [no, express, "끝", 0, 0, [x for pair in times for x in pair]]
 
 
-def pattern(line, stops, trips, direction="하행"):
+def pattern(line, stops, trips, direction="하행", **extra):
     return {"line": line, "direction": direction, "stops": [STATIONS.index(s) for s in stops],
-            "trips": trips}  # fmt: skip
+            "trips": trips, **extra}  # fmt: skip
 
 
 def data(*patterns) -> TripsData:
@@ -51,6 +51,14 @@ TO_B = pattern("2호선", ["A", "B"], [trip("201", [(hm(8, 5), hm(8, 5)), (hm(8,
 B_TO_C = pattern(
     "3호선", ["B", "C"], [trip("301", [(hm(8, 10), hm(8, 10)), (hm(8, 30), hm(8, 30))])]
 )
+
+
+def through_train():
+    """A-B-C-D를 5·5·10분에 가는 10분 간격 열차 둘. B까지만 탈 수 있다."""
+    return pattern("6호선", ["A", "B", "C", "D"], [
+        trip(no, [(t, t) for t in (start, start + 300, start + 600, start + 1200)])
+        for no, start in (("T1", hm(8, 0)), ("T2", hm(8, 10)))
+    ], last_board=1)  # fmt: skip
 
 
 def test_direct_trip():
@@ -184,3 +192,20 @@ def test_loop_line_number_change_is_not_a_transfer():
     assert journey.transfers == 0
     (ride,) = journey.rides
     assert ride.stops == ["A", "B", "C"] and hhmm(ride.arrives_at) == "11-18 08:10"
+
+
+def test_stops_after_last_board_are_alight_only():
+    # 6호선 응암 순환: 번호가 바뀐 뒤의 역은 내리기만 한다(타는 것은 바뀐 번호의 운행이 맡는다).
+    trips = data(through_train())
+    (journey,) = search(trips, "A", "D", at("2026-11-18T07:55"))
+    assert journey.transfers == 0 and journey.rides[0].stops == ["A", "B", "C", "D"]
+    assert search(trips, "C", "D", at("2026-11-18T07:55")) == []
+
+
+def test_earlier_train_is_not_caught_at_an_alight_only_stop():
+    # 1호선으로 C에 먼저 닿아도 앞 열차(T1, C 08:10)는 C에서 탈 수 없다 → T2를 그대로 타고 간다.
+    shortcut = pattern(
+        "1호선", ["A", "C"], [trip("101", [(hm(8, 6), hm(8, 6)), (hm(8, 9), hm(8, 9))])]
+    )
+    found = search(data(through_train(), shortcut), "A", "D", at("2026-11-18T08:05"))
+    assert [(j.transfers, hhmm(j.arrives_at)) for j in found] == [(0, "11-18 08:30")]

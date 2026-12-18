@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import quote
 
@@ -27,18 +28,26 @@ from app.services.station_index import StationIndex
 
 OUT_PATH = Path("data/raw/realtime_directions.json")
 QUOTA_CODE = "ERROR-337"  # 2026-11-12 실제 응답: {"status": 500, "code": "ERROR-337", ...}
+OPPOSITE = {"상행": "하행", "하행": "상행", "내선": "외선", "외선": "내선"}
 
 
 def collect(
     index: StationIndex,
     rows_by_api_name: dict[str, list[dict]],
     lines: frozenset[str] | None = None,
+    known: Iterable[dict] = (),
 ) -> list[dict]:
     """실시간 행에서 (역, 호선, 방향, 다음 역)을 뽑는다. 다음 역을 우리 역으로 잇지 못하면 뺀다.
 
     `lines`를 주면 그 호선의 행만 쓴다.
+
+    예전 종착역(인천공항1터미널·종합운동장)에서는 연장된 쪽으로 가는 열차의 방면이 그 역
+    자신으로 온다(2026-12-18 실제 응답). 열차가 이 역에서 끝나지 않고 그 방향의 다음 역을 아직
+    모르면, 반대 방향으로 이 역에 닿는 이웃 역을 다음 역으로 쓴다. 이웃은 이번 결과와
+    `known`(이전 실행 결과)에서 찾고, 하나일 때만 쓴다.
     """
     found: set[tuple[str, str, str, str]] = set()
+    itself: set[tuple[str, str, str]] = set()  # 방면이 그 역 자신인 (역, 호선, 방향)
     for station in index.all():
         for item in rows_by_api_name.get(station.api_name, []):
             line = SUBWAY_ID_TO_LINE.get(str(item.get("subwayId")))
@@ -47,10 +56,23 @@ def collect(
                 continue
             if lines is not None and line not in lines:
                 continue
-            _, towards = parse_train_line_nm(item.get("trainLineNm"))
+            destination, towards = parse_train_line_nm(item.get("trainLineNm"))
             nxt = index.resolve(towards, line) if towards else None
-            if nxt is not None and nxt.id != station.id:
+            if nxt is None:
+                continue
+            if nxt.id != station.id:
                 found.add((station.id, line, direction, nxt.id))
+                continue
+            end = index.resolve(destination, line) if destination else None
+            if end is not None and end.id != station.id:
+                itself.add((station.id, line, direction))
+    edges = found | {(r["stationId"], r["line"], r["direction"], r["nextId"]) for r in known}
+    for sid, line, direction in sorted(itself):
+        if any(s == sid and ln == line and d == direction for s, ln, d, _ in edges):
+            continue
+        back = {s for s, ln, d, n in edges if (ln, d, n) == (line, OPPOSITE.get(direction), sid)}
+        if len(back) == 1:
+            found.add((sid, line, direction, back.pop()))
     return [
         {"stationId": s, "line": ln, "direction": d, "nextId": n} for s, ln, d, n in sorted(found)
     ]
@@ -92,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(0.05)
     # 이전 실행 결과와 합친다(시각마다 다니는 열차가 달라 모일수록 빈 방향이 줄어든다).
     old = json.loads(OUT_PATH.read_text(encoding="utf-8")) if OUT_PATH.exists() else []
-    merged = {tuple(x.values()): x for x in [*old, *collect(index, rows, lines)]}
+    merged = {tuple(x.values()): x for x in [*old, *collect(index, rows, lines, known=old)]}
     result = [merged[k] for k in sorted(merged)]
     OUT_PATH.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"역 {len(names)}개 조회, 방향 {len(result)}개 저장 {OUT_PATH}")

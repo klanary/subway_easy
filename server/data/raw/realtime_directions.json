@@ -6090,6 +6090,12 @@
   "nextId": "공항화물청사"
  },
  {
+  "stationId": "인천공항1터미널",
+  "line": "공항철도",
+  "direction": "하행",
+  "nextId": "인천공항2터미널"
+ },
+ {
   "stationId": "인천공항2터미널",
   "line": "공항철도",
   "direction": "상행",
@@ -6436,6 +6442,12 @@
   "line": "2호선",
   "direction": "외선",
   "nextId": "잠실새내"
+ },
+ {
+  "stationId": "종합운동장",
+  "line": "9호선",
+  "direction": "상행",
+  "nextId": "삼전"
  },
  {
   "stationId": "종합운동장",

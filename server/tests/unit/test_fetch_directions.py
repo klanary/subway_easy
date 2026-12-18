@@ -33,3 +33,79 @@ def test_collect_can_be_limited_to_lines():
     assert collect(INDEX, rows, lines=frozenset({"신림선"})) == [
         {"stationId": "신림", "line": "신림선", "direction": "상행", "nextId": "당곡"},
     ]
+
+
+def test_collect_fills_the_side_whose_heading_is_the_station_itself():
+    # 인천공항1터미널·종합운동장은 예전 종착역이라, 연장된 쪽으로 가는 열차의 방면이 그 역
+    # 자신으로 온다(2026-12-18 실제 응답). 반대 방향으로 이 역에 닿는 이웃 역이 다음 역이다.
+    # 한 역만 다시 물을 때는 그 이웃의 기록이 이전 결과(known)에 있다.
+    rows = {
+        "인천공항1터미널": [
+            row("1065", "상행", "인천공항2터미널행 - 인천공항1터미널방면", "1065006510")
+        ],
+        "종합운동장": [row("1009", "상행", "중앙보훈병원행 - 종합운동장방면 (급행)", "1009000930")],
+    }
+    known = [
+        {"stationId": "삼전", "line": "9호선", "direction": "하행", "nextId": "종합운동장"},
+        {
+            "stationId": "인천공항2터미널",
+            "line": "공항철도",
+            "direction": "상행",
+            "nextId": "인천공항1터미널",
+        },
+    ]
+    assert collect(INDEX, rows, known=known) == [
+        {
+            "stationId": "인천공항1터미널",
+            "line": "공항철도",
+            "direction": "하행",
+            "nextId": "인천공항2터미널",
+        },
+        {"stationId": "종합운동장", "line": "9호선", "direction": "상행", "nextId": "삼전"},
+    ]
+
+
+def test_collect_uses_neighbors_found_in_the_same_run():
+    # 전 역을 처음 모을 때는 이전 결과가 없다. 같은 실행에서 모은 이웃의 기록을 쓴다.
+    rows = {
+        "인천공항1터미널": [
+            row("1065", "상행", "인천공항2터미널행 - 인천공항1터미널방면", "1065006510")
+        ],
+        "인천공항2터미널": [row("1065", "하행", "서울행 - 인천공항1터미널방면", "1065006511")],
+    }
+    assert collect(INDEX, rows) == [
+        {
+            "stationId": "인천공항1터미널",
+            "line": "공항철도",
+            "direction": "하행",
+            "nextId": "인천공항2터미널",
+        },
+        {
+            "stationId": "인천공항2터미널",
+            "line": "공항철도",
+            "direction": "상행",
+            "nextId": "인천공항1터미널",
+        },
+    ]
+
+
+def test_collect_does_not_guess_past_a_terminus_or_between_two_neighbors():
+    # 이 역에서 끝나는 열차는 다음 역이 없다. 방향 이름이 엇갈린 기록이 끝 역 너머를 가리켜도
+    # 붙이지 않는다. 반대 방향으로 이 역에 닿는 역이 둘이면 어느 쪽인지 고르지 않는다.
+    rows = {
+        "인천공항2터미널": [
+            row("1065", "상행", "인천공항2터미널행 - 인천공항2터미널방면", "1065006511")
+        ],
+        "종합운동장": [row("1009", "상행", "중앙보훈병원행 - 종합운동장방면", "1009000930")],
+    }
+    known = [
+        {
+            "stationId": "인천공항1터미널",
+            "line": "공항철도",
+            "direction": "상행",
+            "nextId": "인천공항2터미널",
+        },
+        {"stationId": "삼전", "line": "9호선", "direction": "하행", "nextId": "종합운동장"},
+        {"stationId": "봉은사", "line": "9호선", "direction": "하행", "nextId": "종합운동장"},
+    ]
+    assert collect(INDEX, rows, known=known) == []

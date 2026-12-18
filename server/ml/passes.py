@@ -8,9 +8,11 @@
 """
 
 import json
+import statistics
 import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -132,7 +134,33 @@ def _raw_events(db_path: str | Path, line: str, day: date) -> Iterator[Event]:
 
 def pass_runs(db_path: str | Path, line: str, day: date) -> list[Run]:
     """그 운행일의 원본 응답에서 나눈 운행. 원본이 없으면 []."""
-    return build_runs(split_day(_raw_events(db_path, line, day), day))
+    return origin_departures(build_runs(split_day(_raw_events(db_path, line, day), day)))
+
+
+def origin_departures(runs: list[Run]) -> list[Run]:
+    """첫 역 출발이 안 찍힌 운행은 다음 역 출발에서 그날 같은 구간의 평소 시간을 빼 둔다.
+
+    시발역에 일찍 들어와 선 열차(첫차는 5~13분)는 출발이 안 찍히곤 해, 도착 + 정차로
+    어림하면 몇 분 이르다. 2026-11-27~12-17 원본에서 출발이 찍힌 운행으로 견주면 첫 운행의
+    차이가 중앙값 81~283초에서 6초 안으로 줄었다. 평소 시간은 그날 두 역 출발이 모두 찍힌
+    운행의 출발→출발 중앙값이다. 그 값이 없거나 도착보다 앞서게 되면 그대로 둔다.
+    """
+    gaps: dict[tuple[int, str, str], list[int]] = defaultdict(list)
+    for run in runs:
+        for a, b in zip(run.visits, run.visits[1:], strict=False):
+            if a.dep is not None and b.dep is not None:
+                gaps[(run.direction, a.statn_id, b.statn_id)].append(b.dep - a.dep)
+    out: list[Run] = []
+    for run in runs:
+        if len(run.visits) >= 2:
+            first, second = run.visits[0], run.visits[1]
+            hop = gaps.get((run.direction, first.statn_id, second.statn_id))
+            if first.dep is None and first.arr is not None and second.dep is not None and hop:
+                dep = second.dep - round(statistics.median(hop))
+                if dep >= first.arr:
+                    run = replace(run, visits=(replace(first, dep=dep), *run.visits[1:]))
+        out.append(run)
+    return out
 
 
 def _event_dates(

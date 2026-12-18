@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 from app.core.clock import KST
-from ml.dataset import DEPART, ENTER, build_runs, load_events
+from ml.dataset import ARRIVE, DEPART, ENTER, build_runs, load_events
 from ml.passes import load_runs, pass_runs, raw_rows, split_day
 from ml.store import Store, iso
 from tests.ml_helpers import MON, add_raw, timetable, to_event, trip, weekdays, write_db
@@ -174,3 +174,29 @@ def test_raw_rows_counts_normal_responses_of_the_service_day(tmp_path):
     raw.close()
     assert raw_rows(db, LINE, DAY) == 2
     assert raw_rows(db, LINE, DAY + timedelta(days=1)) == 1
+
+
+def test_origin_departure_comes_from_the_next_station(tmp_path):
+    """시발역에 일찍 들어와 선 열차는 출발이 안 찍히곤 한다. 도착 + 정차로 어림하면 몇 분 이르므로
+    다음 역 출발에서 그날 같은 구간의 평소 시간(출발→출발 중앙값)을 뺀다(2026-12-18 원본 검산)."""
+    regular = [  # A 출발 → B 출발이 120초(두 역 정차가 같다)
+        o
+        for k, start in enumerate((H8, H8 + 1200))
+        for o in trip(DAY, start, train_no=str(20 + k), line=LINE, direction=1)
+    ]
+
+    def early(arrive):  # A에 일찍 들어와 서 있다가 H6 + 30에 떠났지만 출발은 안 찍혔다
+        obs = trip(DAY, H6, train_no="14", line=LINE, direction=1)
+        obs = [o for o in obs if (o.statn_id, o.status) != ("A", DEPART)]
+        return [
+            replace(o, secs=arrive) if (o.statn_id, o.status) == ("A", ARRIVE) else o for o in obs
+        ]
+
+    def first_visit(name, events):
+        db = add_raw(write_db(tmp_path / name, events), events)
+        return {r.train_no: r for r in pass_runs(db, LINE, DAY)}["14-01"].visits[0]
+
+    filled = first_visit("c.sqlite", regular + early(H6 - 600))
+    assert (filled.statn_id, filled.arr, filled.dep) == ("A", H6 - 600, H6 + 30)  # B 출발 - 120
+    assert first_visit("alone.sqlite", early(H6 - 600)).dep is None  # 그날 그 구간 값이 없다
+    assert first_visit("late.sqlite", regular + early(H6 + 60)).dep is None  # 도착보다 앞서게 된다

@@ -70,11 +70,13 @@ def server_b1(b1: dict) -> dict:
             dests.append(name)
         return index[name]
 
+    # 여러 날을 묶은 노선(신분당선)의 묶음 이름은 실제 열차 번호가 아니므로 보내지 않는다.
+    grouped = {line for line, mode in (b1.get("modes") or {}).items() if mode == "passes"}
     cells = {
         key: [
             [
                 int(e["secs"]),
-                e.get("train_no"),
+                None if _line_of(key) in grouped else e.get("train_no"),
                 dest_of(e.get("dest_name")),
                 1 if e.get("express") else 0,
             ]
@@ -276,7 +278,7 @@ def _run(args: argparse.Namespace, now: datetime) -> int:
     b2_cache = Path(args.b2_cache)
     with httpx.Client(timeout=60) as http:
         previous = fetch_manifest(http, args.repo)
-        rebuild = today.weekday() in REBUILD_WEEKDAYS or previous is None
+        rebuild = args.rebuild or today.weekday() in REBUILD_WEEKDAYS or previous is None
         if rebuild or not b2_cache.is_file():
             b2 = build_b2_by_line(
                 db,
@@ -332,6 +334,9 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
     parser.add_argument("--stations-db", default="data/stations.sqlite")
     parser.add_argument(
         "--b2-cache", default="ml_data/artifacts/segment_times.json", help="평일 운행표용 B2"
+    )
+    parser.add_argument(
+        "--rebuild", action="store_true", help="요일과 상관없이 B1·B2·운행표를 모두 새로 올린다"
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")

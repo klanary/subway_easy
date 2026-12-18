@@ -172,3 +172,18 @@ def test_hops_work_for_lines_without_cells():
         "2호선", "내선", "시청", "을지로입구", express=False, at=at("2026-11-18T08:00")
     )
     assert got == 95.0
+
+
+def test_unknown_mode_has_no_train_lookup():
+    """신분당선은 여러 날을 묶은 방식("passes")으로 온다. 지금 서버 코드로 그대로 읽힌다."""
+    raw = load("b1_small.json")
+    raw["modes"] = {**raw["modes"], "신분당선": "passes"}
+    for key, entries in raw["cells"].items():
+        if "|신분당선|" in key:
+            for i, e in enumerate(entries):
+                e["train_no"] = f"{i:03d}"
+    data = MeasuredData.from_artifacts(server_b1(raw), server_b2(load("b2_small.json")))
+    got = data.departures("강남", "신분당선", "상행", at("2026-11-18T07:00"), 2)
+    assert hm(got) == ["07:05", "07:11"]
+    assert {t.train_no for t in got} == {None}
+    assert data.arrival_at("신분당선", "상행", "000", "양재", date(2026, 11, 18)) is None

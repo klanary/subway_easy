@@ -276,3 +276,55 @@ def test_slots_first_hop_uses_reverse_to_avoid_origin_dwell():
     data = build_trips(None, STATIONS_DB, b1, b2, built_on=date(2026, 11, 18))
     ((_, trip),) = find(data, "신분당선")
     assert trip[5][2] == 25200 + 110
+
+
+# --- 신분당선: 여러 날을 묶은 운행(세 노선 계획 Task 10) ---
+
+PASSES_B1 = {**SLOTS_B1, "modes": {"신분당선": "passes"}}
+
+
+def test_pass_line_builds_one_trip_per_group():
+    cells = {
+        "1|신분당선|1|S1": [
+            entry(25200, "000", "양재시민의숲"),
+            entry(25800, "001", "양재시민의숲"),
+        ],
+        "1|신분당선|1|S2": [
+            entry(25350, "000", "양재시민의숲"),
+            entry(25950, "001", "양재시민의숲"),
+        ],
+    }
+    b1 = {**PASSES_B1, "cells": cells}
+    data = build_trips(None, STATIONS_DB, b1, slots_b2(), built_on=date(2026, 11, 18))
+    runs = find(data, "신분당선")
+    assert len(runs) == 2
+    assert {(trip[0], trip[3], trip[4]) for _, trip in runs} == {(None, 1, 0)}  # 번호 없음, 실측
+    names, trip = runs[0]
+    assert names == ["강남", "양재", "양재시민의숲"]
+    # 출발은 칸의 값 그대로, 도착은 출발 - 정차(기본 30, 양재 20), 종착역은 B2 구간으로 잇는다.
+    assert trip[5] == [25170, 25200, 25330, 25350, 25480, 25480]
+
+
+def test_last_train_stops_at_its_own_destination():
+    b1 = {
+        "version": 2, "kind": "b1", "as_of": "2026-11-17", "modes": {"신분당선": "passes"},
+        "stations": {
+            "신분당선|S1": {"station_id": "판교", "name": "판교"},
+            "신분당선|S2": {"station_id": "정자", "name": "정자"},
+            "신분당선|S3": {"station_id": "광교", "name": "광교"},  # 사이 역은 줄였다
+        },
+        "cells": {
+            "1|신분당선|1|S1": [entry(84000, "000", "광교"), entry(87000, "001", "정자")],
+            "1|신분당선|1|S2": [entry(84200, "000", "광교")],
+        },
+    }  # fmt: skip
+    b2 = {"version": 1, "kind": "b2", "dwell": {},
+          "hops": {"신분당선|1|S1|S2|0": {"median": 170, "n": 9},
+                   "신분당선|1|S2|S3|0": {"median": 600, "n": 9}}}  # fmt: skip
+    data = build_trips(None, STATIONS_DB, b1, b2, built_on=date(2026, 11, 18))
+    runs = find(data, "신분당선")
+    assert {trip[2]: names for names, trip in runs} == {
+        "광교": ["판교", "정자", "광교"],
+        "정자": ["판교", "정자"],
+    }
+    assert {trip[4] for _, trip in runs} == {0}

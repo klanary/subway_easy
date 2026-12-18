@@ -321,3 +321,39 @@ def test_server_b1_keeps_stations_of_official_lines():
     out = server_b1(b1)
     assert out["stations"]["2호선|1002000201"] == {"station_id": "시청", "name": "시청"}
     assert not any("2호선" in key for key in out["cells"])
+
+
+# --- 신분당선 묶음 이름 숨기기와 모두 새로 발행하기(세 노선 계획 Task 10) ---
+
+
+def test_server_b1_hides_group_names():
+    b1 = {
+        **RAW_B1,
+        "modes": {"경의중앙선": "train_no", "신분당선": "passes"},
+        "cells": {
+            "1|경의중앙선|1|K": [entry(25000, "K123", "문산")],
+            "1|신분당선|0|B": [entry(25500, "000"), entry(25860, "001")],
+        },
+    }
+    out = server_b1(b1)
+    assert [e[1] for e in out["cells"]["1|신분당선|0|B"]] == [None, None]
+    assert out["cells"]["1|경의중앙선|1|K"][0][1] == "K123"
+
+
+@respx.mock
+def test_rebuild_flag_rebuilds_on_any_day(workdir):
+    tmp_path, base = workdir
+    env = tmp_path / ".env"
+    env.write_text(f"GITHUB_RELEASE_TOKEN={TOKEN}\n", encoding="utf-8")
+    old = [PREVIOUS["b1"]["name"], PREVIOUS["b2"]["name"], PREVIOUS["trips"]["name"], MANIFEST_FILE]
+    deletes, uploads = _mock_release(old)
+    args = [*base, "--env-file", str(env), "--day", "2026-11-17",  # 화요일
+            "--timetable-cache", str(official_cache(tmp_path)),
+            "--b2-cache", str(tmp_path / "b2.json"), "--rebuild"]  # fmt: skip
+    assert main(args) == 0
+    names = [c.request.url.params["name"] for c in uploads.calls]
+    prefixes = [n.split("-")[0] for n in names[:-1]]
+    assert sorted(prefixes) == ["measured_timetable", "segment_times", "trips"]
+    assert names[-1] == MANIFEST_FILE
+    deleted = {c.request.url.path.rsplit("/", 1)[-1] for c in deletes.calls}
+    assert deleted == {"0", "1", "2", "3"}  # 옛 B1·B2도 새것으로 바뀐다

@@ -155,7 +155,7 @@ def _measured(
         direction = direction_name(line, int(code))
         for e in entries:
             item = (int(e["secs"]), statn, e.get("dest_name"), 1 if e.get("express") else 0)
-            if modes.get(line) == "train_no" and e.get("train_no"):
+            if modes.get(line) in ("train_no", "passes") and e.get("train_no"):
                 numbered[(int(day_type), line, direction, e["train_no"])].append(item)
             else:
                 slots[(int(day_type), line, direction, int(code), statn)].append(item)
@@ -221,7 +221,9 @@ def _measured(
         trip.stops.extend(added)
 
     trips: list[_Trip] = []
-    for (day_type, line, direction, train_no), items in numbered.items():
+    for (day_type, line, direction, name), items in numbered.items():
+        # 여러 날을 묶은 노선(신분당선)의 묶음 이름은 실제 열차 번호가 아니므로 내보내지 않는다.
+        train_no = None if modes.get(line) == "passes" else name
         items.sort()
         run: list[tuple] = []
         for item in items:

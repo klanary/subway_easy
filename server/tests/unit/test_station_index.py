@@ -162,3 +162,26 @@ def test_real_neighbors_at_former_terminals(real_index):
         "삼전",
         "봉은사",
     )
+
+
+@pytest.mark.parametrize(
+    "station_id, line, up, down",
+    [
+        # 실시간 조회 이름을 바로잡은 뒤 다시 모아 채운 역(2026-12-18 21시대)
+        ("세종대왕릉", "경강선", "부발", "여주"),
+        ("화전", "경의중앙선", "강매", "수색"),
+        ("원곡", "서해선", "초지", "원시"),
+        ("4.19민주묘지", "우이신설선", "가오리", "솔밭공원"),
+        ("올림픽공원", "5호선", "둔촌동", "방이"),
+    ],
+)
+def test_real_neighbors_after_recollecting(real_index, station_id, line, up, down):
+    n = real_index.neighbor
+    assert (n(station_id, line, "상행"), n(station_id, line, "하행")) == (up, down)
+
+
+def test_real_neighbors_at_line_specific_names_and_a_terminal(real_index):
+    # 노선 전용 이름으로만 오는 서울역 GTX-A·신촌 경의중앙선, 출발 열차가 보인 끝 역 신창
+    assert real_index.neighbor("서울", "GTX-A", "상행") == "연신내"
+    assert real_index.neighbor("신촌", "경의중앙선", "하행") == "서울"
+    assert real_index.neighbor("신창", "1호선", "상행") == "온양온천"

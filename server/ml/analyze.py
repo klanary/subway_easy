@@ -16,7 +16,8 @@ from ml.b0 import B0, TIMETABLE_LINES, TimetableCache, station_codes
 from ml.b1 import departure_points, train_no_stability
 from ml.b2 import MAX_DWELL_SEC, MAX_HOP_SEC, hop_samples, stats
 from ml.collector import LINES
-from ml.dataset import ARRIVE, DEPART, Obs, Run, _open_ro, build_runs, load_events, station_names
+from ml.dataset import ARRIVE, DEPART, Obs, Run, _open_ro, load_events, station_names
+from ml.passes import load_runs
 
 _MIN_STATION_EVENTS = 10  # "늘 이상한 역"을 가릴 때 이보다 적게 본 역은 판단하지 않는다
 
@@ -249,9 +250,9 @@ def _coverage(events: list[Obs], con: sqlite3.Connection) -> list[str]:
 
 
 def analyze(db_path: str | Path, *, b0: B0 | None = None) -> str:
+    runs = load_runs(db_path)  # 이벤트를 모두 읽기 전에 만들어 한꺼번에 드는 메모리를 줄인다
     all_events = load_events(db_path, include_flagged=True)
     clean = [obs for obs in all_events if obs.flag is None]
-    runs = build_runs(clean)
     names = station_names(db_path)
     dates = sorted({obs.service_date for obs in all_events})
     con = _open_ro(db_path)

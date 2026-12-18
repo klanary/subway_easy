@@ -1,5 +1,7 @@
 """ML 파이프라인 테스트용 합성 데이터. `from tests.ml_helpers import ...`로 쓴다."""
 
+import json
+from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -68,33 +70,68 @@ def trip(
     return out
 
 
+def to_event(obs: Obs) -> Event:
+    """합성 기록을 수집기가 위치 응답에서 만드는 이벤트로 바꾼다."""
+    return Event(
+        service_date=obs.service_date,
+        day_type=obs.day_type,
+        line=obs.line,
+        direction=obs.direction,
+        train_no=obs.train_no,
+        statn_id=obs.statn_id,
+        statn_nm=f"{obs.statn_id}역",
+        status=obs.status,
+        event_at=datetime.combine(obs.service_date, time(0, 0), tzinfo=KST)
+        + timedelta(seconds=obs.secs),
+        dest_statn_id=obs.dest_statn_id,
+        dest_name=obs.dest_name,
+        express=obs.express,
+        last_train=obs.last_train,
+        flag=obs.flag,
+    )
+
+
 def write_db(path: Path, events: list[Obs]) -> Path:
     """합성 이벤트를 수집기와 같은 모양의 DB로 쓴다."""
     store = Store(path)
     for obs in events:
-        at = datetime.combine(obs.service_date, time(0, 0), tzinfo=KST) + timedelta(
-            seconds=obs.secs
-        )
-        event = Event(
-            service_date=obs.service_date,
-            day_type=obs.day_type,
-            line=obs.line,
-            direction=obs.direction,
-            train_no=obs.train_no,
-            statn_id=obs.statn_id,
-            statn_nm=f"{obs.statn_id}역",
-            status=obs.status,
-            event_at=at,
-            dest_statn_id=obs.dest_statn_id,
-            dest_name=obs.dest_name,
-            express=obs.express,
-            last_train=obs.last_train,
-            flag=obs.flag,
-        )
+        event = to_event(obs)
         store.map_station(
             obs.line, obs.statn_id, f"{obs.statn_id}역", obs.station_id, obs.service_date
         )
-        store.upsert_events([event], {obs.statn_id: obs.station_id}, at + timedelta(seconds=20))
+        store.upsert_events(
+            [event], {obs.statn_id: obs.station_id}, event.event_at + timedelta(seconds=20)
+        )
+    store.close()
+    return path
+
+
+def raw_row(obs: Obs) -> dict[str, str]:
+    """위치 API 응답(realtimePositionList)의 한 줄. 빈 값은 API처럼 빈 문자열로 온다."""
+    return {
+        "trainNo": obs.train_no,
+        "statnId": obs.statn_id,
+        "statnNm": f"{obs.statn_id}역",
+        "trainSttus": str(obs.status),
+        "updnLine": str(obs.direction),
+        "recptnDt": to_event(obs).event_at.strftime("%Y-%m-%d %H:%M:%S"),
+        "statnTid": obs.dest_statn_id or "",
+        "statnTnm": obs.dest_name or "",
+        "directAt": str(obs.express),
+        "lstcarAt": str(obs.last_train),
+    }
+
+
+def add_raw(path: Path, events: list[Obs], code: str = "INFO-000") -> Path:
+    """같은 시각의 기록을 응답 하나로 묶어, 그 20초 뒤에 받은 원본으로 수집 DB에 넣는다."""
+    snapshots: dict[tuple, list[dict[str, str]]] = defaultdict(list)
+    for obs in events:
+        snapshots[(obs.line, obs.service_date, obs.secs)].append(raw_row(obs))
+    store = Store(path)
+    for (line, day, secs), rows in sorted(snapshots.items()):
+        at = datetime.combine(day, time(0, 0), tzinfo=KST) + timedelta(seconds=secs + 20)
+        body = json.dumps({"realtimePositionList": rows}, ensure_ascii=False)
+        store.add_snapshot(line, at, code, body)
     store.close()
     return path
 

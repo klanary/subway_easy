@@ -14,13 +14,13 @@ import statistics
 import zlib
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
-from app.core.clock import KST
 from ml.b1 import Departure, departure_points
-from ml.dataset import _open_ro, build_runs, load_events
-from ml.parse import CODE_OK, SERVICE_DAY_START_HOUR
+from ml.dataset import _open_ro
+from ml.parse import CODE_OK, service_day_bounds
+from ml.passes import PASS_LINES, load_runs, raw_rows
 from ml.scopes import band_of
 
 _SCHEMA = """
@@ -36,13 +36,6 @@ CREATE TABLE IF NOT EXISTS coverage(
   PRIMARY KEY(service_date, line, band)
 );
 """
-
-
-def _service_day_bounds(day: date) -> tuple[datetime, datetime, datetime]:
-    """(그 날 0시, 운행일 시작 01:00, 다음 운행일 시작)."""
-    midnight = datetime.combine(day, time(0, 0), tzinfo=KST)
-    start = midnight + timedelta(hours=SERVICE_DAY_START_HOUR)
-    return midnight, start, start + timedelta(days=1)
 
 
 # 위치 API는 노선 일부·전체가 잠깐 빠진다
@@ -86,6 +79,7 @@ class PointStore:
         """수집 DB에서 그 운행일의 출발 시각과 수집 횟수를 뽑아 넣는다. 넣은 출발 수.
 
         호선 하나씩 읽는다. 같은 날을 다시 돌리면 그 (날짜, 호선)을 지우고 다시 넣는다.
+        신분당선(`PASS_LINES`)은 원본 응답에서 운행을 나누므로, 원본이 지워진 날은 건드리지 않는다.
         """
         if lines is None:
             con = _open_ro(db_path)
@@ -99,8 +93,9 @@ class PointStore:
                 con.close()
         total = 0
         for line in lines:
-            events = load_events(db_path, date_from=day, date_to=day, line=line)
-            points = departure_points(build_runs(events))
+            if line in PASS_LINES and raw_rows(db_path, line, day) == 0:
+                continue  # 원본이 없으면 이미 뽑아 둔 출발과 수집 횟수를 그대로 둔다
+            points = departure_points(load_runs(db_path, line=line, date_from=day, date_to=day))
             self._con.execute(
                 "DELETE FROM departures WHERE service_date = ? AND line = ?",
                 (day.isoformat(), line),
@@ -155,7 +150,7 @@ class PointStore:
     @staticmethod
     def _count_ok(db_path: str | Path, line: str, day: date) -> dict[int, int] | None:
         """그 운행일의 시간대별 정상 응답 수. 그 호선의 raw가 한 줄도 없으면 None(모름)."""
-        midnight, start, end = _service_day_bounds(day)
+        midnight, start, end = service_day_bounds(day)
         con = _open_ro(db_path)
         try:
             rows = con.execute(

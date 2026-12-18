@@ -30,7 +30,8 @@ from ml.b1 import (
 )
 from ml.b2 import MIN_N, SegmentModel, _percentile, build_b2
 from ml.changes import ChangeState, CorruptState
-from ml.dataset import ARRIVE, Run, build_runs, load_events
+from ml.dataset import ARRIVE, Run
+from ml.passes import load_runs
 from ml.scopes import band_of
 
 TEST_SHARE = 0.2
@@ -322,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         except CorruptState as e:
             print(f"변경 상태 파일을 읽을 수 없습니다: {e}", file=sys.stderr)
             return 2
-    runs = build_runs(load_events(args.db))
+    runs = load_runs(args.db)
     if args.same_day_cutoff:
         train, test = split_same_day(runs, _parse_hhmm(args.same_day_cutoff))
         how = (

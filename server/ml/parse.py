@@ -1,7 +1,7 @@
 """위치 API 응답 해석(설계 §2.1·§2.4). 외부 호출 없는 순수 함수만 둔다."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from app.core.clock import KST
 from app.services.timetable import week_tag
@@ -52,6 +52,13 @@ def service_date(at: datetime) -> date:
     if local.hour < SERVICE_DAY_START_HOUR:
         return local.date() - timedelta(days=1)
     return local.date()
+
+
+def service_day_bounds(day: date) -> tuple[datetime, datetime, datetime]:
+    """(그 날 0시, 운행일 시작 01:00, 다음 운행일 시작)."""
+    midnight = datetime.combine(day, time(0, 0), tzinfo=KST)
+    start = midnight + timedelta(hours=SERVICE_DAY_START_HOUR)
+    return midnight, start, start + timedelta(days=1)
 
 
 def _flag(event_at: datetime, received_at: datetime) -> str | None:

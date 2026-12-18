@@ -26,9 +26,8 @@ from ml.dataset import (
     ENTER,
     Run,
     _open_ro,
-    build_runs,
-    load_events,
 )
+from ml.passes import load_runs
 
 VERSION = 1
 MIN_N = 5  # 이보다 표본이 적은 칸은 쓰지 않는다
@@ -155,7 +154,7 @@ def build_b2_by_line(
     merged = build_b2([], min_n=min_n, now=now)
     dates: set[str] = set()
     for line in lines:
-        runs = build_runs(load_events(db, date_from=date_from, date_to=date_to, line=line))
+        runs = load_runs(db, line=line, date_from=date_from, date_to=date_to)
         part = build_b2(runs, min_n=min_n, now=now)
         dates.update(run.service_date.isoformat() for run in runs)
         for name in _MERGED:
@@ -284,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     if not Path(args.db).is_file():
         print(f"수집 DB가 없습니다: {args.db}", file=sys.stderr)
         return 2
-    artifact = build_b2(build_runs(load_events(args.db)), min_n=args.min_n)
+    artifact = build_b2(load_runs(args.db), min_n=args.min_n)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(artifact, ensure_ascii=False, separators=(",", ":")), "utf-8")

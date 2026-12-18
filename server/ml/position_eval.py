@@ -35,8 +35,9 @@ from app.services.trips import TripsData
 from ml.b0 import B0, TimetableCache, station_codes
 from ml.b1 import build_b1
 from ml.b2 import build_b2
-from ml.dataset import Run, build_runs, load_events, station_ids
+from ml.dataset import Run, station_ids
 from ml.evaluate import NotEnoughDates, metrics, split_by_date
+from ml.passes import load_runs
 from ml.publish import server_b2
 
 HORIZONS = (0, 5, 15, 30, 60)  # 분
@@ -303,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     train_dates: set[date] = set()
     test_dates: set[date] = set()
     for line in sorted({line for line, _ in all_ids}):
-        runs = build_runs(load_events(args.db, line=line))
+        runs = load_runs(args.db, line=line)
         try:
             train, test = split_by_date(runs, test_days=args.test_days)
         except NotEnoughDates:

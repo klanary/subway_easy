@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
@@ -7,7 +8,7 @@ from ml.b1 import departure_points
 from ml.dataset import build_runs, load_events, service_dates
 from ml.points import PointStore
 from ml.store import Store
-from tests.ml_helpers import cover, timetable, trip, weekdays, write_db
+from tests.ml_helpers import add_raw, cover, timetable, trip, weekdays, write_db
 
 H8 = 8 * 3600
 D1, D2, D3 = weekdays(3)
@@ -148,3 +149,18 @@ def test_coverage_skips_partial_answers_and_hours_with_a_hole(db, store):
     cov = store.coverage("9호선", D2)
     assert cov.get(7, 0) == 0  # 0인 시간대는 읽을 때 빠지고, 판정은 빠진 시간대를 건너뛴다
     assert cov[8] == 118
+
+
+def test_extract_day_keeps_rows_when_raw_is_gone(tmp_path, store):
+    """신분당선은 원본에서 운행을 나눈다. 원본이 지워진 날을 다시 뽑아도 출발은 남는다."""
+    events = trip(D1, H8, train_no="14", line="신분당선", direction=1)
+    db = add_raw(write_db(tmp_path / "s.sqlite", events), events)
+    assert store.extract_day(db, D1) > 0
+    before = store.points("신분당선", 1, [D1])
+    assert {p.train_no for p in before} == {"14-01"}
+    con = sqlite3.connect(db)
+    con.execute("DELETE FROM raw_snapshots")
+    con.commit()
+    con.close()
+    store.extract_day(db, D1)
+    assert store.points("신분당선", 1, [D1]) == before

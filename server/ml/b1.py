@@ -19,7 +19,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from app.core.clock import KST
-from ml.dataset import Run, Visit, build_runs, load_events, station_ids, station_names
+from ml.dataset import Run, Visit, station_ids, station_names
+from ml.passes import load_runs
 from ml.scopes import Scope, band_of, scope_key
 
 VERSION = 2  # 2: first_seen·last_seen, scopes, 창·기준일 정보
@@ -447,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     if not Path(args.db).is_file():
         print(f"수집 DB가 없습니다: {args.db}", file=sys.stderr)
         return 2
-    runs = build_runs(load_events(args.db))
+    runs = load_runs(args.db)
     artifact = build_b1(
         runs, min_days=args.min_days, slot_width=args.slot_width,
         fallback_dwell=args.fallback_dwell, mode=args.mode,

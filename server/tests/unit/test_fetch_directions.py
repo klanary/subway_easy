@@ -109,3 +109,25 @@ def test_collect_does_not_guess_past_a_terminus_or_between_two_neighbors():
         {"stationId": "봉은사", "line": "9호선", "direction": "하행", "nextId": "종합운동장"},
     ]
     assert collect(INDEX, rows, known=known) == []
+
+
+def test_collect_uses_line_specific_query_names():
+    # 서울역 GTX-A는 "서울역", 신촌 경의중앙선은 "신촌(경의중앙선)"으로 물어야 온다
+    # (2026-11-22 실제 응답). 기본 이름의 응답은 나머지 호선에 쓴다.
+    rows = {
+        "서울역": [row("1032", "상행", "운정중앙행 - 연신내방면")],
+        "신촌(경의중앙선)": [row("1063", "상행", "문산행 - 가좌방면")],
+        "신촌": [row("1002", "내선", "성수행 - 이대방면")],
+    }
+    assert collect(INDEX, rows) == [
+        {"stationId": "서울", "line": "GTX-A", "direction": "상행", "nextId": "연신내"},
+        {"stationId": "신촌", "line": "2호선", "direction": "내선", "nextId": "이대"},
+        {"stationId": "신촌", "line": "경의중앙선", "direction": "상행", "nextId": "가좌"},
+    ]
+
+
+def test_collect_skips_rows_of_another_station():
+    # 도착 API는 조회한 역이 아닌 역의 행을 섞어 줄 때가 있다. 그 행의 방면은 이 역의 다음
+    # 역이 아니다.
+    rows = {"신림": [{**row("1002", "외선", "성수행 - 서울대입구방면"), "statnNm": "봉천"}]}
+    assert collect(INDEX, rows) == []

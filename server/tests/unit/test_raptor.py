@@ -8,7 +8,7 @@ from app.core.clock import KST
 from app.services.raptor import search
 from app.services.trips import TripsData
 
-STATIONS = ["A", "B", "C", "D", "성수"]
+STATIONS = ["A", "B", "C", "D", "성수", "총신대입구", "이수"]
 DAY = 86_400  # 운행일 다음 날 0시
 
 
@@ -264,3 +264,38 @@ def test_earlier_train_is_not_caught_at_an_alight_only_stop():
     )
     found = search(data(through_train(), shortcut), "A", "D", at("2026-11-18T08:05"))
     assert [(j.transfers, hhmm(j.arrives_at)) for j in found] == [(0, "11-18 08:30")]
+
+
+# 4호선 총신대입구와 7호선 이수는 역 id가 둘이지만 한 환승역이다.
+LINE4 = pattern("4호선", ["A", "총신대입구", "B"], [
+    trip("4001", [(hm(8, 0), hm(8, 0)), (hm(8, 2), hm(8, 3)), (hm(8, 6), hm(8, 6))]),
+])  # fmt: skip
+LINE7 = pattern("7호선", ["C", "이수", "D"], [
+    trip("7001", [(hm(8, 1), hm(8, 1)), (hm(8, 4), hm(8, 5)), (hm(8, 7), hm(8, 7))]),
+])  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("origin", "dest", "expected"),
+    [
+        ("A", "D", [("4호선", "A", "총신대입구"), ("7호선", "이수", "D")]),
+        ("A", "이수", [("4호선", "A", "총신대입구")]),
+        ("C", "총신대입구", [("7호선", "C", "이수")]),
+        ("이수", "B", [("4호선", "총신대입구", "B")]),
+        ("총신대입구", "D", [("7호선", "이수", "D")]),
+    ],
+)
+def test_chongshin_and_isu_are_one_interchange(origin, dest, expected):
+    (journey,) = search(data(LINE4, LINE7), origin, dest, at("2026-11-18T07:55"))
+    assert [(r.line, r.board_station, r.alight_station) for r in journey.rides] == expected
+
+
+def test_no_route_between_two_names_of_one_interchange():
+    # 이미 그 역에 있다. 한 바퀴 돌아오는 열차를 찾아 주지 않는다.
+    back = pattern("4호선", ["총신대입구", "A"], [
+        trip("4002", [(hm(8, 0), hm(8, 0)), (hm(8, 2), hm(8, 2))]),
+    ])  # fmt: skip
+    to_isu = pattern("7호선", ["A", "이수"], [
+        trip("7002", [(hm(8, 3), hm(8, 3)), (hm(8, 5), hm(8, 5))]),
+    ])  # fmt: skip
+    assert search(data(back, to_isu), "총신대입구", "이수", at("2026-11-18T07:55")) == []

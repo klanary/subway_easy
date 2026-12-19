@@ -368,3 +368,57 @@ def test_no_route_between_two_names_of_one_interchange():
         trip("7002", [(hm(8, 3), hm(8, 3)), (hm(8, 5), hm(8, 5))]),
     ])  # fmt: skip
     assert search(data(back, to_isu), "총신대입구", "이수", at("2026-11-18T07:55")) == []
+
+
+def single(line, train_no, *stops, direction="하행", **extra):
+    """(역, 시각) 정차들을 지나는 열차 한 대짜리 패턴."""
+    times = [(t, t) for _, t in stops]
+    return pattern(line, [s for s, _ in stops], [trip(train_no, times)], direction, **extra)
+
+
+def rides_of(journey):
+    return [(r.train_no, r.board_station, r.alight_station) for r in journey.rides]
+
+
+def test_boards_the_same_express_ahead_instead_of_going_back():
+    # 둔촌오륜(B) → 급행역(D): 앞 역(A)으로 되돌아가지 않아도 다음 급행역(C)에서 같은 급행을 탄다.
+    trips = data(
+        single("9호선", "C9098", ("B", hm(13, 32)), ("A", hm(13, 34)), direction="상행"),
+        single("9호선", "C9117", ("A", hm(13, 40)), ("B", hm(13, 42)), ("C", hm(13, 44))),
+        single("9호선", "E9607", ("A", hm(13, 44)), ("C", hm(13, 48)), ("D", hm(14, 11))),
+    )
+    (journey,) = search(trips, "B", "D", at("2026-11-18T13:30"))
+    assert rides_of(journey) == [("C9117", "B", "C"), ("E9607", "C", "D")]
+    assert hhmm(journey.departs_at) == "11-18 13:42" and hhmm(journey.arrives_at) == "11-18 14:11"
+
+
+def test_moving_the_boarding_stop_does_not_break_a_number_change():
+    # 늦게 나가 B에서 같은 열차를 탈 수 있어도, 갈아타지 않고 가는 길을 환승으로 바꾸지 않는다.
+    trips = data(
+        single("2호선", "2001", ("A", hm(8, 0)), ("성수", hm(8, 5))),
+        single("2호선", "2101", ("성수", hm(8, 6)), ("B", hm(8, 10)), ("C", hm(8, 15))),
+        single("3호선", "301", ("A", hm(8, 4)), ("B", hm(8, 9))),
+    )
+    (journey,) = search(trips, "A", "C", at("2026-11-18T07:55"))
+    assert journey.transfers == 0 and rides_of(journey) == [("2001", "A", "C")]
+
+
+def test_boarding_stop_is_not_moved_to_an_alight_only_stop():
+    trips = data(
+        through_train(),
+        single("1호선", "101", ("성수", hm(7, 50)), ("A", hm(7, 58))),
+        single("3호선", "301", ("성수", hm(8, 5)), ("C", hm(8, 9))),
+    )
+    (journey,) = search(trips, "성수", "D", at("2026-11-18T07:45"))
+    assert rides_of(journey) == [("101", "성수", "A"), ("T1", "A", "D")]
+
+
+def test_boards_ahead_at_the_interchange_with_two_names():
+    # 7호선을 타러 C로 돌아가지 않고, 4호선으로 총신대입구에 가서 이수에서 같은 열차를 탄다.
+    trips = data(
+        single("3호선", "301", ("A", hm(8, 0)), ("C", hm(8, 4))),
+        single("7호선", "7001", ("C", hm(8, 5)), ("이수", hm(8, 12)), ("D", hm(8, 20))),
+        single("4호선", "4001", ("A", hm(8, 6)), ("총신대입구", hm(8, 10))),
+    )
+    (journey,) = search(trips, "A", "D", at("2026-11-18T07:55"))
+    assert rides_of(journey) == [("4001", "A", "총신대입구"), ("7001", "이수", "D")]

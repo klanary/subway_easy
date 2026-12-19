@@ -355,6 +355,44 @@ def test_restart_reconnects_stations_that_resolve_now(http, store, index, clock)
     con.close()
 
 
+def test_restart_relinks_stations_that_now_resolve_elsewhere(http, store, index, clock, caplog):
+    # VM에는 예전 이름 찾기가 7호선 이수를 4호선 총신대입구에 이어 둔 줄이 남아 있었다(2026-12-19).
+    # 이름 찾기를 고친 코드로 다시 띄우면 이미 이은 줄과 그 이벤트도 따라 바뀐다.
+    from tests.unit.test_ml_store import _event
+
+    name, wrong = "총신대입구(이수)", "총신대입구"
+    stops = [("4호선", "1004000432"), ("7호선", "1007000736")]
+    for line, statn_id in stops:
+        store.map_station(line, statn_id, name, wrong, DAY)
+    days = [DAY, date(2026, 11, 16)]
+    events = [_event(line=ln, statn_id=s, service_date=d) for ln, s in stops for d in days]
+    store.upsert_events(events, {statn_id: wrong for _, statn_id in stops}, START)
+    with caplog.at_level(logging.INFO, logger="ml.collector"):
+        _collector(http, store, index, clock)
+    assert store.known_stations("7호선") == {"1007000736": "이수"}
+    assert store.known_stations("4호선") == {"1004000432": "총신대입구"}
+    store.commit()
+    con = sqlite3.connect(store.path)
+    assert con.execute(
+        "SELECT line, service_date, station_id FROM events ORDER BY 1, 2"
+    ).fetchall() == [
+        ("4호선", "2026-11-15", "총신대입구"),
+        ("4호선", "2026-11-16", "총신대입구"),
+        ("7호선", "2026-11-15", "이수"),
+        ("7호선", "2026-11-16", "이수"),
+    ]
+    con.close()
+    # 무엇을 바꿨는지 VM 로그로 확인할 수 있어야 한다.
+    assert "7호선 총신대입구(이수)(1007000736): 총신대입구 → 이수" in caplog.text
+
+
+def test_restart_keeps_links_of_names_it_cannot_resolve(http, store, index, clock):
+    # 지금 찾지 못한다고 이은 것을 지우지 않는다(역 표에서 이름이 잠깐 빠져도 연결을 잃지 않게).
+    store.map_station("5호선", "1005999999", "세상에없는역", "방화", DAY)
+    _collector(http, store, index, clock)
+    assert store.known_stations("5호선") == {"1005999999": "방화"}
+
+
 @respx.mock
 def test_key_echoed_in_a_response_is_masked_before_storing(http, store, index, clock):
     # 응답 본문은 압축해 저장하므로 파일 바이트 검사로는 안 보인다. 풀어서 확인한다.

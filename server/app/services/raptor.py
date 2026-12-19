@@ -8,6 +8,7 @@
 - 운행일: 05시 전이면 전날 운행일도 본다. 그날 못 닿으면 다음 운행일 첫차부터 한 번 더.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 
@@ -25,7 +26,7 @@ _INF = 10**9
 
 @dataclass(frozen=True)
 class Departure:
-    """같은 패턴에서 탈 역을 떠나는 열차: 고른 열차와 그다음 열차.
+    """탈 역을 떠나 내릴 역에 서는 같은 노선·방향의 열차: 고른 열차와 그다음 열차.
 
     앱의 "다음 열차"와 루틴 미리 보기가 쓴다.
     """
@@ -149,6 +150,27 @@ def _backtrack(
 FOLLOWING = 2  # 고른 열차를 포함해 보여 줄 출발 수
 
 
+def _later_runs(
+    day: DayTrips, leg: tuple[int, int, int, int]
+) -> Iterator[tuple[int, int, int, int]]:
+    """`leg`보다 늦게 떠나 같은 두 역을 잇는 같은 노선·방향의 운행. 패턴마다 첫 운행 하나씩.
+
+    종착역이나 서는 역이 다르면(4호선 불암산행과 진접행) 패턴이 다르므로 모든 패턴을 본다.
+    """
+    p, trip, board, alight = leg
+    chosen = day.patterns[p]
+    leaves = chosen.dep(trip, board)
+    for q, start in day.patterns_at(chosen.stops[board]):
+        pattern = day.patterns[q]
+        if pattern.line != chosen.line or pattern.direction != chosen.direction:
+            continue
+        later = range(start + 1, len(pattern.stops))
+        end = next((k for k in later if pattern.stops[k] == chosen.stops[alight]), None)
+        first = pattern.earliest_trip(start, leaves + 1)
+        if end is not None and first is not None:
+            yield q, first, start, end
+
+
 def _latest_boarding(
     day: DayTrips, legs: list[tuple[int, int, int, int]]
 ) -> list[tuple[int, int, int, int]]:
@@ -156,17 +178,49 @@ def _latest_boarding(
 
     RAPTOR는 탈 수 있는 가장 이른 열차를 고르므로, 그대로 두면 필요보다 일찍 나가 환승역에서
     기다리라고 안내한다(최종 리뷰). 한 패턴의 운행은 앞지르지 않으므로 뒤 운행일수록 늦게 닿는다.
+    다음 구간이 번호만 바뀐 같은 열차인 것이 있으면 그 가운데서 고른다(갈아타지 않게).
     """
     legs = list(legs)
     for i in range(len(legs) - 2, -1, -1):
-        p, trip, board, alight = legs[i]
         np_, ntrip, nboard, _ = legs[i + 1]
         catch = day.patterns[np_].dep(ntrip, nboard)
-        pattern = day.patterns[p]
-        while trip + 1 < pattern.n_trips and pattern.arr(trip + 1, alight) <= catch:
-            trip += 1
-        legs[i] = (p, trip, board, alight)
+        in_time = [legs[i]]
+        for p, trip, board, alight in _later_runs(day, legs[i]):
+            pattern = day.patterns[p]
+            while trip < pattern.n_trips and pattern.arr(trip, alight) <= catch:
+                in_time.append((p, trip, board, alight))
+                trip += 1
+        keys = [
+            (_same_train(day, leg, legs[i + 1]), day.patterns[leg[0]].dep(leg[1], leg[2]))
+            for leg in in_time
+        ]
+        legs[i] = in_time[keys.index(max(keys))]
     return legs
+
+
+def _departures(
+    day: DayTrips, leg: tuple[int, int, int, int], start: datetime
+) -> tuple[Departure, ...]:
+    """고른 열차와 그다음에 떠나는 열차(모두 `FOLLOWING`대)."""
+    runs = []
+    for p, first, board, _ in _later_runs(day, leg):
+        pattern = day.patterns[p]
+        last = min(first + FOLLOWING - 1, pattern.n_trips)
+        runs += [(pattern.dep(t, board), p, t) for t in range(first, last)]
+    p, trip, board, _ = leg
+    shown = [(day.patterns[p].dep(trip, board), p, trip), *sorted(runs)[: FOLLOWING - 1]]
+    found = []
+    for leaves, p, trip in shown:
+        meta = day.patterns[p].trip_meta(trip)
+        found.append(
+            Departure(
+                departs_at=start + timedelta(seconds=leaves),
+                train_no=meta.train_no,
+                dest=meta.dest,
+                express=meta.express,
+            )
+        )
+    return tuple(found)
 
 
 def _same_train(
@@ -222,15 +276,7 @@ def _to_journey(day: DayTrips, service_day: date, legs: list[tuple[int, int, int
             departs_at=start + timedelta(seconds=pattern.dep(trip, board)),
             arrives_at=start + timedelta(seconds=pattern.arr(trip, alight)),
             stops=[day.station_id(s) for s in pattern.stops[board : alight + 1]],
-            departures=tuple(
-                Departure(
-                    departs_at=start + timedelta(seconds=pattern.dep(t, board)),
-                    train_no=pattern.trip_meta(t).train_no,
-                    dest=pattern.trip_meta(t).dest,
-                    express=pattern.trip_meta(t).express,
-                )
-                for t in range(trip, min(trip + FOLLOWING, pattern.n_trips))
-            ),
+            departures=_departures(day, legs[i], start),
         )
         if i > 0 and _same_train(day, legs[i - 1], legs[i]):
             rides[-1] = _continued(rides[-1], ride)

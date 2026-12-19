@@ -1,11 +1,14 @@
 """VM 운행표(설계 2026-11-18 §5.1): 공식 시간표 캐시와 실측 결과물로 열차 운행을 만든다."""
 
 import json
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
+from app.core.clock import KST
+from app.services.raptor import search
+from app.services.trips import TripsData
 from ml.trips import TRIP_GAP_SEC, build_trips
 
 STATIONS_DB = Path(__file__).parents[2] / "data" / "stations.sqlite"
@@ -143,6 +146,41 @@ def test_slots_line_builds_estimated_trips_from_hops(trips):
 def test_unknown_station_code_is_skipped(trips):
     ((names, _),) = find(trips, "5호선", "5101")
     assert len(names) == 3
+
+
+def test_line_end_without_realtime_is_reached_and_left(tmp_path):
+    """실시간이 없는 진접도 공식 시간표만으로 타고 내린다(시각은 2026-12-19 실제 응답).
+
+    그 역에서 끝나는 열차는 출발이, 그 역에서 떠나는 열차는 도착이 00:00:00으로 온다.
+    """
+    up, down = {"dest": "진접"}, {"dest": "사당", "inout": "2"}
+    cache = write_cache(
+        tmp_path,
+        {
+            # 불암산(0409) → 별내별가람(0408) → 오남(0406) → 진접(0405)
+            "0409_1_1": [row("4016", "07:52:30", "07:53:00", **up)],
+            "0408_1_1": [row("4016", "07:58:00", "07:58:30", **up)],
+            "0406_1_1": [row("4016", "08:05:00", "08:05:30", **up)],
+            "0405_1_1": [row("4016", "08:08:00", "00:00:00", **up)],
+            "0405_1_2": [row("4045", "00:00:00", "08:03:00", **down)],
+            "0406_1_2": [row("4045", "08:05:30", "08:06:00", **down)],
+            "0408_1_2": [row("4045", "08:12:30", "08:13:00", **down)],
+            "0409_1_2": [row("4045", "08:18:00", "08:18:30", **down)],
+        },
+    )
+    built = build_trips(cache, STATIONS_DB, None, None, built_on=date(2026, 12, 19))
+    table = TripsData.from_artifact(built)
+
+    def rides(origin: str, dest: str) -> list[tuple[str, str, str]]:
+        found = search(table, origin, dest, datetime(2026, 12, 18, 7, 50, tzinfo=KST))  # 금요일
+        return [
+            (ride.train_no, f"{ride.departs_at:%H:%M:%S}", f"{ride.arrives_at:%H:%M:%S}")
+            for journey in found
+            for ride in journey.rides
+        ]
+
+    assert rides("불암산", "진접") == [("4016", "07:53:00", "08:08:00")]
+    assert rides("진접", "불암산") == [("4045", "08:03:00", "08:18:00")]
 
 
 def test_overtaking_trips_go_to_separate_patterns(tmp_path):

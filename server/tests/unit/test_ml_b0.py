@@ -1,10 +1,21 @@
 import re
+import sqlite3
+from dataclasses import replace
 
 import httpx
 import respx
 
 from app.services.station_index import StationIndex
-from ml.b0 import B0, TIMETABLE_LINES, TimetableCache, fetch_timetables, main, station_codes
+from ml.b0 import (
+    B0,
+    TIMETABLE_LINES,
+    TimetableCache,
+    fetch_timetables,
+    main,
+    station_codes,
+    timetable_codes,
+)
+from scripts.build_stations import StationCodeRow, write_station_codes
 from tests.helpers import fixture_response, load_fixture
 from tests.ml_helpers import MON, trip, write_db
 
@@ -77,6 +88,20 @@ def test_station_codes_cover_only_timetable_lines(tmp_path):
     assert "경의중앙선" not in TIMETABLE_LINES and len(TIMETABLE_LINES) == 9
 
 
+def test_timetable_codes_have_every_station_of_lines_1_to_9(real_index):
+    codes = timetable_codes(real_index)
+    # 실시간이 없어 수집기가 보지 못하는 역들(2026-12-19까지 운행표에 없던 역)
+    assert codes[("4호선", "진접")] == "0405"
+    assert codes[("4호선", "오남")] == "0406"
+    assert codes[("4호선", "별내별가람")] == "0408"
+    assert codes[("1호선", "광명")] == "1750"
+    con = sqlite3.connect("file:data/stations.sqlite?mode=ro", uri=True)
+    table = con.execute("SELECT line_name, station_id, station_cd FROM station_codes").fetchall()
+    con.close()
+    lines = {f"{n}호선" for n in range(1, 10)}
+    assert codes == {(line, station_id): code for line, station_id, code in table if line in lines}
+
+
 @respx.mock
 def test_fetch_saves_rows_and_skips_what_is_cached(tmp_path):
     route = respx.get(TIMETABLE_URL).mock(
@@ -109,14 +134,37 @@ def test_fetch_keeps_no_data_as_empty_and_counts_failures(tmp_path, caplog):
     assert "GENERALKEY" not in caplog.text
 
 
-def test_main_needs_db_and_key(tmp_path, monkeypatch):
+@respx.mock
+def test_main_fetches_stations_the_collector_never_saw(tmp_path, monkeypatch, sample_db):
+    """실시간이 없어 수집 DB에 없는 역(진접선, 광명)도 역 코드 표에 있으면 시간표를 받는다."""
+    rows = [
+        StationCodeRow("홍대입구", "2호선", "0239", "239"),
+        StationCodeRow("이수", "7호선", "2738", "736"),  # 수집 DB에 없다
+        StationCodeRow("홍대입구", "경의중앙선", "1264", "K314"),  # 시간표 API가 없는 노선
+    ]
+    write_station_codes(rows, sample_db)
+    seen = trip(MON, 8 * 3600, line="2호선", stations=("1002000239",), statuses=(1,))
+    write_db(
+        tmp_path / "ml_data/collector.sqlite", [replace(o, station_id="홍대입구") for o in seen]
+    )
+    monkeypatch.chdir(tmp_path)  # 기본 경로(ml_data/…)가 여기를 가리킨다
+    monkeypatch.setenv("SEOUL_OPENAPI_KEY", "GENERALKEY")
+    monkeypatch.setitem(fetch_timetables.__kwdefaults__, "sleep", lambda s: None)
+    reply = fixture_response("seoul_timetable_yeongdeungpo_weekday_up")
+    respx.get(TIMETABLE_URL).mock(return_value=reply)
+    assert main(["--stations-db", str(sample_db)]) == 0
+    saved = {p.stem for p in (tmp_path / "ml_data/timetable_cache").iterdir()}
+    assert saved == {
+        "0239_1_1", "0239_1_2", "0239_2_1", "0239_2_2", "0239_3_1", "0239_3_2",
+        "2738_1_1", "2738_1_2", "2738_2_1", "2738_2_2", "2738_3_1", "2738_3_2",
+    }  # fmt: skip
+
+
+def test_main_needs_the_general_key(tmp_path, monkeypatch):
     monkeypatch.delenv("SEOUL_OPENAPI_KEY", raising=False)
     env = tmp_path / ".env"
     env.write_text("SEOUL_POSITION_API_KEY=POS\n", encoding="utf-8")
-    db = write_db(tmp_path / "c.sqlite", trip(MON, 8 * 3600))
-    base = ["--cache", str(tmp_path / "tt"), "--env-file", str(env)]
-    assert main(["--db", str(tmp_path / "없음.sqlite"), *base]) == 2
-    assert main(["--db", str(db), *base]) == 2  # 일반 키 없음
+    assert main(["--cache", str(tmp_path / "tt"), "--env-file", str(env)]) == 2
 
 
 HOOK = "https://discord.com/api/webhooks/1/tok"
@@ -129,7 +177,6 @@ def test_main_failure_sends_discord_alert(tmp_path, monkeypatch):
     route = respx.post(HOOK).mock(return_value=httpx.Response(204))
     env = tmp_path / ".env"
     env.write_text(f"DISCORD_WEBHOOK_URL={HOOK}\n", encoding="utf-8")
-    db = write_db(tmp_path / "c.sqlite", trip(MON, 8 * 3600))
-    assert main(["--db", str(db), "--cache", str(tmp_path / "tt"), "--env-file", str(env)]) == 2
+    assert main(["--cache", str(tmp_path / "tt"), "--env-file", str(env)]) == 2
     assert route.call_count == 1
     assert "subway-ml-official" in route.calls[0].request.read().decode()

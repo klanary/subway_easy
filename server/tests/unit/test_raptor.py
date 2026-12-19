@@ -2,11 +2,13 @@
 
 from datetime import datetime
 
+import pytest
+
 from app.core.clock import KST
 from app.services.raptor import search
 from app.services.trips import TripsData
 
-STATIONS = ["A", "B", "C", "D"]
+STATIONS = ["A", "B", "C", "D", "성수"]
 DAY = 86_400  # 운행일 다음 날 0시
 
 
@@ -181,17 +183,70 @@ def test_ride_lists_chosen_and_next_departure():
     ]
 
 
+def two_runs(line, via, first_no, second_no, *, first_goes_on=False, second_from_before=False):
+    """A → via(08:05 도착) 운행과 via(08:06 출발) → C 운행.
+
+    first_goes_on: 앞 열차가 via를 지나 B로 간다. second_from_before: 뒤 열차가 D에서 온다.
+    """
+    first = [("A", hm(8, 0)), (via, hm(8, 5))] + [("B", hm(8, 9))] * first_goes_on
+    second = [("D", hm(8, 2))] * second_from_before + [(via, hm(8, 6)), ("C", hm(8, 10))]
+    return data(*(
+        pattern(line, [s for s, _ in run], [trip(no, [(t, t) for _, t in run])], direction="내선")
+        for no, run in ((first_no, first), (second_no, second))
+    ))  # fmt: skip
+
+
 def test_loop_line_number_change_is_not_a_transfer():
-    # 2호선 내선은 성수에서 열차 번호가 바뀐다(같은 차량이 계속 달림). 같은 노선·방향으로
-    # 내린 역에서 5분 안에 이어지면 한 번 탄 것으로 본다(가짜 환승 방지).
-    t1 = trip("2001", [(hm(8, 0), hm(8, 0)), (hm(8, 5), hm(8, 5))])
-    t2 = trip("2101", [(hm(8, 6), hm(8, 6)), (hm(8, 10), hm(8, 10))])
-    first = pattern("2호선", ["A", "B"], [t1], direction="내선")
-    second = pattern("2호선", ["B", "C"], [t2], direction="내선")
-    (journey,) = search(data(first, second), "A", "C", at("2026-11-18T07:55"))
+    # 2호선 본선은 성수에서 열차 번호가 바뀐다(같은 차량이 계속 달림) → 한 번 탄 것이다.
+    trips = two_runs("2호선", "성수", "2001", "2101")
+    (journey,) = search(trips, "A", "C", at("2026-11-18T07:55"))
     assert journey.transfers == 0
     (ride,) = journey.rides
-    assert ride.stops == ["A", "B", "C"] and hhmm(ride.arrives_at) == "11-18 08:10"
+    assert ride.stops == ["A", "성수", "C"] and hhmm(ride.arrives_at) == "11-18 08:10"
+
+
+@pytest.mark.parametrize(
+    ("line", "via", "first_no", "second_no", "runs"),
+    [
+        # 두 열차가 모두 지나가는 역, 한쪽만 끝나거나 시작하는 역
+        ("2호선", "성수", "2001", "2101", {"first_goes_on": True, "second_from_before": True}),
+        ("2호선", "성수", "2001", "2101", {"second_from_before": True}),
+        ("2호선", "성수", "2001", "2101", {"first_goes_on": True}),
+        # 끝나고 시작해도 다른 열차: 성수지선(1xxx), 종착 열차에서 그 역 출발 열차로
+        ("2호선", "성수", "2473", "1705", {}),
+        ("2호선", "성수", "1578", "2218", {}),
+        ("1호선", "B", "K955", "K437", {}),
+        ("신분당선", "B", None, None, {}),
+    ],
+)
+def test_changing_trains_on_the_same_line_is_a_transfer(line, via, first_no, second_no, runs):
+    trips = two_runs(line, via, first_no, second_no, **runs)
+    (journey,) = search(trips, "A", "C", at("2026-11-18T07:55"))
+    assert journey.transfers == 1
+    assert [(r.train_no, r.board_station, r.alight_station) for r in journey.rides] == [
+        (first_no, "A", via),
+        (second_no, via, "C"),
+    ]
+
+
+def test_express_then_local_is_listed_with_the_direct_local():
+    # 급행은 C에 서지 않는다. B에서 앞서가던 일반으로 갈아타면 바로 가는 일반보다 빠르다.
+    local = pattern("9호선", ["A", "B", "C", "D"], [
+        trip(no, [(t, t) for t in (start, start + 1200, start + 1500, start + 1800)])
+        for no, start in (("C1", hm(7, 50)), ("C3", hm(8, 0)))
+    ])  # fmt: skip
+    express = pattern("9호선", ["A", "B", "D"], [
+        trip("E1", [(t, t) for t in (hm(8, 1), hm(8, 9), hm(8, 15))], express=1),
+    ])  # fmt: skip
+    found = search(data(local, express), "A", "C", at("2026-11-18T07:55"))
+    assert [[(r.train_no, r.alight_station) for r in j.rides] for j in found] == [
+        [("C3", "C")],
+        [("E1", "B"), ("C1", "C")],
+    ]
+    assert [(j.transfers, hhmm(j.arrives_at)) for j in found] == [
+        (0, "11-18 08:25"),
+        (1, "11-18 08:15"),
+    ]
 
 
 def test_stops_after_last_board_are_alight_only():

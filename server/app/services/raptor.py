@@ -16,7 +16,9 @@ from app.services.trips import DayTrips, TripsData
 
 MAX_ROUNDS = 5
 MAX_RESULTS = 5
-CONTINUE_SEC = 300  # 같은 노선·방향으로 이만큼 안에 이어지면 열차 번호만 바뀐 것(2호선 성수)
+# 2호선 본선(2xxx)은 성수에서 열차 번호만 바꾸고 같은 차량이 계속 달린다(`_same_train`).
+RENUMBER_LINE, RENUMBER_STATION, RENUMBER_SERIES = "2호선", "성수", "2"
+CONTINUE_SEC = 300  # 성수 도착 → 바뀐 번호로 출발(대개 60초)
 _INF = 10**9
 
 
@@ -162,62 +164,71 @@ def _latest_boarding(
     return legs
 
 
+def _same_train(
+    day: DayTrips, leg: tuple[int, int, int, int], following: tuple[int, int, int, int]
+) -> bool:
+    """두 구간이 번호만 바뀐 한 열차인지(2호선 본선, 성수). 아니면 갈아타는 것이다.
+
+    앞 운행이 거기서 끝나고 뒤 운행이 거기서 시작해야 한다. 그것만으로는 모자란다: 성수지선(1xxx)과
+    1호선 광운대에서는 끝난 열차에서 내려, 거기서 떠나는 다른 열차를 탄다(2026-12-19 확인).
+    """
+    (p, trip, _, alight), (np_, ntrip, nboard, _) = leg, following
+    before, after = day.patterns[p], day.patterns[np_]
+    numbers = (before.trip_meta(trip).train_no, after.trip_meta(ntrip).train_no)
+    return (
+        before.line == after.line == RENUMBER_LINE
+        and before.direction == after.direction
+        and day.station_id(before.stops[alight]) == RENUMBER_STATION
+        and alight == len(before.stops) - 1
+        and nboard == 0
+        and all((no or "").startswith(RENUMBER_SERIES) for no in numbers)
+        and 0 <= after.dep(ntrip, nboard) - before.arr(trip, alight) <= CONTINUE_SEC
+    )
+
+
+def _continued(ride: Ride, rest: Ride) -> Ride:
+    """번호가 바뀐 뒤의 구간까지 한 번 탄 것으로 합친다."""
+    return replace(
+        ride,
+        alight_station=rest.alight_station,
+        arrives_at=rest.arrives_at,
+        stops=ride.stops + rest.stops[1:],
+        estimated=ride.estimated or rest.estimated,
+    )
+
+
 def _to_journey(day: DayTrips, service_day: date, legs: list[tuple[int, int, int, int]]) -> Journey:
     start = datetime.combine(service_day, time(0), tzinfo=KST)
-    rides = []
-    for p, trip, board, alight in _latest_boarding(day, legs):
+    legs = _latest_boarding(day, legs)
+    rides: list[Ride] = []
+    for i, (p, trip, board, alight) in enumerate(legs):
         pattern = day.patterns[p]
         meta = pattern.trip_meta(trip)
-        rides.append(
-            Ride(
-                line=pattern.line,
-                direction=pattern.direction,
-                train_no=meta.train_no,
-                express=meta.express,
-                dest=meta.dest,
-                source=meta.source,
-                estimated=meta.estimated,
-                board_station=day.station_id(pattern.stops[board]),
-                alight_station=day.station_id(pattern.stops[alight]),
-                departs_at=start + timedelta(seconds=pattern.dep(trip, board)),
-                arrives_at=start + timedelta(seconds=pattern.arr(trip, alight)),
-                stops=[day.station_id(s) for s in pattern.stops[board : alight + 1]],
-                departures=tuple(
-                    Departure(
-                        departs_at=start + timedelta(seconds=pattern.dep(t, board)),
-                        train_no=pattern.trip_meta(t).train_no,
-                        dest=pattern.trip_meta(t).dest,
-                        express=pattern.trip_meta(t).express,
-                    )
-                    for t in range(trip, min(trip + FOLLOWING, pattern.n_trips))
-                ),
-            )
+        ride = Ride(
+            line=pattern.line,
+            direction=pattern.direction,
+            train_no=meta.train_no,
+            express=meta.express,
+            dest=meta.dest,
+            source=meta.source,
+            estimated=meta.estimated,
+            board_station=day.station_id(pattern.stops[board]),
+            alight_station=day.station_id(pattern.stops[alight]),
+            departs_at=start + timedelta(seconds=pattern.dep(trip, board)),
+            arrives_at=start + timedelta(seconds=pattern.arr(trip, alight)),
+            stops=[day.station_id(s) for s in pattern.stops[board : alight + 1]],
+            departures=tuple(
+                Departure(
+                    departs_at=start + timedelta(seconds=pattern.dep(t, board)),
+                    train_no=pattern.trip_meta(t).train_no,
+                    dest=pattern.trip_meta(t).dest,
+                    express=pattern.trip_meta(t).express,
+                )
+                for t in range(trip, min(trip + FOLLOWING, pattern.n_trips))
+            ),
         )
-    return Journey(rides)
-
-
-def _merge_continuations(journey: Journey) -> Journey:
-    """같은 노선·방향으로 내린 역에서 곧바로 이어 타는 것은 한 번 탄 것으로 합친다.
-
-    2호선 내선은 성수에서 열차 번호가 바뀌어 운행표에서는 두 운행이지만, 같은 차량이 계속 달린다.
-    """
-    rides: list[Ride] = []
-    for ride in journey.rides:
-        prev = rides[-1] if rides else None
-        if (
-            prev is not None
-            and prev.line == ride.line
-            and prev.direction == ride.direction
-            and prev.alight_station == ride.board_station
-            and 0 <= (ride.departs_at - prev.arrives_at).total_seconds() <= CONTINUE_SEC
-        ):
-            rides[-1] = replace(
-                prev,
-                alight_station=ride.alight_station,
-                arrives_at=ride.arrives_at,
-                stops=prev.stops + ride.stops[1:],
-                estimated=prev.estimated or ride.estimated,
-            )
+        if i > 0 and _same_train(day, legs[i - 1], legs[i]):
+            rides[-1] = _continued(rides[-1], ride)
         else:
             rides.append(ride)
     return Journey(rides)
@@ -230,10 +241,7 @@ def _run_day(
     o, d = day.stop_index(origin), day.stop_index(dest)
     if o is None or d is None:
         return []
-    return [
-        _merge_continuations(_to_journey(day, service_day, legs))
-        for _, legs in _raptor(day, o, d, t0, max_rounds)
-    ]
+    return [_to_journey(day, service_day, legs) for _, legs in _raptor(day, o, d, t0, max_rounds)]
 
 
 def pareto(journeys: list[Journey]) -> list[Journey]:

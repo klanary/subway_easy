@@ -74,9 +74,9 @@ def test_window_crosses_midnight():
 
 def test_merged_continuation_keeps_only_chosen():
     t1 = trip("2001", [(hm(8, 0), hm(8, 0)), (hm(8, 5), hm(8, 5))])
-    first = pattern("2호선", ["A", "B"], [t1], direction="내선")
+    first = pattern("2호선", ["A", "성수"], [t1], direction="내선")
     t2 = trip("2101", [(hm(8, 6), hm(8, 6)), (hm(8, 10), hm(8, 10))])
-    second = pattern("2호선", ["B", "C"], [t2], direction="내선")
+    second = pattern("2호선", ["성수", "C"], [t2], direction="내선")
     trips = data(first, second)
     ride = ride_of(trips, "A", "C", at("2026-11-18T07:55"))
     (only,) = candidates(trips, ride)

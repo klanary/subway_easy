@@ -10,7 +10,7 @@
 """
 
 from array import array
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
@@ -72,6 +72,11 @@ class Pattern:
             self._deps[pos] = deps
         found = bisect_left(deps, after)
         return found if found < self.n_trips else None
+
+    def latest_trip(self, pos: int, by: int) -> int | None:
+        """`pos` 정차에 `by`까지(같은 초 포함) 닿는 마지막 운행. 없으면 None."""
+        found = bisect_right(range(self.n_trips), by, key=lambda t: self.arr(t, pos)) - 1
+        return found if found >= 0 else None
 
 
 class DayTrips:

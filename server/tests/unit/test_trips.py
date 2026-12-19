@@ -59,6 +59,13 @@ def test_earliest_trip_binary_search(day):
     assert five.arr(1, 2) == 940 and five.dep(1, 2) == 970
 
 
+def test_latest_trip_arriving_by(day):
+    five = next(p for p in day.patterns if p.line == "5호선")
+    assert five.latest_trip(2, 339) is None
+    assert five.latest_trip(2, 340) == 0  # 같은 초에 닿아도 된다
+    assert five.latest_trip(2, 939) == 0 and five.latest_trip(2, 5000) == 1
+
+
 def test_trip_meta(day):
     nine = next(p for p in day.patterns if p.line == "9호선")
     meta = nine.trip_meta(0)

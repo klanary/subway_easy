@@ -151,6 +151,7 @@ def _latest_boarding(
 
     RAPTOR는 탈 수 있는 가장 이른 열차를 고르므로, 그대로 두면 필요보다 일찍 나가 환승역에서
     기다리라고 안내한다(최종 리뷰). 한 패턴의 운행은 앞지르지 않으므로 뒤 운행일수록 늦게 닿는다.
+    다음 열차를 더 가서 타면 더 늦게 나가도 될 때는 갈아타는 역도 옮긴다(`_board_ahead`).
     """
     legs = list(legs)
     for i in range(len(legs) - 2, -1, -1):
@@ -161,7 +162,38 @@ def _latest_boarding(
         while trip + 1 < pattern.n_trips and pattern.arr(trip + 1, alight) <= catch:
             trip += 1
         legs[i] = (p, trip, board, alight)
+        if not _same_train(day, legs[i], legs[i + 1]):
+            legs[i], legs[i + 1] = _board_ahead(day, legs[i], legs[i + 1])
     return legs
+
+
+def _board_ahead(
+    day: DayTrips, leg: tuple[int, int, int, int], following: tuple[int, int, int, int]
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """뒤 구간의 열차를 더 뒤의 역에서 타면 앞 구간을 더 늦게 떠나도 되는지 본다.
+
+    RAPTOR는 한 열차를 탈 수 있는 첫 역에서 태우므로, 급행을 타러 앞 역으로 되돌아가기도 한다
+    (둔촌오륜 → 중앙보훈병원 → 급행. 올림픽공원에서 같은 급행을 탄다).
+    """
+    p, trip, board, _ = leg
+    np_, ntrip, nboard, nalight = following
+    target = day.patterns[np_]
+    ahead = {
+        target.stops[pos]: pos for pos in range(nboard + 1, min(nalight, target.last_board + 1))
+    }
+    origin = day.patterns[p].stops[board]
+    latest = day.patterns[p].dep(trip, board)
+    for q, start in day.patterns_at(origin):
+        pattern = day.patterns[q]
+        for pos in range(start + 1, len(pattern.stops)):
+            at = ahead.get(pattern.stops[pos])
+            if at is None:
+                continue
+            t = pattern.latest_trip(pos, target.dep(ntrip, at))
+            if t is not None and pattern.dep(t, start) > latest:
+                latest = pattern.dep(t, start)
+                leg, following = (q, t, start, pos), (np_, ntrip, at, nalight)
+    return leg, following
 
 
 def _same_train(

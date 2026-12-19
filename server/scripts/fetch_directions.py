@@ -58,13 +58,16 @@ def collect(
 
     `rows_by_name`은 조회 이름별 응답이다. `lines`를 주면 그 호선의 행만 쓴다.
 
-    예전 종착역(인천공항1터미널·종합운동장)에서는 연장된 쪽으로 가는 열차의 방면이 그 역
-    자신으로 온다(2026-12-18 실제 응답). 열차가 이 역에서 끝나지 않고 그 방향의 다음 역을 아직
-    모르면, 반대 방향으로 이 역에 닿는 이웃 역을 다음 역으로 쓴다. 이웃은 이번 결과와
-    `known`(이전 실행 결과)에서 찾고, 하나일 때만 쓴다.
+    방면이 그 역 자신으로 오는 열차는 두 가지다. 그 방향의 다음 역을 아직 모르면, 반대 방향으로
+    이 역에 닿는 이웃 역을 다음 역으로 쓴다. 이웃은 이번 결과와 `known`(이전 실행 결과)에서
+    찾고, 하나일 때만 쓴다.
+    - 예전 종착역(인천공항1터미널·종합운동장)에서 연장된 쪽으로 가는 열차(2026-12-18 실제 응답):
+      그 열차의 방향.
+    - 이 역에서 끝나는 열차: 되돌아 나가는 방향. 끝 역에는 들어오는 열차만 오고 나가는 열차는
+      오지 않는 곳이 있다(2호선 까치산, 2026-12-19 실제 응답).
     """
     found: set[tuple[str, str, str, str]] = set()
-    itself: set[tuple[str, str, str]] = set()  # 방면이 그 역 자신인 (역, 호선, 방향)
+    itself: set[tuple[str, str, str]] = set()  # 방면이 그 역 자신이라 다음 역을 모르는 방향
     for station in index.all():
         for line, direction, item in _station_rows(index, station, rows_by_name):
             if lines is not None and line not in lines:
@@ -81,8 +84,9 @@ def collect(
                 found.add((station.id, line, direction, nxt.id))
                 continue
             end = index.resolve(destination, line) if destination else None
-            if end is not None and end.id != station.id:
-                itself.add((station.id, line, direction))
+            if end is not None:
+                ends_here = end.id == station.id
+                itself.add((station.id, line, OPPOSITE[direction] if ends_here else direction))
     edges = found | {(r["stationId"], r["line"], r["direction"], r["nextId"]) for r in known}
     for sid, line, direction in sorted(itself):
         if any(s == sid and ln == line and d == direction for s, ln, d, _ in edges):

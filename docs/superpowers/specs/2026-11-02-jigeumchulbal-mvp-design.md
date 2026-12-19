@@ -415,7 +415,7 @@ FastAPI가 자동 생성하는 `/docs` 페이지는 공개 상태로 두고 READ
 | 테이블 | 컬럼 |
 |---|---|
 | `stations` | `id`(정규화된 역 이름, 기본 키), `display_name`, `lat`, `lng`, `chosung`, `api_name`(실시간 API 조회용 이름) |
-| `station_lines` | `station_id`, `line_name`(정규화된 호선 이름), `master_id`(원천 데이터의 역사 ID) |
+| `station_lines` | `station_id`, `line_name`(정규화된 호선 이름), `master_id`(원천 데이터의 역사 ID. 역사마스터에 없어 서울시 역 정보에서 더한 호선은 빈 값) |
 | `aliases` | `alias`(기본 키), `station_id` |
 
 - 같은 이름의 역은 호선이 달라도 `stations`의 한 행으로 묶는다. 서울시 실시간 API가 역 이름으로 조회하면 모든 호선 정보를 함께 돌려주기 때문이다.

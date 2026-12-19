@@ -9,6 +9,7 @@ import respx
 from scripts.build_stations import (
     BuildError,
     build,
+    main,
     read_master,
     read_master_csv,
     write_sqlite,
@@ -211,3 +212,33 @@ def test_position_api_names_are_listed_as_extra_aliases():
         "평택지제": "지제",
         "당고개": "불암산",  # 역 이름 변경(서울시 관리자 안내, 2026-11-22)
     }
+
+
+def _station_lines(path):
+    con = sqlite3.connect(path)
+    try:
+        query = "SELECT station_id, line_name, master_id FROM station_lines ORDER BY 1, 2, 3"
+        return con.execute(query).fetchall()
+    finally:
+        con.close()
+
+
+def test_lines_missing_from_the_master_come_from_the_station_info(tmp_path):
+    """역사마스터는 운영 호선이 아니라 선로를 적어 빠진 호선이 있다(창동 1호선 등 27개, 2026-12-19).
+
+    서울시 역 정보에 있는 (역, 호선)을 역의 호선에도 넣는다. 역사 ID는 없으므로 비워 둔다.
+    """
+    info = [
+        {"STATION_NM": "서울역", "LINE_NUM": "04호선", "STATION_CD": "0426", "FR_CODE": "426"},
+        {"STATION_NM": "홍대입구", "LINE_NUM": "02호선", "STATION_CD": "0239", "FR_CODE": "239"},
+        {"STATION_NM": "없는역", "LINE_NUM": "02호선", "STATION_CD": "9999", "FR_CODE": "999"},
+    ]
+    info_path = tmp_path / "info.json"
+    info_path.write_text(json.dumps(info), "utf-8")
+    master_only, with_info = tmp_path / "a.sqlite", tmp_path / "b.sqlite"
+    assert main([str(SAMPLE), str(master_only)]) == 0
+    assert main([str(SAMPLE), str(with_info), str(info_path)]) == 0
+    before, after = _station_lines(master_only), _station_lines(with_info)
+    # 더해진 것은 서울 4호선 하나다. 이미 있는 홍대입구 2호선은 그대로 한 줄이다.
+    assert sorted(set(after) - set(before)) == [("서울", "4호선", "")]
+    assert len(after) == len(before) + 1

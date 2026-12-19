@@ -111,6 +111,16 @@ def test_collect_does_not_guess_past_a_terminus_or_between_two_neighbors():
     assert collect(INDEX, rows, known=known) == []
 
 
+def test_collect_fills_the_way_out_of_a_terminus():
+    # 끝 역에는 들어오는 열차만 오고 되돌아 나가는 열차는 오지 않는다(2호선 까치산, 2026-12-19
+    # 실제 응답). 그 열차가 떠나온 이웃 역이 나가는 방향의 다음 역이다. 이미 알면 더하지 않는다.
+    rows = {"까치산": [row("1002", "내선", "까치산행 - 까치산방면")]}
+    known = [{"stationId": "신정네거리", "line": "2호선", "direction": "내선", "nextId": "까치산"}]
+    way_out = {"stationId": "까치산", "line": "2호선", "direction": "외선", "nextId": "신정네거리"}
+    assert collect(INDEX, rows, known=known) == [way_out]
+    assert collect(INDEX, rows, known=[*known, way_out]) == []
+
+
 def test_collect_uses_line_specific_query_names():
     # 서울역 GTX-A는 "서울역", 신촌 경의중앙선은 "신촌(경의중앙선)"으로 물어야 온다
     # (2026-11-22 실제 응답). 기본 이름의 응답은 나머지 호선에 쓴다.

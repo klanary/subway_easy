@@ -144,3 +144,14 @@ async def test_realtime_train_before_at_not_repeated_by_position(at_client, resp
     timetable(respx_mock, [])
     body = (await at_client.get(URL, params={"at": "2026-11-03T08:01:00+09:00"})).json()
     assert all(t["trainNo"] != "0145" for g in body["groups"] for t in g["trains"])
+
+
+async def test_at_covers_lines_missing_from_the_master(off_client, respx_mock):
+    """역사마스터에 없던 창동 1호선도 [시각 선택]에 나온다(2026-12-19). 60분 뒤라 시간표만 본다."""
+    timetable(respx_mock, ["10:05:00", "10:10:00"])
+    r = await off_client.get(
+        "/v1/stations/창동/arrivals", params={"at": "2026-11-03T10:00:00+09:00"}
+    )
+    assert {(g["line"], g["direction"]) for g in r.json()["groups"]} == {
+        ("1호선", "상행"), ("1호선", "하행"), ("4호선", "상행"), ("4호선", "하행"),
+    }  # fmt: skip

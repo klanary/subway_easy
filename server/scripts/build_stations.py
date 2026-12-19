@@ -1,9 +1,12 @@
 """서울시 역사마스터 원본으로 역 기준 데이터(stations.sqlite)를 만든다 (스펙 6.5).
 
 사용법 (server/에서):
-    python -m scripts.build_stations data/raw/station_master.json data/stations.sqlite
+    python -m scripts.build_stations data/raw/station_master.json data/stations.sqlite \\
+        data/raw/station_info.json data/raw/realtime_directions.json
 
 - 입력은 내려받은 CSV나 OpenAPI(subwayStationMaster)의 JSON이다. 열 이름은 둘 다 읽는다.
+- 세 번째는 서울시 역 정보(역 코드, 역사마스터에 없는 호선), 네 번째는 scripts.fetch_directions가
+  모은 이웃 역이다. 빼면 그 표가 비고, 역 정보를 빼면 창동 1호선 같은 호선도 빠진다.
 - 같은 입력이면 같은 결과를 낸다. 생성된 파일도 저장소에 커밋한다.
 """
 
@@ -343,6 +346,29 @@ def write_station_codes(rows: list[StationCodeRow], out: Path) -> None:
         con.close()
 
 
+def add_lines_from_codes(out: Path) -> int:
+    """역 정보(station_codes)에만 있는 (역, 호선)을 역의 호선에도 넣고 그 수를 돌려준다.
+
+    역사마스터는 운영 호선이 아니라 선로를 적어 창동 1호선, 왕십리 수인분당선 등이 빠져 있다.
+    이렇게 더한 줄은 역사 ID가 없으므로 master_id를 비워 둔다. 역 정보의 역 코드를 대신 넣지
+    않는다: 회기 1호선의 코드 1015는 회기 경의중앙선의 역사 ID와 같아서 잘못 읽힐 수 있다.
+    """
+    con = sqlite3.connect(out)
+    try:
+        added = con.execute(
+            """
+            INSERT INTO station_lines (station_id, line_name, master_id)
+            SELECT station_id, line_name, '' FROM station_codes
+            WHERE (station_id, line_name) NOT IN (SELECT station_id, line_name FROM station_lines)
+            ORDER BY station_id, line_name
+            """
+        ).rowcount
+        con.commit()
+    finally:
+        con.close()
+    return added
+
+
 def write_sqlite(result: BuildResult, out: Path) -> None:
     out.unlink(missing_ok=True)
     con = sqlite3.connect(out)
@@ -386,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         codes, unmatched = link_station_codes(info, StationIndex.load(args[1]))
         write_station_codes(codes, Path(args[1]))
         print(f"역 코드 {len(codes)}개, 잇지 못한 행 {len(unmatched)}개: {', '.join(unmatched)}")
+        print(f"역사마스터에 없어 역 정보로 더한 호선 {add_lines_from_codes(Path(args[1]))}개")
     if len(args) == 4:
         rows = json.loads(Path(args[3]).read_text(encoding="utf-8"))
         print(f"방향 {write_station_directions(rows, Path(args[1]))}개")

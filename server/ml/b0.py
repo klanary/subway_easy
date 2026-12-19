@@ -18,7 +18,7 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -30,7 +30,7 @@ from app.clients.http import mask_url
 from app.clients.seoul_timetable import CODE_NO_DATA, CODE_OK, MAX_ROWS, SERVICE, response_code
 from app.core.clock import KST
 from app.services.station_index import StationIndex
-from ml.alerts import run_with_alert
+from ml.alerts import Notify, run_with_alert, send_lines
 from ml.dataset import station_ids
 from ml.scopes import Scope, band_of, scope_key
 
@@ -43,6 +43,10 @@ NEAREST_MAX_GAP_SEC = 600  # 열차 번호가 안 맞을 때, 이 안의 가장 
 _KEY_ENV = "SEOUL_OPENAPI_KEY"
 EMPTY_STREAK_ACCEPT = 3  # 이만큼 연속으로 빈 응답이면 실제로 없어진 것으로 받아들인다
 EMPTY_FAIL_SHARE = 0.20  # 갑자기 빈 대상이 이 비율을 넘으면 받기 전체를 실패로 본다
+# 시간표 API는 잠깐씩 JSON이 아닌 답을 준다. 실패한 것만 이만큼 쉬었다가 다시 받는다(모두 7분 30초).
+RETRY_WAITS_SEC: tuple[float, ...] = (30.0, 60.0, 120.0, 240.0)
+RETRY_MAX_SHARE = 0.10  # 처음에 이 비율을 넘게 실패하면 서버가 멈춘 것으로 보고 다시 받지 않는다
+UNFETCHED_KEEP_MAX = 5  # 다시 받고도 남은 것이 이보다 많으면 받은 것을 모두 버린다
 KEEP_OLD_CACHES = 6  # 남겨 두는 옛 캐시 폴더 수(열린 후보가 가리키는 것은 따로 지킨다)
 DIFF_KEEP_DAYS = 30  # 차이 목록에 남기는 기간
 DIFF_VERSION = 2
@@ -213,6 +217,32 @@ def fetch_timetables(
     return fetched, failed
 
 
+def _fetch_with_retries(
+    http: httpx.Client,
+    key: str,
+    targets: list[Target],
+    cache: TimetableCache,
+    *,
+    sleep: Callable[[float], None],
+) -> list[Target]:
+    """모두 받고, 실패한 것만 쉬었다가 다시 받는다. 끝내 받지 못한 대상."""
+
+    def missing(among: list[Target]) -> list[Target]:
+        return [t for t in among if cache.rows(*t) is None]
+
+    fetch_timetables(http, key, targets, cache, sleep=sleep)
+    left = missing(targets)
+    if len(left) > max(UNFETCHED_KEEP_MAX, RETRY_MAX_SHARE * len(targets)):
+        return left
+    for wait in RETRY_WAITS_SEC:
+        if not left:
+            break
+        sleep(wait)
+        fetch_timetables(http, key, left, cache, sleep=sleep)
+        left = missing(left)
+    return left
+
+
 def diff_caches(
     old: TimetableCache,
     new: TimetableCache,
@@ -263,6 +293,8 @@ class RefreshResult:
     skipped: list[str]  # 빈 응답이라 지난 행을 유지한 대상(target_key)
     old_cache: str | None  # 차이가 있어 남긴 옛 캐시 폴더 이름
     empty_streaks: dict[str, int]  # 대상별 연속 빈 응답 횟수(다음 받기에 넘긴다)
+    # 끝내 받지 못한 대상(target_key). 그 호선·요일·방향은 통째로 지난 시간표다
+    unfetched: list[str] = field(default_factory=list)
 
 
 def refresh(
@@ -280,7 +312,9 @@ def refresh(
 ) -> RefreshResult:
     """모두 새로 받아 지난 캐시와 견준다.
 
-    - 하나라도 실패하면 아무것도 바꾸지 않는다.
+    - 실패한 요청은 쉬었다가 다시 받는다. 그래도 `UNFETCHED_KEEP_MAX`개를 넘게 남으면 아무것도
+      바꾸지 않는다. 그 이하면 그 대상이 속한 (호선, 요일, 방향)을 통째로 지난 시간표로 둔다
+      (차이에서 뺀다). 한 역만 지난 것을 쓰면 시간표가 바뀐 날 열차가 그 역을 건너뛴다.
     - 지난번에 행이 있던 대상이 0행으로 오면 받기 오류로 보고 지난 행을 유지한다(차이에서 뺀다).
       `EMPTY_STREAK_ACCEPT`번 연속이면 실제로 없어진 것으로 받아들인다. 그런 대상이 전체의
       `EMPTY_FAIL_SHARE`를 넘으면 받기 전체를 실패로 본다.
@@ -293,39 +327,54 @@ def refresh(
     fresh_dir = cache_dir.with_name(cache_dir.name + ".next")
     shutil.rmtree(fresh_dir, ignore_errors=True)
     fresh = TimetableCache(fresh_dir)
-    _, failed = fetch_timetables(http, key, targets, fresh, sleep=sleep)
-    if failed:
+    unfetched = _fetch_with_retries(http, key, targets, fresh, sleep=sleep)
+    if len(unfetched) > UNFETCHED_KEEP_MAX:
+        logger.warning("요청 %d개를 끝내 받지 못해 받은 것을 모두 버림", len(unfetched))
         shutil.rmtree(fresh_dir, ignore_errors=True)
-        return RefreshResult({}, failed, [], None, streaks)
+        return RefreshResult({}, len(unfetched), [], None, streaks)
 
     old = TimetableCache(cache_dir)
+
+    def group(target: Target) -> tuple[str | None, int, int]:
+        station_cd, week_tag, inout_tag = target
+        return lines_by_code.get(station_cd), week_tag, inout_tag
+
+    # 지난 행도 없는 대상(처음 받는 역)은 지킬 것이 없으니 비워 두고 다음 날 다시 받는다.
+    held_groups = {group(t) for t in unfetched if old.rows(*t) is not None}
+    held = {t for t in targets if group(t) in held_groups}
     new_streaks = dict(streaks)
     skipped: list[Target] = []
     for target in targets:
         name = target_key(target)
-        if old.rows(*target) and fresh.rows(*target) == []:
+        got = fresh.rows(*target)
+        if got is None:
+            continue  # 답을 못 받았으니 빈 응답 횟수도 그대로
+        if got == [] and old.rows(*target):
             count = streaks.get(name, 0) + 1
-            if count < EMPTY_STREAK_ACCEPT:
+            if count < EMPTY_STREAK_ACCEPT or target in held:
                 skipped.append(target)
                 new_streaks[name] = count
                 continue
         new_streaks.pop(name, None)
     if len(skipped) > EMPTY_FAIL_SHARE * len(targets):
+        logger.warning("빈 응답이 %d개라 받은 것을 모두 버림(요청 실패가 아님)", len(skipped))
         shutil.rmtree(fresh_dir, ignore_errors=True)
         return RefreshResult({}, len(skipped), [], None, streaks)
-    for target in skipped:
-        fresh.save(*target, old.rows(*target) or [])
-    held = set(skipped)
-    changed = diff_caches(old, fresh, [t for t in targets if t not in held], lines_by_code)
+    kept = held | set(skipped)
+    for target in kept:
+        rows = old.rows(*target)
+        if rows is not None:
+            fresh.save(*target, rows)
+    changed = diff_caches(old, fresh, [t for t in targets if t not in kept], lines_by_code)
 
     old_cache: str | None = None
     if cache_dir.is_dir():
         aside = cache_dir.with_name(cache_dir.name + ".old")
         shutil.rmtree(aside, ignore_errors=True)
         if changed:
-            kept = cache_dir.with_name(f"{cache_dir.name}-{today:%Y%m%d}")
-            old_cache = kept.name
-            cache_dir.rename(aside if kept.exists() else kept)
+            dated_dir = cache_dir.with_name(f"{cache_dir.name}-{today:%Y%m%d}")
+            old_cache = dated_dir.name
+            cache_dir.rename(aside if dated_dir.exists() else dated_dir)
         else:
             cache_dir.rename(aside)
         fresh_dir.rename(cache_dir)
@@ -340,7 +389,10 @@ def refresh(
             shutil.rmtree(stale, ignore_errors=True)
     else:
         fresh_dir.rename(cache_dir)
-    return RefreshResult(changed, 0, [target_key(t) for t in skipped], old_cache, new_streaks)
+    return RefreshResult(
+        changed, 0, [target_key(t) for t in skipped], old_cache, new_streaks,
+        [target_key(t) for t in unfetched],
+    )  # fmt: skip
 
 
 def load_diff_log(path: str | Path) -> dict:
@@ -426,11 +478,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lines", default="", help="쉼표로 나눈 호선(기본: 1~9호선)")
     args = parser.parse_args(argv)
     return run_with_alert(
-        "공식 시간표 받기", "subway-ml-official", args.env_file, lambda _notify: _run(args)
+        "공식 시간표 받기", "subway-ml-official", args.env_file, lambda notify: _run(args, notify)
     )
 
 
-def _run(args: argparse.Namespace) -> int:
+def _run(args: argparse.Namespace, notify: Notify | None) -> int:
     if not Path(args.db).is_file():
         print(f"수집 DB가 없습니다: {args.db}", file=sys.stderr)
         return 2
@@ -457,6 +509,13 @@ def _run(args: argparse.Namespace) -> int:
             )
             return 1
         record_refresh(args.diff_out, result, today=today)
+        if result.unfetched:
+            line = (
+                f"공식 시간표: {len(result.unfetched)}개를 끝내 받지 못해 그 호선·요일·방향은"
+                f" 지난 시간표를 씁니다({', '.join(result.unfetched)})."
+            )
+            print(line)
+            send_lines(notify, [line])
         print(
             f"시간표: 대상 {len(targets)}개 다시 받음, 달라진 단위 {len(result.changed)}개,"
             f" 빈 응답이라 지난 것을 둔 대상 {len(result.skipped)}개 ({args.diff_out})"

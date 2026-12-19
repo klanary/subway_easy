@@ -9,6 +9,8 @@ import respx
 
 from ml.b0 import (
     B0,
+    RETRY_WAITS_SEC,
+    UNFETCHED_KEEP_MAX,
     RefreshResult,
     TimetableCache,
     diff_caches,
@@ -27,7 +29,7 @@ from ml.changes import (
 )
 from ml.points import PointStore
 from ml.scopes import scope_key
-from tests.ml_helpers import STATIONS, cover, weekdays
+from tests.ml_helpers import MON, STATIONS, cover, trip, weekdays, write_db
 from tests.unit.test_ml_changes_signals import day_points
 
 TIMETABLE_URL = re.compile(r"http://openapi\.seoul\.go\.kr:8088/[^/]+/json/SearchSTNTimeTable.*")
@@ -139,23 +141,6 @@ def test_refresh_keeps_only_recent_old_directories(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "timetable_cache", "timetable_cache-20261123",
     ]  # fmt: skip
-
-
-@respx.mock
-def test_refresh_with_a_failure_changes_nothing(tmp_path):
-    cache_dir = tmp_path / "timetable_cache"
-    cache_with(cache_dir)
-    replies = [_reply_with(rows("cd-A", shift=180)), httpx.Response(500, text="x"),
-               _reply_with(rows("cd-C", shift=180))]  # fmt: skip
-    respx.get(TIMETABLE_URL).mock(side_effect=replies)
-    with httpx.Client() as http:
-        result = refresh(
-            http, "GENERALKEY", TARGETS, cache_dir, today=TODAY, lines_by_code=LINES,
-            sleep=lambda s: None,
-        )  # fmt: skip
-    assert (result.changed, result.failed, result.old_cache) == ({}, 1, None)
-    assert [p.name for p in tmp_path.iterdir()] == ["timetable_cache"]
-    assert TimetableCache(cache_dir).rows("cd-A", 1, 1)[0]["LEFTTIME"] == _hms(H6 + 30)
 
 
 def test_load_official_changed_applies_minimum_and_age(tmp_path):
@@ -277,6 +262,125 @@ def test_diff_log_drops_old_entries_and_reads_legacy_file_as_empty(tmp_path):
     data = load_diff_log(log)
     assert [e["checked_on"] for e in data["entries"]] == [TODAY.isoformat()]
     assert data["empty_streaks"] == {"cd-A_1_1": 1} and data["version"] == 2
+
+
+# --- 실패한 요청 다시 받기, 끝내 못 받은 대상 ---
+
+
+def refresh_flaky(tmp_path, failures, *, old=None, n=60, empty=(), streaks=None, lines=None):
+    """역 n개(평일 상행)를 180초 밀린 새 시간표로 다시 받는다.
+
+    `failures`는 {역 코드: 처음 몇 번 실패하나}. (결과, 요청 수, 쉰 시간들)을 돌려준다.
+    """
+    codes = [f"s{i:02d}" for i in range(n)]
+    cache = TimetableCache(tmp_path / "tt")
+    for code in codes if old is None else old:
+        cache.save(code, 1, 1, rows(code))
+    left, calls, waits = dict(failures), [], []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        code = request.url.path.split("/")[-4]
+        calls.append(code)
+        if left.get(code, 0) > 0:
+            left[code] -= 1
+            return httpx.Response(200, text="<html>")  # 실제 실패 모양: 200인데 JSON이 아님
+        if code in empty:
+            return httpx.Response(200, json=NO_DATA)
+        return _reply_with(rows(code, shift=180))
+
+    with respx.mock:
+        respx.get(TIMETABLE_URL).mock(side_effect=reply)
+        with httpx.Client() as http:
+            result = refresh(
+                http, "GENERALKEY", [(code, 1, 1) for code in codes], tmp_path / "tt",
+                today=TODAY, lines_by_code=lines or dict.fromkeys(codes, "9호선"),
+                empty_streaks=streaks, sleep=waits.append,
+            )  # fmt: skip
+    return result, calls, [w for w in waits if w >= 1]
+
+
+def first_departure(tmp_path, code: str) -> str:
+    return TimetableCache(tmp_path / "tt").rows(code, 1, 1)[0]["LEFTTIME"]
+
+
+OLD_TIME, NEW_TIME = _hms(H6 + 30), _hms(H6 + 30 + 180)
+ALWAYS = 99
+
+
+def test_failed_request_is_fetched_again_and_the_night_is_saved(tmp_path):
+    result, calls, waits = refresh_flaky(tmp_path, {"s03": 1, "s04": 2})
+    assert (result.failed, result.unfetched) == (0, [])
+    assert {first_departure(tmp_path, c) for c in ("s00", "s03", "s04")} == {NEW_TIME}
+    assert calls[60:] == ["s03", "s04", "s04"]  # 실패한 것만 다시 부른다
+    assert waits == list(RETRY_WAITS_SEC[:2])
+
+
+def test_no_waiting_when_nothing_failed(tmp_path):
+    _, calls, waits = refresh_flaky(tmp_path, {})
+    assert len(calls) == 60 and waits == []
+
+
+def test_target_that_never_comes_keeps_its_whole_direction_old(tmp_path):
+    """한 역만 옛것이면 시간표가 바뀐 날 열차가 그 역을 건너뛴다. 그 방향을 통째로 둔다."""
+    lines = {f"s{i:02d}": "9호선" if i < 30 else "8호선" for i in range(60)}
+    result, _, waits = refresh_flaky(tmp_path, {"s03": ALWAYS}, lines=lines)
+    assert (result.failed, result.unfetched) == (0, ["s03_1_1"])
+    assert waits == list(RETRY_WAITS_SEC)
+    assert {first_departure(tmp_path, f"s{i:02d}") for i in range(30)} == {OLD_TIME}
+    assert {first_departure(tmp_path, f"s{i:02d}") for i in range(30, 60)} == {NEW_TIME}
+    assert {scope[1] for scope in result.changed} == {"8호선"}  # 그대로 둔 쪽은 차이가 아니다
+
+
+def test_too_many_left_after_retries_changes_nothing(tmp_path):
+    failures = {f"s{i:02d}": ALWAYS for i in range(UNFETCHED_KEEP_MAX + 1)}
+    result, _, _ = refresh_flaky(tmp_path, failures, streaks={"s50_1_1": 1})
+    assert (result.changed, result.failed, result.old_cache) == ({}, UNFETCHED_KEEP_MAX + 1, None)
+    assert result.empty_streaks == {"s50_1_1": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["tt"]
+    assert first_departure(tmp_path, "s00") == first_departure(tmp_path, "s59") == OLD_TIME
+
+
+def test_broad_outage_is_not_retried(tmp_path):
+    result, calls, waits = refresh_flaky(tmp_path, {f"s{i:02d}": 1 for i in range(30)})
+    assert result.failed == 30 and len(calls) == 60 and waits == []
+    assert [p.name for p in tmp_path.iterdir()] == ["tt"]
+    assert first_departure(tmp_path, "s59") == OLD_TIME
+
+
+def test_unfetched_target_without_old_rows_is_left_out(tmp_path):
+    old = [f"s{i:02d}" for i in range(60) if i != 3]  # s03은 처음 받는 역
+    result, _, _ = refresh_flaky(tmp_path, {"s03": ALWAYS}, old=old)
+    assert (result.failed, result.unfetched) == (0, ["s03_1_1"])
+    assert TimetableCache(tmp_path / "tt").rows("s03", 1, 1) is None
+    assert first_departure(tmp_path, "s00") == NEW_TIME  # 지킬 지난 행이 없으니 나머지는 새것
+
+
+def test_empty_streak_survives_a_failed_request_and_a_held_direction(tmp_path):
+    streaks = {"s03_1_1": 1, "s04_1_1": 2}
+    result, _, _ = refresh_flaky(tmp_path, {"s03": ALWAYS}, empty={"s04"}, streaks=streaks)
+    # s03은 답이 없었으니 그대로, s04는 세 번째 빈 답이지만 방향을 통째로 두었으니 다음에 받아들인다
+    assert result.empty_streaks == {"s03_1_1": 1, "s04_1_1": 3}
+    assert result.skipped == ["s04_1_1"] and first_departure(tmp_path, "s04") == OLD_TIME
+
+
+def test_whole_line_empty_still_changes_nothing_even_with_a_failure(tmp_path):
+    """1호선이 통째로 "데이터 없음"인 밤(2026-12-11, 12-17)."""
+    empty = {f"s{i:02d}" for i in range(13)}  # 21%를 넘는다
+    result, _, _ = refresh_flaky(tmp_path, {"s00": ALWAYS}, empty=empty | {"s13"})
+    assert result.failed == 13 and first_departure(tmp_path, "s59") == OLD_TIME
+
+
+@pytest.mark.parametrize(("unfetched", "sent"), [([], 0), (["2622_1_1"], 1)])
+def test_cli_tells_discord_when_old_rows_were_kept(tmp_path, monkeypatch, unfetched, sent):
+    messages: list[str] = []
+    monkeypatch.setenv("SEOUL_OPENAPI_KEY", "K")
+    monkeypatch.setattr("ml.alerts.notifier_from_env", lambda *_: messages.append)
+    result = RefreshResult({}, 0, [], None, {}, unfetched)
+    monkeypatch.setattr("ml.b0.refresh", lambda *_a, **_k: result)
+    db = write_db(tmp_path / "c.sqlite", trip(MON, 8 * 3600))
+    args = ["--refresh", "--db", str(db), "--diff-out", str(tmp_path / "d.json")]
+    assert main(args) == 0
+    assert len(messages) == sent and all("2622_1_1" in m for m in messages)
 
 
 def test_b0_departures_lists_trains_leaving_the_station(tmp_path):

@@ -68,13 +68,22 @@ def _position_url(key: str, line: str) -> str:
 
 
 def remap_stations(store: Store, index: StationIndex) -> int:
-    """잇지 못했던 역을 다시 찾아 잇는다(별칭을 더한 뒤). 이은 역의 수."""
+    """역 연결을 지금의 이름 찾기에 맞춘다(별칭을 더하거나 찾는 법을 고친 뒤). 바꾼 역의 수.
+
+    `station_map`의 역은 처음 봤을 때 찾은 결과를 적어 둔 것이라 저절로 바뀌지 않는다. 잇지 못했던
+    역을 잇고, 다른 역에 이어진 줄도 고친다. 지금 찾지 못하는 이름은 이은 대로 둔다.
+    """
     done = 0
-    for line, statn_id, statn_nm in store.unmapped_stations():
+    for line, statn_id, statn_nm, linked in store.station_links():
         station = index.resolve(statn_nm, line)
-        if station is not None:
-            store.set_station(line, statn_id, station.id)
-            done += 1
+        if station is None or station.id == linked:
+            continue
+        logger.info(
+            "역을 다시 잇는다: %s %s(%s): %s → %s",
+            line, statn_nm, statn_id, linked or "없음", station.id,
+        )  # fmt: skip
+        store.set_station(line, statn_id, station.id)
+        done += 1
     store.commit()
     return done
 
@@ -104,7 +113,7 @@ class Collector:
                 keys.block(name, today)
         reconnected = remap_stations(store, index)
         if reconnected:
-            logger.info("전에 잇지 못한 역 %d개를 이었다", reconnected)
+            logger.info("역 연결 %d개를 고쳤다", reconnected)
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self._clock(), KST)

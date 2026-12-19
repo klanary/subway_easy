@@ -133,6 +133,29 @@ def test_collect_skips_rows_of_another_station():
     assert collect(INDEX, rows) == []
 
 
+def test_collect_picks_the_station_on_the_same_line():
+    # 실시간 API는 4호선 총신대입구와 7호선 이수를 모두 "총신대입구(이수)"로 부른다. 7호선
+    # 내방·남성의 방면은 이수다(2026-12-18 실제 응답, 다음 역 번호 1007000736).
+    rows = {
+        "내방": [row("1007", "하행", "석남행 - 총신대입구(이수)방면")],
+        "남성": [row("1007", "상행", "장암행 - 총신대입구(이수)방면")],
+        "동작": [row("1004", "하행", "오이도행 - 총신대입구(이수)방면")],
+    }
+    assert collect(INDEX, rows) == [
+        {"stationId": "남성", "line": "7호선", "direction": "상행", "nextId": "이수"},
+        {"stationId": "내방", "line": "7호선", "direction": "하행", "nextId": "이수"},
+        {"stationId": "동작", "line": "4호선", "direction": "하행", "nextId": "총신대입구"},
+    ]
+
+
+def test_collect_keeps_a_neighbor_whose_line_is_missing_from_the_station_master():
+    # 역사마스터는 선로를 적어 창동에 1호선이 없다. 호선이 안 맞는다고 버리면 맞는 줄이 사라진다.
+    rows = {"녹천": [row("1001", "상행", "의정부행 - 창동방면")]}
+    assert collect(INDEX, rows) == [
+        {"stationId": "녹천", "line": "1호선", "direction": "상행", "nextId": "창동"},
+    ]
+
+
 def test_collect_reads_eungam_by_its_realtime_name():
     # 실시간 API는 응암을 "응암순환(상선)"으로 부른다. 새절 상행·구산 하행의 방면이 이 이름이다
     # (2026-12-18 실제 응답, 다음 역 번호도 응암).

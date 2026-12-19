@@ -217,6 +217,8 @@ sqlite3 ml_data/collector.sqlite "SELECT line, statn_id, statn_nm FROM station_m
 
 - `key_usage.quota_hit_at`에 값이 있으면 그 키가 그날 한도에 걸린 것이다. **그 시각과 그때까지의 `calls`가 그 키의 실제 일일 한도**이므로 설계 문서 §0에 적는다.
 - 마지막 질의에 나오는 역은 우리 역 표와 잇지 못한 이름이다. `server/scripts/build_stations.py`의 `EXTRA_ALIASES`에 더하고 역 표를 다시 만든 뒤(`python -m scripts.build_stations data/raw/station_master.json data/stations.sqlite data/raw/station_info.json data/raw/realtime_directions.json`) 수집기를 다시 띄우면, 이미 쌓인 이벤트까지 이어진다. 2026-11-15에 다섯 개(성수종착, 세종왕릉, 한국항공대, 시우, 4.19 민주묘지)를 이렇게 더했다.
+- 다른 역에 **잘못 이어진** 줄도 같은 방법으로 고친다(2026-12-19). 수집기는 뜰 때마다 모든 역 연결(`station_map`)을 지금의 이름 찾기로 다시 맞추므로, 이름 찾기나 역 표를 고친 뒤 코드를 받고 수집기를 다시 띄우면 된다. 바꾼 줄은 로그에 `역을 다시 잇는다: 7호선 총신대입구(이수)(1007000736): 총신대입구 → 이수`처럼 남는다. 지금 찾지 못하는 이름은 이은 대로 둔다. 고칠 줄이 있을 때만 그동안 수집이 쉰다(이벤트 1,400만 줄에서 한 역의 이벤트를 찾는 데 14초쯤).
+- 1~9호선 역은 공식 시간표가 있으면 운행표에 들어간다. 받을 역은 역 연결이 아니라 역 코드 표에서 고르므로(2026-12-19), 역 코드 표에 역이 늘었을 때만 따로 받으면 된다. `nice -n 19 .venv/bin/python -m ml.b0`(`--refresh` 없이)는 캐시에 없는 역만 받는다. 이어서 `nice -n 19 .venv/bin/python -m ml.publish`를 돌리면 새 운행표가 올라간다.
 
 ## 6. 개발 PC(Windows)에서 돌리기 — VM 준비 전의 대안
 

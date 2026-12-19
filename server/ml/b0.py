@@ -1,10 +1,11 @@
 """B0 공식 시간표(설계 §4의 기준선). 서버 `TimetableService`와 같은 출처(1~9호선).
 
 사용법 (server/에서):
-    python -m ml.b0 --lines 2호선,5호선     # 기본: --db ml_data/collector.sqlite, 1~9호선 전부
+    python -m ml.b0 --lines 2호선,5호선     # 기본: 1~9호선 전부
     python -m ml.b0 --refresh               # 전부 다시 받아 지난번과의 차이를 적는다(매일)
 
 - 평가·분석이 쓰도록 역·요일·방향별 시간표를 파일로 받아 둔다(한 번 받은 것은 다시 받지 않는다).
+- 받을 역은 역 코드 표(data/stations.sqlite)에서 고른다. 수집 DB는 보지 않는다.
 - 이 도구만 일반 인증키(SEOUL_OPENAPI_KEY)를 쓴다. 수집기와는 별개인 오프라인 도구다.
   수집기의 키 세 개는 여기서 쓰지 않는다.
 """
@@ -151,7 +152,7 @@ class B0:
 
 
 def station_codes(db_path: str | Path, index: StationIndex) -> dict[tuple[str, str], str]:
-    """(호선, statnId) → 시간표 역 코드. 시간표 API가 있는 1~9호선만."""
+    """(호선, statnId) → 시간표 역 코드. 수집기가 본 1~9호선 역만(실측과 시간표를 견줄 때)."""
     codes: dict[tuple[str, str], str] = {}
     for (line, statn_id), station_id in station_ids(db_path).items():
         if line not in TIMETABLE_LINES or station_id is None:
@@ -160,6 +161,20 @@ def station_codes(db_path: str | Path, index: StationIndex) -> dict[tuple[str, s
         if code is not None:
             codes[(line, statn_id)] = code
     return codes
+
+
+def timetable_codes(index: StationIndex) -> dict[tuple[str, str], str]:
+    """(호선, 역 id) → 시간표 역 코드. 역 코드 표에 있는 1~9호선 역 모두(시간표를 받을 때).
+
+    수집기가 본 역(`station_codes`)만 받으면 실시간이 없는 역(4호선 진접·오남·별내별가람,
+    1호선 광명)이 운행표에서 빠져, 거기서 타거나 내리는 경로가 나오지 않는다.
+    """
+    return {
+        (line, station.id): code
+        for station in index.all()
+        for line in TIMETABLE_LINES
+        if (code := index.station_code(station.id, line)) is not None
+    }
 
 
 def targets_for(codes: dict[tuple[str, str], str], lines: set[str]) -> list[Target]:
@@ -419,7 +434,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--refresh", action="store_true", help="전부 다시 받아 차이를 적는다")
     parser.add_argument("--diff-out", default="ml_data/official_diff.json")
     parser.add_argument("--state", default="ml_data/change_state.json")
-    parser.add_argument("--db", default="ml_data/collector.sqlite")
     parser.add_argument("--cache", default="ml_data/timetable_cache")
     parser.add_argument("--env-file", default=".env")
     parser.add_argument("--stations-db", default="data/stations.sqlite")
@@ -431,16 +445,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
-    if not Path(args.db).is_file():
-        print(f"수집 DB가 없습니다: {args.db}", file=sys.stderr)
-        return 2
     key = (os.environ.get(_KEY_ENV) or dotenv_values(args.env_file).get(_KEY_ENV) or "").strip()
     if not key:
         print(f"{args.env_file}에 {_KEY_ENV}가 없습니다.", file=sys.stderr)
         return 2
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
     lines = {x for x in args.lines.split(",") if x} or set(TIMETABLE_LINES)
-    codes = station_codes(args.db, StationIndex.load(args.stations_db))
+    codes = timetable_codes(StationIndex.load(args.stations_db))
     targets = targets_for(codes, lines)
     if args.refresh:
         today = datetime.now(KST).date()

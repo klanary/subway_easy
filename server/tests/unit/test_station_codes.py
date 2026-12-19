@@ -46,6 +46,15 @@ def test_link_skips_unknown_names(sample_index):
     assert "없는역(2호선)" in unmatched
 
 
+def test_link_keeps_a_line_missing_from_the_station_master(sample_index):
+    # 표본의 서울역에는 1호선만 있다. 역 정보의 호선이 우리 역에 없어도(선로 이름만 적힌 오이도
+    # 수인분당선 등) 이름이 같은 역에 잇는다.
+    info = [{"STATION_NM": "서울역", "LINE_NUM": "04호선", "STATION_CD": "0426", "FR_CODE": "426"}]
+    rows, unmatched = link_station_codes(info, sample_index)
+    assert [(r.station_id, r.line_name, r.station_cd) for r in rows] == [("서울", "4호선", "0426")]
+    assert unmatched == []
+
+
 def test_real_data_links_almost_all_seoul_lines(real_index):
     """서울 노선(비서울 5개 제외)의 역-호선 쌍 중 코드가 없는 것은 5% 이하."""
     pairs = [

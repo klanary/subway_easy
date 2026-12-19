@@ -61,6 +61,10 @@ LINE_API_NAMES: dict[tuple[str, str], str] = {
     ("올림픽공원", "5호선"): "올림픽공원(한국체대)",
 }
 
+# 역사마스터에도 서울시 역 정보에도 없지만 열차가 서는 (역 id, 호선). ITX-청춘은 용산에서 떠나고,
+# 실시간 API가 경춘선으로 준다(2026-12-18 실제 응답).
+EXTRA_STOPS: frozenset[tuple[str, str]] = frozenset({("용산", "경춘선")})
+
 # 실시간 방면이 그 묶음 열차의 실제 다음 역과 다른 곳: (역 id, 호선, 방향) → 실제 다음 역 id.
 # 6호선 응암 순환(응암 → 역촌 → … → 구산 → 응암, 한 방향. 2026-12-18 열차 번호·위치·공식
 # 시간표로 확인): 새절에서 오는 열차는 상행 "응암순환(상선)행"으로 와서 응암에서 번호를 바꿔
@@ -210,20 +214,29 @@ class StationIndex:
     def realtime_supported(line: str) -> bool:
         return line not in NON_SEOUL_LINES
 
+    def _serves(self, station: Station, line: str) -> bool:
+        """`line` 열차가 이 역에 서는지.
+
+        역사마스터(`station.lines`)는 운영 호선이 아니라 선로를 적어서 창동 1호선, 왕십리
+        수인분당선처럼 빠진 호선이 있다. 그래서 서울시 역 정보(역 코드)도 함께 본다.
+        """
+        stop = (station.id, line)
+        return line in station.lines or stop in self._codes or stop in EXTRA_STOPS
+
     def resolve(self, raw_name: str, line: str | None = None) -> Station | None:
-        """다른 출처(경로 응답, 실시간 응답)의 역 이름을 역으로 바꾼다. 못 찾으면 None."""
+        """다른 출처(경로 응답, 실시간 응답)의 역 이름을 역으로 바꾼다. 못 찾으면 None.
+
+        `line`을 주면 그 호선의 역만 답한다. 이름만 같은 다른 호선의 역은 답이 아니다:
+        "총신대입구(이수)"는 4호선에서는 총신대입구, 7호선에서는 이수다.
+        """
         normalized = normalize_station_name(raw_name)
         for key in (normalized.id, *normalized.aliases):
             candidates = list(self._by_name.get(key, ()))
             if not candidates and key in self._aliases:
                 candidates = [self._by_id[self._aliases[key]]]
-            if not candidates:
-                continue
-            if line is not None:
-                for station in candidates:
-                    if line in station.lines:
-                        return station
-            return candidates[0]
+            for station in candidates:
+                if line is None or self._serves(station, line):
+                    return station
         return None
 
     def resolve_towards(self, raw_name: str, line: str | None = None) -> Station | None:
@@ -237,12 +250,13 @@ class StationIndex:
         if found is not None:
             return found
         station = self._by_api_name.get(raw_name)
-        if station is not None and (line is None or line in station.lines):
+        if station is not None and (line is None or self._serves(station, line)):
             return station
         return None
 
-    def same_station(self, a: str, b: str) -> bool:
-        first, second = self.resolve(a), self.resolve(b)
+    def same_station(self, a: str, b: str, line: str | None = None) -> bool:
+        """두 이름이 같은 역인지. 한 이름을 두 역이 쓰면(총신대입구(이수)) 호선을 줘야 안다."""
+        first, second = self.resolve(a, line), self.resolve(b, line)
         if first is not None and second is not None:
             return first.id == second.id
         return normalize_station_name(a).id == normalize_station_name(b).id

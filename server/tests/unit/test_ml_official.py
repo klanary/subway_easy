@@ -233,6 +233,17 @@ def test_station_that_was_already_empty_is_not_a_skip(tmp_path):
     assert result.skipped == [] and result.changed == {}
 
 
+def test_station_fetched_for_the_first_time_is_not_a_change(tmp_path):
+    """대상을 넓힌 날과 그다음 날. 처음 받는 역(I)도 처음부터 빈 방향(J)도 조용히 들어온다."""
+    cache = TimetableCache(tmp_path / "tt")
+    for i, code in enumerate(f"cd-{c}" for c in "ABCDEFGH"):  # 전부터 받던 역
+        cache.save(code, 1, 1, rows(code, station_index=i))
+    quiet = RefreshResult(changed={}, failed=0, skipped=[], old_cache=None, empty_streaks={})
+    for _ in range(2):
+        assert refresh_with(tmp_path, empty={"cd-J"}, n_targets=10) == quiet
+    assert len(cache.rows("cd-I", 1, 1)) == 10 and cache.rows("cd-J", 1, 1) == []
+
+
 def test_old_cache_is_kept_only_when_something_changed(tmp_path):
     same = refresh_with(tmp_path, n_targets=10)
     assert same.old_cache is None and not list(tmp_path.glob("tt-*"))
@@ -329,12 +340,11 @@ def test_official_fit_waits_three_days_and_skips_lines_without_timetable(tmp_pat
     assert official_fit(b0, store, other, DAYS[4]) == []
 
 
-def test_cli_refresh_needs_db_and_key(tmp_path, monkeypatch):
+def test_cli_refresh_needs_the_general_key(tmp_path, monkeypatch):
     monkeypatch.delenv("SEOUL_OPENAPI_KEY", raising=False)
     env = tmp_path / ".env"
     env.write_text("SEOUL_POSITION_API_KEY=POS\n", encoding="utf-8")
-    args = ["--refresh", "--db", str(tmp_path / "없음.sqlite"), "--env-file", str(env)]
-    assert main(args) == 2
+    assert main(["--refresh", "--env-file", str(env)]) == 2
 
 
 def test_targets_cover_lines_1_to_9_and_all_three_day_types():

@@ -8,6 +8,7 @@
 - 같은 열차가 두 행(도착·출발 등)으로 올 수 있다.
 - 예전 종착역(인천공항1터미널·종합운동장)은 연장 구간 쪽 열차의 방면을 그 역 자신으로 준다
   (2026-12-18 실제 응답 "인천공항2터미널행 - 인천공항1터미널방면").
+- 4호선 총신대입구와 7호선 이수를 한 이름 "총신대입구(이수)"로 부른다. 호선을 보아야 역을 안다.
 """
 
 import json
@@ -434,3 +435,38 @@ async def test_waiting_on_the_eungam_loop_finds_the_right_trains(client, respx_m
     assert await wait("응암", "새절(신사)") == [("하행", ["신내"])]
     assert await wait("새절", "응암") == [("상행", ["응암순환(상선)"])]
     assert await wait("구산", "응암") == [("하행", ["신내"])]
+
+
+# 7호선 이수의 양옆 역. 이수 쪽 방면이 "총신대입구(이수)"로 온다(2026-12-18 실제 응답).
+ISU_NEIGHBOR_ROWS = {
+    "내방": [
+        toward("1007", "상행", "도봉산", "내방", "고속터미널", "7001"),
+        toward("1007", "하행", "석남", "내방", "총신대입구(이수)", "7002"),
+    ],
+    "남성": [
+        toward("1007", "상행", "장암", "남성", "총신대입구(이수)", "7003"),
+        toward("1007", "하행", "온수", "남성", "숭실대입구(살피재)", "7004"),
+    ],
+}
+
+
+async def test_next_station_towards_isu_is_the_line_7_station(client, respx_mock):
+    # 전에는 다음 역이 4호선 총신대입구였다. 방면 글자는 열차 안내와 같은 이름 그대로 둔다.
+    for name, rows in ISU_NEIGHBOR_ROWS.items():
+        answer(respx_mock, name, rows)
+    naebang = (await client.get(ARRIVALS.format("내방"))).json()
+    namseong = (await client.get(ARRIVALS.format("남성"))).json()
+    assert heading(naebang, "7호선", "하행") == ("총신대입구(이수)", "고속터미널", "이수")
+    assert heading(namseong, "7호선", "상행") == ("총신대입구(이수)", "숭실대입구", "이수")
+
+
+async def test_waiting_towards_isu_finds_the_line_7_trains(client, respx_mock):
+    # 경로의 첫 탈 곳은 방면을 다음 정차역 이름("이수")으로 보낸다. 전에는 방면
+    # "총신대입구(이수)"를 4호선 역으로 읽어 기다리는 화면에 열차가 하나도 나오지 않았다.
+    for name, rows in ISU_NEIGHBOR_ROWS.items():
+        answer(respx_mock, name, rows)
+    params = {"line": "7호선", "towards": "이수"}
+    naebang = (await client.get(ARRIVALS.format("내방"), params=params)).json()
+    namseong = (await client.get(ARRIVALS.format("남성"), params=params)).json()
+    assert (trains(naebang, "7호선", "하행"), trains(naebang, "7호선", "상행")) == (["석남"], [])
+    assert (trains(namseong, "7호선", "상행"), trains(namseong, "7호선", "하행")) == (["장암"], [])

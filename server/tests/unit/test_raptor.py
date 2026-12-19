@@ -183,6 +183,75 @@ def test_ride_lists_chosen_and_next_departure():
     ]
 
 
+def run(no, *times):
+    """정차마다 도착 = 출발인 운행."""
+    return trip(no, [(t, t) for t in times])
+
+
+def numbers(ride) -> list[str]:
+    return [d.train_no for d in ride.departures]
+
+
+# 4호선 상행처럼 종착역이 다른 열차가 번갈아 온다: C행 08:00·08:20, D행 08:10.
+TO_C = pattern("4호선", ["A", "B", "C"], [
+    run("C1", hm(8, 0), hm(8, 5), hm(8, 9)),
+    run("C2", hm(8, 20), hm(8, 25), hm(8, 29)),
+])  # fmt: skip
+TO_D = pattern("4호선", ["A", "B", "C", "D"], [
+    run("D1", hm(8, 10), hm(8, 15), hm(8, 19), hm(8, 25)),
+])  # fmt: skip
+
+
+@pytest.mark.parametrize("patterns", [(TO_C, TO_D), (TO_D, TO_C)])
+def test_next_departure_may_have_another_terminal(patterns):
+    (journey,) = search(data(*patterns), "A", "B", at("2026-11-18T07:55"))
+    assert numbers(journey.rides[0]) == ["C1", "D1"]
+
+
+def test_next_departure_must_reach_the_alighting_station():
+    # D까지는 D행만 간다. C행(C2)도, 반대 방향이나 다른 노선의 열차도 그다음 열차가 아니다.
+    later = pattern("4호선", ["A", "B", "C", "D"], [
+        run("D3", hm(8, 40), hm(8, 45), hm(8, 49), hm(8, 55)),
+    ])  # fmt: skip
+    other_line = pattern("1호선", ["A", "D"], [run("L1", hm(8, 30), hm(8, 59))])
+    other_way = pattern("4호선", ["A", "D"], [run("U1", hm(8, 31), hm(8, 59))], direction="상행")
+    trips = data(TO_C, TO_D, later, other_line, other_way)
+    (journey,) = search(trips, "A", "D", at("2026-11-18T07:55"))
+    assert numbers(journey.rides[0]) == ["D1", "D3"]
+
+
+def test_first_ride_boards_latest_train_of_another_terminal():
+    # C행 08:00을 타도, D행 08:10을 타도 B에서 08:20 열차를 탄다 → 08:10을 안내한다.
+    b_c = pattern("7호선", ["B", "성수"], [run("71", hm(8, 20), hm(8, 30))])
+    (journey,) = search(data(TO_C, TO_D, b_c), "A", "성수", at("2026-11-18T07:55"))
+    assert [r.train_no for r in journey.rides] == ["D1", "71"]
+    assert numbers(journey.rides[0]) == ["D1", "C2"]
+    assert hhmm(journey.arrives_at) == "11-18 08:30"
+
+
+def test_renumbered_train_is_not_swapped_for_another_train():
+    # 2101은 2001이 성수에서 번호만 바꾼 것이다. 뒤에 떠나 앞질러 온 2901로 바꾸면 갈아타게 된다.
+    through = pattern("2호선", ["A", "B", "성수"], [run("2001", hm(8, 0), hm(8, 3), hm(8, 5))])
+    other = pattern("2호선", ["A", "성수", "D"], [run("2901", hm(8, 1), hm(8, 5), hm(8, 9))])
+    goes_on = pattern("2호선", ["성수", "C"], [run("2101", hm(8, 6), hm(8, 10))])
+    (journey,) = search(data(through, other, goes_on), "A", "C", at("2026-11-18T07:55"))
+    assert journey.transfers == 0 and journey.rides[0].train_no == "2001"
+    assert numbers(journey.rides[0]) == ["2001", "2901"]
+
+
+def test_renumbered_train_moves_back_together_with_its_next_part():
+    # 2001(→2101)을 타도, 4분 뒤의 2003(→2103)을 타도 C에서 같은 열차를 탄다 → 2003이다.
+    # 뒤 구간만 2103으로 늦추고 앞은 2001로 두면 서로 다른 열차가 한 열차로 합쳐진다.
+    first = pattern("2호선", ["A", "성수"], [run("2001", hm(8, 0), hm(8, 5))])
+    second = pattern("2호선", ["D", "A", "성수"], [run("2003", hm(8, 1), hm(8, 4), hm(8, 9))])
+    goes_on = pattern("2호선", ["성수", "C"], [
+        run("2101", hm(8, 6), hm(8, 10)), run("2103", hm(8, 10), hm(8, 14)),
+    ])  # fmt: skip
+    c_b = pattern("7호선", ["C", "B"], [run("71", hm(8, 20), hm(8, 30))])
+    (journey,) = search(data(first, second, goes_on, c_b), "A", "B", at("2026-11-18T07:55"))
+    assert [r.train_no for r in journey.rides] == ["2003", "71"]
+
+
 def two_runs(line, via, first_no, second_no, *, first_goes_on=False, second_from_before=False):
     """A → via(08:05 도착) 운행과 via(08:06 출발) → C 운행.
 

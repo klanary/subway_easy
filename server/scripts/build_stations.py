@@ -299,7 +299,7 @@ def link_station_codes(
     for item in info:
         line = normalize_line(item["LINE_NUM"])
         name = INFO_NAME_EXCEPTIONS.get(item["STATION_NM"], item["STATION_NM"])
-        station = index.resolve(name, line)
+        station = index.resolve(name, line) or index.resolve(name)
         if station is None:
             unmatched.append(f"{item['STATION_NM']}({line})")
             continue

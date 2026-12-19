@@ -318,13 +318,25 @@ def test_main_without_keys_fails_clearly(tmp_path, monkeypatch, capsys):
 
 @respx.mock
 def test_station_on_a_line_missing_from_our_table_still_maps_by_name(http, store, index, clock):
-    # 역 DB에는 창동이 4호선으로만 있다. 이름으로 찾은 역을 그대로 잇는다(설계 §2.4).
+    # 역사마스터에는 창동이 4호선으로만 있다. 서울시 역 정보에 1호선이 있으니 그 역에 잇는다.
     def mutate(body: dict) -> None:
         body["realtimePositionList"][0].update(statnId="1001000116", statnNm="창동")
 
     respx.get(POSITION_URL).mock(return_value=fixture_response("seoul_position_line5", mutate))
     _collector(http, store, index, clock).poll_line("1호선")
     assert store.known_stations("1호선")["1001000116"] == index.resolve("창동", "1호선").id
+
+
+@respx.mock
+def test_name_shared_by_two_lines_maps_to_the_station_on_this_line(http, store, index, clock):
+    # 위치 API는 7호선 이수를 "총신대입구(이수)"로 부른다. 4호선 총신대입구에 이으면 운행표의
+    # 7호선에서 이수가 빠져, 이수에서 타거나 내리는 경로가 나오지 않는다(2026-12-18).
+    def mutate(body: dict) -> None:
+        body["realtimePositionList"][0].update(statnId="1007000736", statnNm="총신대입구(이수)")
+
+    respx.get(POSITION_URL).mock(return_value=fixture_response("seoul_position_line5", mutate))
+    _collector(http, store, index, clock).poll_line("7호선")
+    assert store.known_stations("7호선")["1007000736"] == "이수"
 
 
 def test_restart_reconnects_stations_that_resolve_now(http, store, index, clock):
@@ -341,6 +353,44 @@ def test_restart_reconnects_stations_that_resolve_now(http, store, index, clock)
     con = sqlite3.connect(store.path)
     assert con.execute("SELECT station_id FROM events").fetchall() == [(banghwa,)]
     con.close()
+
+
+def test_restart_relinks_stations_that_now_resolve_elsewhere(http, store, index, clock, caplog):
+    # VM에는 예전 이름 찾기가 7호선 이수를 4호선 총신대입구에 이어 둔 줄이 남아 있었다(2026-12-19).
+    # 이름 찾기를 고친 코드로 다시 띄우면 이미 이은 줄과 그 이벤트도 따라 바뀐다.
+    from tests.unit.test_ml_store import _event
+
+    name, wrong = "총신대입구(이수)", "총신대입구"
+    stops = [("4호선", "1004000432"), ("7호선", "1007000736")]
+    for line, statn_id in stops:
+        store.map_station(line, statn_id, name, wrong, DAY)
+    days = [DAY, date(2026, 11, 16)]
+    events = [_event(line=ln, statn_id=s, service_date=d) for ln, s in stops for d in days]
+    store.upsert_events(events, {statn_id: wrong for _, statn_id in stops}, START)
+    with caplog.at_level(logging.INFO, logger="ml.collector"):
+        _collector(http, store, index, clock)
+    assert store.known_stations("7호선") == {"1007000736": "이수"}
+    assert store.known_stations("4호선") == {"1004000432": "총신대입구"}
+    store.commit()
+    con = sqlite3.connect(store.path)
+    assert con.execute(
+        "SELECT line, service_date, station_id FROM events ORDER BY 1, 2"
+    ).fetchall() == [
+        ("4호선", "2026-11-15", "총신대입구"),
+        ("4호선", "2026-11-16", "총신대입구"),
+        ("7호선", "2026-11-15", "이수"),
+        ("7호선", "2026-11-16", "이수"),
+    ]
+    con.close()
+    # 무엇을 바꿨는지 VM 로그로 확인할 수 있어야 한다.
+    assert "7호선 총신대입구(이수)(1007000736): 총신대입구 → 이수" in caplog.text
+
+
+def test_restart_keeps_links_of_names_it_cannot_resolve(http, store, index, clock):
+    # 지금 찾지 못한다고 이은 것을 지우지 않는다(역 표에서 이름이 잠깐 빠져도 연결을 잃지 않게).
+    store.map_station("5호선", "1005999999", "세상에없는역", "방화", DAY)
+    _collector(http, store, index, clock)
+    assert store.known_stations("5호선") == {"1005999999": "방화"}
 
 
 @respx.mock

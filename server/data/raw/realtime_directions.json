@@ -1245,7 +1245,7 @@
   "stationId": "남성",
   "line": "7호선",
   "direction": "상행",
-  "nextId": "총신대입구"
+  "nextId": "이수"
  },
  {
   "stationId": "남성",
@@ -1323,7 +1323,7 @@
   "stationId": "내방",
   "line": "7호선",
   "direction": "하행",
-  "nextId": "총신대입구"
+  "nextId": "이수"
  },
  {
   "stationId": "노들",

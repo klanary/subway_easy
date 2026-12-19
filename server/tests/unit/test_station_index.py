@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 
@@ -31,6 +33,9 @@ def test_lines_are_ordered_numbered_first(sample_index):
         ("양평", "경의중앙선", "양평(경의중앙선)"),
         ("양평", "5호선", "양평"),
         ("양평", None, "양평"),
+        # 실시간 API는 4호선 총신대입구와 7호선 이수를 한 이름으로 부른다. 호선이 역을 정한다.
+        ("총신대입구(이수)", "4호선", "총신대입구"),
+        ("총신대입구(이수)", "7호선", "이수"),
     ],
 )
 def test_resolve(sample_index, raw, line, expected):
@@ -41,9 +46,40 @@ def test_resolve_unknown_is_none(sample_index):
     assert sample_index.resolve("없는역") is None
 
 
+@pytest.mark.parametrize(
+    "raw, line", [("총신대입구", "7호선"), ("이수", "4호선"), ("양평", "2호선")]
+)
+def test_resolve_never_answers_with_a_station_of_another_line(sample_index, raw, line):
+    # 이름만 같은 다른 노선의 역을 돌려주면 이웃 역과 도착 묶음이 엉뚱한 역으로 이어진다.
+    assert sample_index.resolve(raw, line) is None
+
+
+@pytest.mark.parametrize(
+    "station_id, line",
+    [
+        # 역사마스터(station_lines)는 선로를 적어 이 호선들이 없고, 서울시 역 정보에는 있다.
+        ("창동", "1호선"),
+        ("까치산", "2호선"),
+        ("대곡", "경의중앙선"),
+        ("왕십리", "수인분당선"),
+        # 두 자료에 모두 없지만 ITX-청춘이 떠나는 역
+        ("용산", "경춘선"),
+    ],
+)
+def test_real_resolve_knows_lines_missing_from_the_station_master(real_index, station_id, line):
+    assert real_index.resolve(station_id, line).id == station_id
+
+
 def test_same_station(sample_index):
     assert sample_index.same_station("서울역", "서울")
     assert not sample_index.same_station("이수", "총신대입구")
+
+
+def test_same_station_on_a_line(sample_index):
+    # 방면 "총신대입구(이수)"는 7호선에서는 이수, 4호선에서는 총신대입구다.
+    assert sample_index.same_station("총신대입구(이수)", "이수", "7호선")
+    assert not sample_index.same_station("총신대입구(이수)", "이수", "4호선")
+    assert sample_index.same_station("총신대입구(이수)", "총신대입구", "4호선")
 
 
 def test_nearest_within_2km(sample_index):
@@ -185,6 +221,56 @@ def test_real_neighbors_at_line_specific_names_and_a_terminal(real_index):
     assert real_index.neighbor("서울", "GTX-A", "상행") == "연신내"
     assert real_index.neighbor("신촌", "경의중앙선", "하행") == "서울"
     assert real_index.neighbor("신창", "1호선", "상행") == "온양온천"
+
+
+def test_real_neighbors_are_stations_of_the_same_line():
+    """이웃 역 표의 역과 다음 역은 모두 그 호선의 역이다(서울시 역 정보 기준).
+
+    전에는 7호선 내방·남성의 다음 역이 4호선 총신대입구였다(2026-12-18).
+    """
+    con = sqlite3.connect("file:data/stations.sqlite?mode=ro", uri=True)
+    try:
+        wrong = con.execute(
+            """
+            SELECT station_id, line_name, direction, next_id FROM station_directions
+            WHERE (station_id, line_name) NOT IN (SELECT station_id, line_name FROM station_codes)
+               OR (next_id, line_name) NOT IN (SELECT station_id, line_name FROM station_codes)
+            """
+        ).fetchall()
+    finally:
+        con.close()
+    assert wrong == []
+
+
+@pytest.mark.parametrize(
+    "station_id, line, direction, expected",
+    [
+        ("내방", "7호선", "하행", "이수"),
+        ("남성", "7호선", "상행", "이수"),
+        # 같은 이름의 4호선 쪽은 그대로 총신대입구다
+        ("동작", "4호선", "하행", "총신대입구"),
+        ("사당", "4호선", "상행", "총신대입구"),
+        # 다음 역의 이 호선이 역사마스터에만 없는 줄. 처음부터 맞았으니 사라지면 안 된다.
+        ("녹천", "1호선", "상행", "창동"),
+        ("방학", "1호선", "하행", "창동"),
+        ("외대앞", "1호선", "하행", "회기"),
+        ("청량리", "1호선", "상행", "회기"),
+        ("신정네거리", "2호선", "내선", "까치산"),
+        ("곡산", "경의중앙선", "하행", "대곡"),
+        ("능곡", "경의중앙선", "상행", "대곡"),
+        ("이촌", "경의중앙선", "상행", "용산"),
+        ("효창공원앞", "경의중앙선", "하행", "용산"),
+        ("신내", "경춘선", "상행", "망우"),
+        ("김포공항", "서해선", "상행", "능곡"),
+        ("달월", "수인분당선", "상행", "오이도"),
+        ("사리", "수인분당선", "하행", "한대앞"),
+        ("서울숲", "수인분당선", "상행", "왕십리"),
+    ],
+)
+def test_real_neighbors_where_names_or_lines_are_shared(
+    real_index, station_id, line, direction, expected
+):
+    assert real_index.neighbor(station_id, line, direction) == expected
 
 
 def test_eungam_realtime_name_resolves_only_as_a_heading(real_index):

@@ -25,7 +25,9 @@ from app.services.remaining_time import (
     parse_train_line_nm,
 )
 from app.services.station_index import NEXT_STATION_FIXES, Station, StationIndex
+from app.services.stop_order import goes_via
 from app.services.timetable_service import TimetableService
+from app.services.trips import TripsData
 
 logger = logging.getLogger("app.arrivals")
 
@@ -51,6 +53,17 @@ BRANCH_SKIP: dict[tuple[str, str], frozenset[str]] = {
 BRANCH_STARTS: dict[tuple[str, str], str] = {
     ("성수", "2호선"): "용답",
     ("신도림", "2호선"): "도림천",
+}
+# 실시간에는 오지만 운행표에 없는 행선지 → 그 열차가 지나는 길에서 운행표에 있는 마지막 역
+# (2026-12-18 밤·12-19 낮 전 역 응답).
+ENDS_OUTSIDE_TRIPS: dict[tuple[str, str, str], str] = {
+    ("1호선", "하행", "광명"): "금천구청",
+    ("4호선", "상행", "별내별가람"): "불암산",
+    ("4호선", "상행", "오남"): "불암산",
+    ("4호선", "상행", "진접"): "불암산",
+    ("경의중앙선", "상행", "능곡"): "행신",
+    ("경의중앙선", "상행", "대곡"): "행신",
+    ("서해선", "상행", "일산"): "대곡",
 }
 FILL_BUDGET_SEC = 3.0  # 시간표 대체 전체에 쓰는 시간 상한
 
@@ -151,11 +164,13 @@ class ArrivalService:
         if wanted:
             groups = [g for g in groups if g.line == wanted]
         groups = await self._apply_positions(groups, station)
-        groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
         # 호선을 거른 뒤에 채운다: 묻지 않은 호선의 시간표는 부르지 않는다.
         groups += await self._fill_missing(groups, station, wanted)
         if towards:
-            groups = [g for g in groups if self._heads_towards(g, station, towards, wanted)]
+            named = [g for g in groups if self._heads_towards(g, station, towards, wanted)]
+            groups = named or self._passing(groups, station, towards)
+        # 방면을 고른 뒤에 자른다: 앞의 두 대가 다른 지선 열차일 수 있다.
+        groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
         groups = [self._with_neighbors(g, station) for g in groups]
         response = ArrivalsResponse(
             station_id=station.id,
@@ -509,6 +524,50 @@ class ArrivalService:
         if target is None:
             return False
         return group.direction == self._index.direction(station.id, group.line, target.id)
+
+    def _passing(
+        self, groups: list[ArrivalGroup], station: Station, towards: str
+    ) -> list[ArrivalGroup]:
+        """`towards` 역을 지나는 열차만 남긴 묶음들.
+
+        급행으로 시작하는 경로의 방면은 옆 역이 아닌 다음 정차역이라 묶음 이름으로 찾을 수 없다.
+        그래서 열차마다 행선지까지 가는 길에 그 역이 있는지 운행표로 본다. 옆 역 방면과 같이
+        그 역에 서지 않는 열차도 함께 보인다.
+        """
+        trips = self._measured.current_trips() if self._measured is not None else None
+        if trips is None:
+            return []
+        out = []
+        for group in groups:
+            target = self._index.resolve(towards, group.line)
+            if target is None:
+                continue
+            trains = [
+                t
+                for t in group.trains
+                if self._goes_past(trips, station, group, target.id, t.destination)
+            ]
+            if trains:
+                out.append(group.model_copy(update={"trains": trains}))
+        return out
+
+    def _goes_past(
+        self,
+        trips: TripsData,
+        station: Station,
+        group: ArrivalGroup,
+        via_id: str,
+        destination: str | None,
+    ) -> bool:
+        """그 묶음의 `destination`행 열차가 `via_id`를 지나는지. 행선지를 모르면 아니라고 본다."""
+        dest = self._index.resolve(destination, group.line) if destination else None
+        if dest is None or group.direction is None:
+            return False
+        ends = (dest.id, ENDS_OUTSIDE_TRIPS.get((group.line, group.direction, dest.id)))
+        return any(
+            end and goes_via(trips, group.line, group.direction, station.id, via_id, end)
+            for end in ends
+        )
 
     async def _fill_missing(
         self, groups: list[ArrivalGroup], station: Station, only_line: str | None = None

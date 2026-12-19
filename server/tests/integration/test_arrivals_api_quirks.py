@@ -21,6 +21,7 @@ import pytest
 
 from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
 from app.core.clock import KST
+from app.services.trips import TripsData
 from tests.helpers import FIXTURES_DIR, fixture_response
 
 ARRIVALS = "/v1/stations/{}/arrivals"
@@ -470,3 +471,145 @@ async def test_waiting_towards_isu_finds_the_line_7_trains(client, respx_mock):
     namseong = (await client.get(ARRIVALS.format("남성"), params=params)).json()
     assert (trains(naebang, "7호선", "하행"), trains(naebang, "7호선", "상행")) == (["석남"], [])
     assert (trains(namseong, "7호선", "상행"), trains(namseong, "7호선", "하행")) == (["장암"], [])
+
+
+# 급행으로 시작하는 경로(2026-12-19): 첫 탈 곳의 방면은 다음 "정차역"이라 급행이면 옆 역이 아니다.
+# 실시간 방면은 급행도 옆 역 이름이다. 그래서 운행표의 정차 순서로 그 역을 지나는 열차를 가린다.
+def load_runs(services, line, *runs):
+    """(방향, 정차역들, 운행 수)로 운행표를 만들어 넣는다. 시각은 보지 않으므로 0으로 둔다."""
+    stations = sorted({s for _, stops, _ in runs for s in stops})
+    patterns = [
+        {
+            "line": line,
+            "direction": direction,
+            "stops": [stations.index(s) for s in stops],
+            "trips": [[str(i), 0, stops[-1], 0, 0, [0, 0] * len(stops)] for i in range(n)],
+        }
+        for direction, stops, n in runs
+    ]
+    services.measured.replace_trips(
+        TripsData.from_artifact(
+            {
+                "kind": "trips-server",
+                "version": 1,
+                "built_on": "2026-11-21",
+                "stations": stations,
+                "day_types": {"1": patterns},
+            }
+        )
+    )
+
+
+async def waiting(client, station, line, towards):
+    """기다리는 화면이 받는 묶음들: (방향, [행선지들])."""
+    params = {"line": line, "towards": towards}
+    body = (await client.get(ARRIVALS.format(station), params=params)).json()
+    return [(g["direction"], [t["destination"] for t in g["trains"]]) for g in body["groups"]]
+
+
+LINE_9_RUNS = [
+    ("상행", ["여의도", "노량진", "동작", "중앙보훈병원"], 3),
+    ("상행", ["여의도", "샛강", "노량진", "노들", "흑석", "동작", "중앙보훈병원"], 5),
+    ("하행", ["중앙보훈병원", "동작", "노량진", "여의도", "당산", "김포공항"], 3),
+]
+YEOUIDO_ROWS = [
+    toward("1009", "하행", "김포공항", "여의도", "국회의사당", "9001"),
+    {**toward("1009", "상행", "중앙보훈병원", "여의도", "샛강", "9002"), "btrainSttus": "급행"},
+]
+
+
+async def test_waiting_towards_an_express_stop_finds_the_trains(client, respx_mock, services):
+    load_runs(services, "9호선", *LINE_9_RUNS)
+    answer(respx_mock, "여의도", YEOUIDO_ROWS)
+    assert await waiting(client, "여의도", "9호선", "노량진") == [("상행", ["중앙보훈병원"])]
+
+
+async def test_waiting_towards_an_express_stop_without_trips_stays_empty(client, respx_mock):
+    answer(respx_mock, "여의도", YEOUIDO_ROWS)  # 서버가 막 켜져 운행표를 아직 못 받았다
+    assert await waiting(client, "여의도", "9호선", "노량진") == []
+
+
+LINE_1_RUNS = [
+    ("하행", ["영등포", "신도림", "구로", "구일", "인천"], 50),
+    ("하행", ["영등포", "신도림", "구로", "금천구청", "석수", "안양", "신창"], 50),
+    ("하행", ["영등포", "금천구청", "안양", "천안"], 1),
+]
+
+
+async def test_express_wait_skips_the_other_branch(client, respx_mock, services):
+    # 앞의 두 대가 다른 지선(인천) 열차여도 뒤에 오는 맞는 열차가 나와야 한다.
+    # 광명은 운행표에 없다. 금천구청까지는 같은 길이다.
+    load_runs(services, "1호선", *LINE_1_RUNS)
+    dests = ["인천", "인천", "신창", "광명"]
+    rows = [toward("1001", "하행", d, "영등포", "신도림", f"K{i}") for i, d in enumerate(dests)]
+    answer(respx_mock, "영등포", rows)
+    assert await waiting(client, "영등포", "1호선", "금천구청") == [("하행", ["신창", "광명"])]
+
+
+async def test_express_wait_skips_trains_that_end_before_the_stop(client, respx_mock, services):
+    # 광명행은 금천구청에서 갈라진다. 구로행은 이미 지난 역으로 가는 행이 잘못 적혀 온 것이다.
+    load_runs(services, "1호선", *LINE_1_RUNS)
+    dests = ["광명", "구로", "신창"]
+    rows = [toward("1001", "하행", d, "금천구청", "석수", f"K{i}") for i, d in enumerate(dests)]
+    answer(respx_mock, "금천구청", rows)
+    assert await waiting(client, "금천구청", "1호선", "안양") == [("하행", ["신창"])]
+
+
+async def test_wait_at_gangdong_follows_the_destination(client, respx_mock, services):
+    # 강동 하행은 마천행도 "길동방면"으로 온다(2026-12-18 실제 응답).
+    load_runs(
+        services,
+        "5호선",
+        ("하행", ["강동", "길동", "상일동", "하남검단산"], 50),
+        ("하행", ["강동", "둔촌동", "마천"], 50),
+    )
+    dests = ["마천", "하남검단산"]
+    rows = [toward("1005", "하행", d, "강동", "길동", f"5{i}") for i, d in enumerate(dests)]
+    answer(respx_mock, "강동", rows)
+    assert await waiting(client, "강동", "5호선", "둔촌동") == [("하행", ["마천"])]
+    assert await waiting(client, "강동", "5호선", "상일동") == [("하행", ["하남검단산"])]
+
+
+async def test_express_wait_ignores_a_broken_run(client, respx_mock, services):
+    # 실측 운행 하나가 역 순서를 뒤집어 적었다(경의중앙선 5053). 그 하나로 반대쪽을 믿지 않는다.
+    load_runs(
+        services,
+        "경의중앙선",
+        ("상행", ["공덕", "서강대", "홍대입구", "문산"], 50),
+        ("하행", ["홍대입구", "서강대", "공덕", "용문"], 50),
+        ("하행", ["공덕", "홍대입구", "서강대", "용문"], 1),
+    )
+    rows = [
+        toward("1063", "하행", "용문", "공덕", "효창공원앞", "K1"),
+        toward("1063", "상행", "문산", "공덕", "서강대", "K2"),
+    ]
+    answer(respx_mock, "공덕", rows)
+    assert await waiting(client, "공덕", "경의중앙선", "홍대입구") == [("상행", ["문산"])]
+
+
+async def test_wait_on_the_loop_does_not_show_trains_going_the_long_way(
+    client, respx_mock, services
+):
+    # 2호선 내선도 한 바퀴를 돌면 뚝섬에 가지만, 시청행은 그 전에 끝난다. 외선이 끊겼다고
+    # 그 열차를 보이면 안 된다.
+    load_runs(
+        services,
+        "2호선",
+        ("내선", ["성수", "건대입구", "시청", "뚝섬", "성수"], 50),
+        ("외선", ["성수", "뚝섬", "시청", "건대입구", "성수"], 50),
+    )
+    answer(respx_mock, "성수", [toward("1002", "내선", "시청", "성수", "건대입구", "2001")])
+    assert await waiting(client, "성수", "2호선", "뚝섬") == []
+
+
+async def test_express_wait_uses_the_measured_timetable(client, respx_mock, services):
+    # 실시간이 없는 방향은 실측으로 채운 묶음에서 고른다.
+    load_runs(services, "공항철도", ("하행", ["홍대입구", "김포공항", "인천공항2터미널"], 5))
+    measured_with(
+        services,
+        cells={"3|공항철도|1|HD": [measured_run(41_760, "인천공항2터미널")]},
+        stations={"공항철도|HD": {"station_id": "홍대입구", "name": "홍대입구"}},
+    )
+    answer(respx_mock, "홍대입구", [])
+    expected = [("하행", ["인천공항2터미널"])]
+    assert await waiting(client, "홍대입구", "공항철도", "김포공항") == expected

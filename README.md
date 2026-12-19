@@ -227,6 +227,7 @@ subway_easy/
 | 외부 API는 실제로 어떻게 응답하나 | [외부 API 확인 결과](docs/analysis/api-verification.md), [원본 앱 분석](docs/analysis/original-app.md) |
 | 어떤 순서로 만들었나 | [구현 계획 목록](docs/superpowers/plans/README.md), [학습 노트](docs/learning/README.md) |
 | 써 보니 어땠나 | [원본 대비 UX 측정](docs/measurements/ux-comparison.md) |
+| 무엇이 남았나 | [남은 일과 새로 찾은 문제](docs/remaining-work.md), [서울시 지하철 API 알려진 이슈](docs/measurements/seoul-api-known-issues.md) |
 
 ## 데이터 출처
 

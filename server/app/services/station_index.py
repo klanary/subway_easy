@@ -62,7 +62,10 @@ LINE_API_NAMES: dict[tuple[str, str], str] = {
 }
 
 # 역사마스터에도 서울시 역 정보에도 없지만 열차가 서는 (역 id, 호선). ITX-청춘은 용산에서 떠나고,
-# 실시간 API가 경춘선으로 준다(2026-12-18 실제 응답).
+# 실시간 API가 경춘선으로 준다(2026-12-18 실제 응답). 이름 찾기에만 쓰고, 검색과 역 화면의 호선
+# 목록(`Station.lines`)에는 넣지 않는다(2026-12-19 판단): 용산에는 승차권을 따로 사는 ITX-청춘만
+# 서서 경춘선 전철을 타는 역으로 잘못 알게 되고, 실시간 도착 API도 용산에서는 경춘선 열차를 주지
+# 않아 역 화면에 보여 줄 실시간 열차와 다음 역이 없다.
 EXTRA_STOPS: frozenset[tuple[str, str]] = frozenset({("용산", "경춘선")})
 
 # 실시간 방면이 그 묶음 열차의 실제 다음 역과 다른 곳: (역 id, 호선, 방향) → 실제 다음 역 id.
@@ -215,13 +218,8 @@ class StationIndex:
         return line not in NON_SEOUL_LINES
 
     def _serves(self, station: Station, line: str) -> bool:
-        """`line` 열차가 이 역에 서는지.
-
-        역사마스터(`station.lines`)는 운영 호선이 아니라 선로를 적어서 창동 1호선, 왕십리
-        수인분당선처럼 빠진 호선이 있다. 그래서 서울시 역 정보(역 코드)도 함께 본다.
-        """
-        stop = (station.id, line)
-        return line in station.lines or stop in self._codes or stop in EXTRA_STOPS
+        """`line` 열차가 이 역에 서는지. 호선 목록에 넣지 않은 곳(`EXTRA_STOPS`)도 선다고 본다."""
+        return line in station.lines or (station.id, line) in EXTRA_STOPS
 
     def resolve(self, raw_name: str, line: str | None = None) -> Station | None:
         """다른 출처(경로 응답, 실시간 응답)의 역 이름을 역으로 바꾼다. 못 찾으면 None.

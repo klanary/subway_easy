@@ -210,6 +210,19 @@ async def test_missing_direction_only_is_filled(client, seoul, timetable_mock, c
     }
 
 
+async def test_line_missing_from_the_master_is_filled(client, seoul, timetable_mock, clock):
+    """역사마스터에 없던 호선(까치산 2호선)도 실시간이 없으면 시간표로 채운다(2026-12-19)."""
+    clock.set(CITYHALL_TIME.timestamp())
+    seoul("seoul_realtime_nodata.json")
+    groups = (await client.get(ARRIVALS.format("까치산"))).json()["groups"]
+    assert {(g["line"], g["direction"], g["source"]) for g in groups} == {
+        ("2호선", "내선", "timetable"),
+        ("2호선", "외선", "timetable"),
+        ("5호선", "상행", "timetable"),
+        ("5호선", "하행", "timetable"),
+    }
+
+
 async def test_non_seoul_line_is_none(client, seoul, timetable_mock, clock):
     clock.set(CITYHALL_TIME.timestamp())
     seoul("seoul_realtime_nodata.json")

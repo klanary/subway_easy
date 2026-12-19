@@ -516,6 +516,18 @@
   "nextId": "초지"
  },
  {
+  "stationId": "고잔",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "중앙"
+ },
+ {
+  "stationId": "고잔",
+  "line": "수인분당선",
+  "direction": "하행",
+  "nextId": "초지"
+ },
+ {
   "stationId": "곡산",
   "line": "경의중앙선",
   "direction": "상행",
@@ -526,6 +538,12 @@
   "line": "경의중앙선",
   "direction": "하행",
   "nextId": "대곡"
+ },
+ {
+  "stationId": "곡산",
+  "line": "서해선",
+  "direction": "상행",
+  "nextId": "백마"
  },
  {
   "stationId": "곤지암",
@@ -1171,6 +1189,12 @@
  },
  {
   "stationId": "까치산",
+  "line": "2호선",
+  "direction": "외선",
+  "nextId": "신정네거리"
+ },
+ {
+  "stationId": "까치산",
   "line": "5호선",
   "direction": "상행",
   "nextId": "화곡"
@@ -1470,6 +1494,18 @@
   "nextId": "행신"
  },
  {
+  "stationId": "능곡",
+  "line": "서해선",
+  "direction": "상행",
+  "nextId": "대곡"
+ },
+ {
+  "stationId": "능곡",
+  "line": "서해선",
+  "direction": "하행",
+  "nextId": "김포공항"
+ },
+ {
   "stationId": "다산",
   "line": "8호선",
   "direction": "상행",
@@ -1600,6 +1636,30 @@
   "line": "GTX-A",
   "direction": "하행",
   "nextId": "연신내"
+ },
+ {
+  "stationId": "대곡",
+  "line": "경의중앙선",
+  "direction": "상행",
+  "nextId": "곡산"
+ },
+ {
+  "stationId": "대곡",
+  "line": "경의중앙선",
+  "direction": "하행",
+  "nextId": "능곡"
+ },
+ {
+  "stationId": "대곡",
+  "line": "서해선",
+  "direction": "상행",
+  "nextId": "곡산"
+ },
+ {
+  "stationId": "대곡",
+  "line": "서해선",
+  "direction": "하행",
+  "nextId": "능곡"
  },
  {
   "stationId": "대공원",
@@ -2370,6 +2430,18 @@
   "nextId": "양원"
  },
  {
+  "stationId": "망우",
+  "line": "경춘선",
+  "direction": "상행",
+  "nextId": "상봉"
+ },
+ {
+  "stationId": "망우",
+  "line": "경춘선",
+  "direction": "하행",
+  "nextId": "신내"
+ },
+ {
   "stationId": "망원",
   "line": "6호선",
   "direction": "상행",
@@ -2752,6 +2824,12 @@
   "line": "경의중앙선",
   "direction": "하행",
   "nextId": "곡산"
+ },
+ {
+  "stationId": "백마",
+  "line": "서해선",
+  "direction": "상행",
+  "nextId": "풍산"
  },
  {
   "stationId": "백석",
@@ -3452,6 +3530,18 @@
  {
   "stationId": "상봉",
   "line": "경의중앙선",
+  "direction": "하행",
+  "nextId": "망우"
+ },
+ {
+  "stationId": "상봉",
+  "line": "경춘선",
+  "direction": "상행",
+  "nextId": "중랑"
+ },
+ {
+  "stationId": "상봉",
+  "line": "경춘선",
   "direction": "하행",
   "nextId": "망우"
  },
@@ -4488,6 +4578,18 @@
   "nextId": "정왕"
  },
  {
+  "stationId": "신길온천",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "안산"
+ },
+ {
+  "stationId": "신길온천",
+  "line": "수인분당선",
+  "direction": "하행",
+  "nextId": "정왕"
+ },
+ {
   "stationId": "신내",
   "line": "6호선",
   "direction": "상행",
@@ -4976,6 +5078,18 @@
  {
   "stationId": "안산",
   "line": "4호선",
+  "direction": "하행",
+  "nextId": "신길온천"
+ },
+ {
+  "stationId": "안산",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "초지"
+ },
+ {
+  "stationId": "안산",
+  "line": "수인분당선",
   "direction": "하행",
   "nextId": "신길온천"
  },
@@ -5598,6 +5712,18 @@
   "nextId": "정왕"
  },
  {
+  "stationId": "오이도",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "정왕"
+ },
+ {
+  "stationId": "오이도",
+  "line": "수인분당선",
+  "direction": "하행",
+  "nextId": "달월"
+ },
+ {
   "stationId": "옥수",
   "line": "3호선",
   "direction": "상행",
@@ -5718,6 +5844,18 @@
   "nextId": "청량리"
  },
  {
+  "stationId": "왕십리",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "청량리"
+ },
+ {
+  "stationId": "왕십리",
+  "line": "수인분당선",
+  "direction": "하행",
+  "nextId": "서울숲"
+ },
+ {
   "stationId": "외대앞",
   "line": "1호선",
   "direction": "상행",
@@ -5788,6 +5926,18 @@
   "line": "1호선",
   "direction": "하행",
   "nextId": "노량진"
+ },
+ {
+  "stationId": "용산",
+  "line": "경의중앙선",
+  "direction": "상행",
+  "nextId": "효창공원앞"
+ },
+ {
+  "stationId": "용산",
+  "line": "경의중앙선",
+  "direction": "하행",
+  "nextId": "이촌"
  },
  {
   "stationId": "우장산",
@@ -6264,6 +6414,12 @@
   "nextId": "풍산"
  },
  {
+  "stationId": "일산",
+  "line": "서해선",
+  "direction": "하행",
+  "nextId": "풍산"
+ },
+ {
   "stationId": "일원",
   "line": "3호선",
   "direction": "상행",
@@ -6446,6 +6602,18 @@
  {
   "stationId": "정왕",
   "line": "4호선",
+  "direction": "하행",
+  "nextId": "오이도"
+ },
+ {
+  "stationId": "정왕",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "신길온천"
+ },
+ {
+  "stationId": "정왕",
+  "line": "수인분당선",
   "direction": "하행",
   "nextId": "오이도"
  },
@@ -6666,6 +6834,18 @@
   "nextId": "상봉"
  },
  {
+  "stationId": "중랑",
+  "line": "경춘선",
+  "direction": "상행",
+  "nextId": "회기"
+ },
+ {
+  "stationId": "중랑",
+  "line": "경춘선",
+  "direction": "하행",
+  "nextId": "상봉"
+ },
+ {
   "stationId": "중앙",
   "line": "4호선",
   "direction": "상행",
@@ -6674,6 +6854,18 @@
  {
   "stationId": "중앙",
   "line": "4호선",
+  "direction": "하행",
+  "nextId": "고잔"
+ },
+ {
+  "stationId": "중앙",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "한대앞"
+ },
+ {
+  "stationId": "중앙",
+  "line": "수인분당선",
   "direction": "하행",
   "nextId": "고잔"
  },
@@ -6778,6 +6970,18 @@
   "line": "1호선",
   "direction": "하행",
   "nextId": "송탄"
+ },
+ {
+  "stationId": "창동",
+  "line": "1호선",
+  "direction": "상행",
+  "nextId": "방학"
+ },
+ {
+  "stationId": "창동",
+  "line": "1호선",
+  "direction": "하행",
+  "nextId": "녹천"
  },
  {
   "stationId": "창동",
@@ -6960,6 +7164,18 @@
   "nextId": "회기"
  },
  {
+  "stationId": "청량리",
+  "line": "경춘선",
+  "direction": "하행",
+  "nextId": "회기"
+ },
+ {
+  "stationId": "청량리",
+  "line": "수인분당선",
+  "direction": "하행",
+  "nextId": "왕십리"
+ },
+ {
   "stationId": "청명",
   "line": "수인분당선",
   "direction": "상행",
@@ -7030,6 +7246,18 @@
   "line": "서해선",
   "direction": "하행",
   "nextId": "원곡"
+ },
+ {
+  "stationId": "초지",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "고잔"
+ },
+ {
+  "stationId": "초지",
+  "line": "수인분당선",
+  "direction": "하행",
+  "nextId": "안산"
  },
  {
   "stationId": "총신대입구",
@@ -7284,6 +7512,12 @@
   "nextId": "백마"
  },
  {
+  "stationId": "풍산",
+  "line": "서해선",
+  "direction": "상행",
+  "nextId": "일산"
+ },
+ {
   "stationId": "하계",
   "line": "7호선",
   "direction": "상행",
@@ -7382,6 +7616,18 @@
  {
   "stationId": "한대앞",
   "line": "4호선",
+  "direction": "하행",
+  "nextId": "중앙"
+ },
+ {
+  "stationId": "한대앞",
+  "line": "수인분당선",
+  "direction": "상행",
+  "nextId": "사리"
+ },
+ {
+  "stationId": "한대앞",
+  "line": "수인분당선",
   "direction": "하행",
   "nextId": "중앙"
  },
@@ -7627,6 +7873,18 @@
  },
  {
   "stationId": "회기",
+  "line": "1호선",
+  "direction": "상행",
+  "nextId": "외대앞"
+ },
+ {
+  "stationId": "회기",
+  "line": "1호선",
+  "direction": "하행",
+  "nextId": "청량리"
+ },
+ {
+  "stationId": "회기",
   "line": "경의중앙선",
   "direction": "상행",
   "nextId": "청량리"
@@ -7634,6 +7892,18 @@
  {
   "stationId": "회기",
   "line": "경의중앙선",
+  "direction": "하행",
+  "nextId": "중랑"
+ },
+ {
+  "stationId": "회기",
+  "line": "경춘선",
+  "direction": "상행",
+  "nextId": "청량리"
+ },
+ {
+  "stationId": "회기",
+  "line": "경춘선",
   "direction": "하행",
   "nextId": "중랑"
  },

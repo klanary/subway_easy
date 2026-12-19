@@ -57,7 +57,7 @@ def test_resolve_never_answers_with_a_station_of_another_line(sample_index, raw,
 @pytest.mark.parametrize(
     "station_id, line",
     [
-        # 역사마스터(station_lines)는 선로를 적어 이 호선들이 없고, 서울시 역 정보에는 있다.
+        # 역사마스터는 선로를 적어 이 호선들이 없다. 서울시 역 정보에서 채운다(build_stations).
         ("창동", "1호선"),
         ("까치산", "2호선"),
         ("대곡", "경의중앙선"),
@@ -68,6 +68,39 @@ def test_resolve_never_answers_with_a_station_of_another_line(sample_index, raw,
 )
 def test_real_resolve_knows_lines_missing_from_the_station_master(real_index, station_id, line):
     assert real_index.resolve(station_id, line).id == station_id
+
+
+@pytest.mark.parametrize(
+    "station_id, lines",
+    [
+        # 역사마스터는 선로를 적어 이 역들의 호선이 빠져 있었다(모두 27개, 2026-12-19).
+        ("창동", ("1호선", "4호선")),
+        ("회기", ("1호선", "경의중앙선", "경춘선")),
+        ("까치산", ("2호선", "5호선")),
+        ("대곡", ("3호선", "GTX-A", "경의중앙선", "서해선")),
+        ("청량리", ("1호선", "경의중앙선", "경춘선", "수인분당선")),
+        ("오이도", ("4호선", "수인분당선")),
+        # ITX-청춘이 떠나는 경춘선은 넣지 않는다(이유는 station_index.EXTRA_STOPS)
+        ("용산", ("1호선", "경의중앙선")),
+    ],
+)
+def test_real_lines_are_the_lines_people_ride(real_index, station_id, lines):
+    assert real_index.get(station_id).lines == lines
+
+
+def test_real_lines_cover_the_station_info():
+    """서울시 역 정보에 있는 (역, 호선)은 모두 그 역의 호선이다."""
+    con = sqlite3.connect("file:data/stations.sqlite?mode=ro", uri=True)
+    try:
+        missing = con.execute(
+            """
+            SELECT station_id, line_name FROM station_codes
+            EXCEPT SELECT station_id, line_name FROM station_lines
+            """
+        ).fetchall()
+    finally:
+        con.close()
+    assert missing == []
 
 
 def test_same_station(sample_index):
@@ -214,6 +247,62 @@ def test_real_neighbors_at_former_terminals(real_index):
 def test_real_neighbors_after_recollecting(real_index, station_id, line, up, down):
     n = real_index.neighbor
     assert (n(station_id, line, "상행"), n(station_id, line, "하행")) == (up, down)
+
+
+@pytest.mark.parametrize(
+    "station_id, line, up, down",
+    [
+        # 역사마스터에 없던 27개 호선의 이웃 역(2026-12-19 낮에 다시 모음). 노선 끝의 바깥쪽은 None.
+        ("창동", "1호선", "방학", "녹천"),
+        ("회기", "1호선", "외대앞", "청량리"),
+        ("용산", "경의중앙선", "효창공원앞", "이촌"),
+        ("대곡", "경의중앙선", "곡산", "능곡"),
+        ("청량리", "경춘선", None, "회기"),
+        ("회기", "경춘선", "청량리", "중랑"),
+        ("중랑", "경춘선", "회기", "상봉"),
+        ("상봉", "경춘선", "중랑", "망우"),
+        ("망우", "경춘선", "상봉", "신내"),
+        ("일산", "서해선", None, "풍산"),
+        ("대곡", "서해선", "곡산", "능곡"),
+        ("능곡", "서해선", "대곡", "김포공항"),
+        ("청량리", "수인분당선", None, "왕십리"),
+        ("왕십리", "수인분당선", "청량리", "서울숲"),
+        ("한대앞", "수인분당선", "사리", "중앙"),
+        ("중앙", "수인분당선", "한대앞", "고잔"),
+        ("고잔", "수인분당선", "중앙", "초지"),
+        ("초지", "수인분당선", "고잔", "안산"),
+        ("안산", "수인분당선", "초지", "신길온천"),
+        ("신길온천", "수인분당선", "안산", "정왕"),
+        ("정왕", "수인분당선", "신길온천", "오이도"),
+        ("오이도", "수인분당선", "정왕", "달월"),
+    ],
+)
+def test_real_neighbors_on_lines_missing_from_the_master(real_index, station_id, line, up, down):
+    n = real_index.neighbor
+    assert (n(station_id, line, "상행"), n(station_id, line, "하행")) == (up, down)
+
+
+@pytest.mark.parametrize(
+    "station_id, before, after",
+    [("곡산", "대곡", "백마"), ("백마", "곡산", "풍산"), ("풍산", "백마", "일산")],
+)
+def test_real_seohae_line_north_of_daegok(real_index, station_id, before, after):
+    """실시간 API는 서해선 곡산·백마·풍산에 상행 열차만 준다(2026-12-19에 99분 동안 확인).
+
+    하행 이웃은 모으지 못했지만, 화면에 나오는 상행의 이전·다음 역은 모두 안다.
+    """
+    assert real_index.previous(station_id, "서해선", "상행") == before
+    assert real_index.neighbor(station_id, "서해선", "상행") == after
+
+
+def test_real_neighbor_at_the_kkachisan_end(real_index):
+    """2호선 까치산(신정지선 끝)은 신정네거리 쪽만 있다. 그쪽이 외선이다.
+
+    방향을 알아야 까치산에서 2호선을 처음 타는 경로가 시간표 열차를 찾는다.
+    """
+    n = real_index.neighbor
+    assert (n("까치산", "2호선", "내선"), n("까치산", "2호선", "외선")) == (None, "신정네거리")
+    assert real_index.direction("까치산", "2호선", "신정네거리") == "외선"
 
 
 def test_real_neighbors_at_line_specific_names_and_a_terminal(real_index):

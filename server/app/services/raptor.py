@@ -2,6 +2,7 @@
 
 - 정류장 = 우리 역 id(호선 무관). 같은 역에서 내린 시각 이후(같은 초 포함) 떠나는 열차로 갈아탄다
   (환승 걷는 시간 0, 사용자 결정 2026-11-17).
+  4호선 총신대입구와 7호선 이수처럼 id가 둘인 환승역은 같은 자리로 본다(`DayTrips.places`).
 - 라운드 k = 열차 k대를 탄 것. 최대 5라운드(환승 4번).
 - 결과는 환승 횟수별 가장 이른 도착 중 파레토(환승을 늘려도 더 빨라지지 않으면 뺌), 최대 5개.
 - 운행일: 05시 전이면 전날 운행일도 본다. 그날 못 닿으면 다음 운행일 첫차부터 한 번 더.
@@ -12,7 +13,7 @@ from datetime import date, datetime, time, timedelta
 
 from app.core.clock import KST
 from app.services.timetable import service_days, week_tag
-from app.services.trips import DayTrips, TripsData
+from app.services.trips import DayTrips, TripsData, place_of
 
 MAX_ROUNDS = 5
 MAX_RESULTS = 5
@@ -73,14 +74,18 @@ class Journey:
         return len(self.rides) - 1
 
 
-# 라운드 k에 어느 정차에 닿게 한 승차: (기록한 라운드, 패턴, 운행, 탄 위치, 내린 위치)
+# 라운드 k에 어느 자리에 닿게 한 승차: (기록한 라운드, 패턴, 운행, 탄 위치, 내린 위치)
 _Parent = tuple[int, int, int, int, int]
 
 
 def _raptor(
     day: DayTrips, origin: int, dest: int, t0: int, max_rounds: int
 ) -> list[tuple[int, list[tuple[int, int, int, int]]]]:
-    """(도착 초, [(패턴, 운행, 탄 위치, 내린 위치), ...]) 목록. 라운드(열차 수)가 늘어나는 순."""
+    """(도착 초, [(패턴, 운행, 탄 위치, 내린 위치), ...]) 목록. 라운드(열차 수)가 늘어나는 순.
+
+    `origin`과 `dest`, 아래의 `stop`은 모두 자리 번호다(`DayTrips.places`).
+    """
+    places = day.places
     best: dict[int, int] = {origin: t0}
     arrivals: dict[int, int] = {origin: t0}  # 직전 라운드까지의 도착
     parents: dict[int, _Parent] = {}
@@ -101,7 +106,7 @@ def _raptor(
             trip: int | None = None
             board = -1
             for pos in range(start, len(pattern.stops)):
-                stop = pattern.stops[pos]
+                stop = places[pattern.stops[pos]]
                 if trip is not None:
                     a = pattern.arr(trip, pos)
                     if a < best.get(stop, _INF) and a < best.get(dest, _INF):
@@ -135,7 +140,7 @@ def _backtrack(
     while k > 0 and stop in by_round[k]:
         rec_round, p, trip, board, alight = by_round[k][stop]
         rides.append((p, trip, board, alight))
-        stop = day.patterns[p].stops[board]
+        stop = day.places[day.patterns[p].stops[board]]
         k = rec_round - 1
     rides.reverse()
     return rides
@@ -241,7 +246,8 @@ def _run_day(
     o, d = day.stop_index(origin), day.stop_index(dest)
     if o is None or d is None:
         return []
-    return [_to_journey(day, service_day, legs) for _, legs in _raptor(day, o, d, t0, max_rounds)]
+    found = _raptor(day, day.places[o], day.places[d], t0, max_rounds)
+    return [_to_journey(day, service_day, legs) for _, legs in found]
 
 
 def pareto(journeys: list[Journey]) -> list[Journey]:
@@ -263,7 +269,7 @@ def search(
     trips: TripsData, origin: str, dest: str, depart: datetime, *, max_rounds: int = MAX_ROUNDS
 ) -> list[Journey]:
     """`depart` 이후 출발해 `dest`에 닿는 경로들(환승 적은 순). 못 찾으면 빈 목록."""
-    if origin == dest:
+    if place_of(origin) == place_of(dest):
         return []
     local = depart.astimezone(KST)
     days = [day for day, _ in service_days(local)]

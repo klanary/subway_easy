@@ -17,6 +17,14 @@ from datetime import date
 
 KIND, VERSION = "trips-server", 1
 _SOURCES = ("official", "measured")
+# 역 id는 둘이지만 서로 갈아타는 한 환승역(역 id → 대표 역 id). 실시간 조회·역 화면·이웃 역은 id마다
+# 따로 쓰므로 합치지 않고, 경로 찾기에서만 같은 자리로 본다.
+_SAME_PLACE = {"이수": "총신대입구"}
+
+
+def place_of(station_id: str) -> str:
+    """경로 찾기에서 이 역이 속한 자리. 보통은 역 id 그대로다."""
+    return _SAME_PLACE.get(station_id, station_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,16 +86,19 @@ class DayTrips:
     def __init__(self, stations: list[str], patterns: list[Pattern]):
         self._stations = stations
         self._index = {station: i for i, station in enumerate(stations)}
+        # 정차 번호 → 자리 번호(같은 자리인 역끼리 같다)
+        self.places = [self._index.get(place_of(s), i) for i, s in enumerate(stations)]
         self.patterns = patterns
-        by_stop: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        # 자리마다 거기서 탈 수 있는 (패턴, 위치)
+        by_place: dict[int, list[tuple[int, int]]] = defaultdict(list)
         for p, pattern in enumerate(patterns):
             for pos, stop in enumerate(pattern.stops[: pattern.last_board + 1]):
-                by_stop[stop].append((p, pos))
-        self._by_stop = dict(by_stop)
+                by_place[self.places[stop]].append((p, pos))
+        self._by_place = dict(by_place)
 
     def patterns_at(self, stop: int) -> list[tuple[int, int]]:
-        """그 정차에서 탈 수 있는 (패턴 번호, 패턴 안 정차 위치)."""
-        return self._by_stop.get(stop, [])
+        """그 정차와 같은 자리에서 탈 수 있는 (패턴 번호, 패턴 안 정차 위치)."""
+        return self._by_place.get(self.places[stop], [])
 
     def stop_index(self, station_id: str) -> int | None:
         return self._index.get(station_id)

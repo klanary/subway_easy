@@ -116,6 +116,39 @@ async def test_same_station_is_400(client, trips_loaded):
     assert r.status_code == 400 and r.json()["error"]["reason"] == "SAME_STATION"
 
 
+async def test_two_names_of_one_interchange_are_the_same_station(client, trips_loaded):
+    for params in (
+        {"from": "총신대입구", "to": "이수"},
+        {"from": "마포", "via": "이수", "to": "총신대입구"},
+    ):
+        r = await get(client, **params)
+        assert r.status_code == 400 and r.json()["error"]["reason"] == "SAME_STATION"
+
+
+async def test_transfer_between_chongshin_and_isu(client, services):
+    four = {"line": "4호선", "direction": "상행", "stops": [0, 1], "trips": [
+        ["4001", 0, "진접", 0, 0, at8(5, 7)],
+    ]}  # fmt: skip
+    seven = {"line": "7호선", "direction": "상행", "stops": [2, 3], "trips": [
+        ["7001", 0, "장암", 0, 0, at8(9, 11)],
+    ]}  # fmt: skip
+    artifact = trips_artifact() | {
+        "stations": ["사당", "총신대입구", "이수", "내방"],
+        "day_types": {"1": [four, seven], "2": [], "3": []},
+    }
+    services.measured.replace_trips(TripsData.from_artifact(artifact))
+    (route,) = (await get(client, **{"from": "사당", "to": "내방"})).json()["routes"]
+    first, second = steps(route)
+    assert route["transfers"] == 1
+    assert first["stops"] == ["사당", "총신대입구(이수)"] and second["stops"] == ["이수", "내방"]
+    assert [c["trainNo"] for s in (first, second) for c in s["candidates"]] == ["4001", "7001"]
+    # 이수에서 4호선을 타면 첫 탈 역은 4호선 실시간 조회가 되는 총신대입구다.
+    four["stops"] = [1, 0]
+    services.measured.replace_trips(TripsData.from_artifact(artifact))
+    (route,) = (await get(client, **{"from": "이수", "to": "사당"})).json()["routes"]
+    assert route["firstBoarding"]["stationId"] == "총신대입구"
+
+
 async def test_unknown_station_is_404(client, trips_loaded):
     assert (await get(client, **{"from": "마포", "to": "없는역"})).status_code == 404
 

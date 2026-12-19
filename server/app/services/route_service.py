@@ -20,6 +20,7 @@ from app.services.geo import haversine_m
 from app.services.measured_store import MeasuredStore
 from app.services.raptor import Departure, Journey, Ride, pareto, search
 from app.services.station_index import Station, StationIndex
+from app.services.trips import place_of
 
 logger = logging.getLogger("app.routes")
 
@@ -53,7 +54,7 @@ class RouteService:
         start, end = self._station(from_id), self._station(to_id)
         via = self._station(via_id) if via_id else None
         ids = [start.id, end.id] + ([via.id] if via else [])
-        if len(set(ids)) != len(ids):
+        if len({place_of(i) for i in ids}) != len(ids):
             raise InvalidRequest("SAME_STATION")
         for station in (start, end, *([via] if via else [])):
             if not any(StationIndex.realtime_supported(line) for line in station.lines):

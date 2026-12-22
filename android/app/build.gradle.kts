@@ -22,6 +22,10 @@ fun localProperty(name: String, default: String): String =
 
 fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// 배포용 키는 저장소 밖에 있다. android/release.ps1이 위치와 비밀번호를 환경 변수로 넘긴다.
+// 없으면(CI·평소 개발) 배포용 빌드는 서명되지 않은 채로 만들어진다.
+val releaseKeystore: String? = System.getenv("JIGEUM_KEYSTORE")
+
 android {
     namespace = "io.github.klanary.jigeumchulbal"
     compileSdk = 36
@@ -37,6 +41,23 @@ android {
             "String", "SERVER_BASE_URL",
             quoted(localProperty("server.baseUrl", "http://10.0.2.2:8000/")),
         )
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("JIGEUM_KEY_PASSWORD")
+                keyAlias = "jigeumchulbal"
+                keyPassword = System.getenv("JIGEUM_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     buildFeatures {

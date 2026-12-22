@@ -233,6 +233,8 @@ cp local.properties.example local.properties   # server.baseUrl을 서버 주소
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
+배포용 설치 파일은 Windows에서 `.\android\release.ps1`로 만듭니다. 서명 키는 저장소 밖(`~/keys/jigeumchulbal.jks`)에 두고, 비밀번호는 실행할 때마다 묻습니다.
+
 **수집 파이프라인**(`server/ml/`)은 VM에 올려 돌리는 용도입니다. 설치와 운영은 [수집기 안내](docs/ml/collector.md)와 [시간표 변경 감지 안내](docs/ml/timetable-changes.md)를 봅니다. 이 부분은 일반 인증키 말고도 위치 API 키가 따로 필요합니다.
 
 ## 저장소 구조

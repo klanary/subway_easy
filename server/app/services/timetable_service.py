@@ -47,15 +47,19 @@ class TimetableService:
 
     async def _rows(self, code: str, week: int, tag: int) -> tuple[list[dict], str]:
         key = f"{code}|{week}|{tag}"
-        if self._failed_until.get(key, 0) > self._clock():
-            raise UpstreamError(reason="RECENT_FAILURE")
-        try:
-            cached = await self._cache.get_or_fetch(
-                key, lambda: self._client.fetch(code, week, tag)
-            )
-        except UpstreamFailure:
-            self._failed_until[key] = self._clock() + FAILURE_MEMORY_SEC
-            raise
+
+        async def fetch() -> list[dict]:
+            # 캐시 안에서 실패해야 받아 둔 지난 시간표가 있으면 그것으로 답한다.
+            if self._failed_until.get(key, 0) > self._clock():
+                raise UpstreamError(reason="RECENT_FAILURE")
+            # 기다리던 요청이 포기해도 이 호출은 뒤에서 끝난다. 늦은 실패도 여기서 기억한다.
+            try:
+                return await self._client.fetch(code, week, tag)
+            except UpstreamFailure:
+                self._failed_until[key] = self._clock() + FAILURE_MEMORY_SEC
+                raise
+
+        cached = await self._cache.get_or_fetch(key, fetch)
         if not cached.value and self._snapshot is not None:
             # 서울시가 빈 응답(INFO-200)을 주면 받아 둔 사본으로 답한다(1호선, 2026-11-22)
             fallback = self._snapshot.rows(code, week, tag)

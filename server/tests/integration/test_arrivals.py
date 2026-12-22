@@ -1,5 +1,6 @@
 """실시간 도착 API. 서울시 샘플은 공식 샘플 키로 받은 '서울'역의 실제 응답이다(4개 호선, 5행)."""
 
+import asyncio
 from datetime import datetime
 from urllib.parse import quote
 
@@ -285,6 +286,47 @@ async def test_timetable_failure_is_not_retried_every_request(client, seoul, clo
     first = tt.call_count
     await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
     assert first > 0 and tt.call_count == first  # 실패는 잠시 기억해 다시 부르지 않는다
+
+
+async def test_slow_timetable_failure_is_remembered_too(
+    client, seoul, clock, respx_mock, monkeypatch
+):
+    """기다리다 포기한 뒤에 온 실패도 기억한다. 아니면 요청마다 상한(3초)까지 다시 기다린다."""
+    monkeypatch.setattr("app.services.arrival_service.FILL_BUDGET_SEC", 0.02)
+    clock.set(CITYHALL_TIME.timestamp())
+    seoul("seoul_realtime_nodata.json")
+
+    async def slow_failure(request):
+        await asyncio.sleep(0.1)
+        return httpx.Response(500)
+
+    tt = respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE, name="seoul_timetable").mock(
+        side_effect=slow_failure
+    )
+    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
+    await asyncio.sleep(0.5)  # 포기한 호출(재시도 포함)이 뒤에서 끝난다
+    first = tt.call_count
+    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
+    await asyncio.sleep(0.5)  # 새 호출이 있었다면 그것도 끝나야 세어진다
+    assert first > 0 and tt.call_count == first
+
+
+async def test_old_timetable_is_used_while_the_api_keeps_failing(
+    client, seoul, timetable_mock, clock
+):
+    """하루가 지나 다시 받다가 실패하면 받아 둔 것을 쓴다. 실패를 기억하는 동안에도 그대로다."""
+    clock.set(CITYHALL_TIME.timestamp())
+    seoul("seoul_realtime_nodata.json")
+    params = {"line": "5호선"}
+
+    async def sources():
+        body = (await client.get(ARRIVALS.format("영등포구청"), params=params)).json()
+        return {g["source"] for g in body["groups"]}
+
+    assert await sources() == {"timetable"}
+    clock.set(CITYHALL_TIME.timestamp() + 86_500)  # 다음 날(금, 같은 평일 시간표)
+    timetable_mock.mock(return_value=httpx.Response(500))
+    assert [await sources() for _ in range(3)] == [{"timetable"}] * 3
 
 
 async def test_meaningless_destination_is_dropped(client, seoul, respx_mock):

@@ -265,6 +265,32 @@ def test_terminal_without_any_hop_uses_distance(tmp_path):
     assert 29130 + 60 <= trip[5][-1] <= 29130 + 600
 
 
+def test_destination_behind_the_train_is_not_the_next_stop():
+    # 종점에 닿은 열차는 이미 돌아 나갈 행선지를 달고 있다(우이신설선 신설동의 "북한산우이"행).
+    # 그 행선지로 곧장 이으면 두 역짜리 가짜 운행이 생겨 22분 거리를 12분으로 안내한다.
+    b1 = {
+        "version": 2, "kind": "b1", "as_of": "2026-12-19", "modes": {"경의중앙선": "train_no"},
+        "stations": {
+            "경의중앙선|K1": {"station_id": "공덕", "name": "공덕"},
+            "경의중앙선|K2": {"station_id": "서강대", "name": "서강대"},
+            "경의중앙선|K3": {"station_id": "홍대입구", "name": "홍대입구"},
+        },
+        "cells": {
+            "1|경의중앙선|1|K1": [entry(28800, "K7", dest="홍대입구")],
+            "1|경의중앙선|1|K2": [entry(28950, "K7", dest="홍대입구")],
+            "1|경의중앙선|1|K3": [entry(29100, "K7", dest="공덕"), entry(36000, "K9", dest="공덕")],
+        },
+    }  # fmt: skip
+    hop = {"median": 150, "n": 9}
+    b2 = {"version": 1, "kind": "b2", "dwell": {},
+          "hops": {"경의중앙선|1|K1|K2|0": hop, "경의중앙선|1|K2|K3|0": hop}}  # fmt: skip
+    data = build_trips(None, STATIONS_DB, b1, b2, built_on=date(2026, 12, 22))
+    ((names, trip),) = find(data, "경의중앙선", "K7")
+    assert names == ["공덕", "서강대", "홍대입구"]
+    assert trip[2] == "홍대입구"  # 손님에게는 이 운행이 끝나는 역이 행선지다
+    assert find(data, "경의중앙선", "K9") == []  # 종점에서만 보인 열차는 운행이 아니다
+
+
 def test_same_train_no_an_hour_later_is_another_trip(tmp_path):
     # 정차 사이가 30분 넘게 비면 같은 번호라도 다른 운행이다(역 사이는 길어야 몇 분).
     cache = write_cache(

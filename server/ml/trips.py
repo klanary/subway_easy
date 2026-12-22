@@ -229,10 +229,25 @@ def _measured(
         (key.split("|")[0], value.get("name")): key.split("|")[1] for key, value in stations.items()
     }
 
+    def is_behind(line: str, code: int, target: str, current: str) -> bool:
+        """같은 방향으로 `target`에서 떠난 열차가 `current`에 닿는가(= 이미 지나온 역인가)."""
+        at, seen = target, set()
+        while at not in seen:
+            seen.add(at)
+            step = next_of.get((line, code, at))
+            if step is None:
+                return False
+            at = step[0]
+            if at == current:
+                return True
+        return False
+
     def to_terminal(trip: _Trip, last_statn: str) -> None:
         """B1에는 종착역 출발이 없다(그 역은 반대 방향에만 나온다). 행선지까지 B2 구간으로 잇는다.
 
         행선지까지 구간이 이어지지 않으면 그대로 둔다(최종 리뷰 #1).
+        종점에 닿은 열차는 돌아 나갈 행선지를 미리 단다(우이신설선 신설동의 "북한산우이"행).
+        그 역은 다음 역이 아니라 지나온 역이므로 잇지 않고, 마지막 역을 행선지로 적는다.
         """
         target = statn_by_name.get((trip.line, trip.dest))
         if target is None or target == last_statn:
@@ -246,6 +261,9 @@ def _measured(
                 # 바로 다음이 종착역이면 반대 방향의 같은 구간 시간을 쓴다.
                 back = reverse.get((trip.line, 1 - code, target, current))
                 if back is None:
+                    if is_behind(trip.line, code, target, current):
+                        trip.dest = stations[f"{trip.line}|{last_statn}"].get("name")
+                        return
                     # 양방향 모두 관측이 없으면(공항철도 종착역) 직선거리 ÷ 평균 속도로 어림한다.
                     a, b = (
                         coords.get(our_id(trip.line, current)),

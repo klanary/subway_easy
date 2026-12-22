@@ -115,6 +115,15 @@ journalctl -u subway-collector -n 50
 - 로그는 `journalctl`과 `server/ml_data/collector.log`(5MB씩 5개까지 돌려 씀) 두 곳에 남는다. 10분마다 요약 한 줄(호출, 오류, 새 이벤트 수)이 찍힌다.
 - 코드를 고친 뒤에는 `git pull && sudo systemctl restart subway-collector`.
 
+## 배포 서버 깨워 두기
+
+`subway-server-keepalive.timer`가 05:00~00:50에 10분마다 `python -m ml.keepalive`를 돌린다. Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 그 뒤 첫 요청을 앞단이 429로 막기도 한다. 막히면 1분 간격으로 네 번까지 묻고 결과를 적는다.
+
+```bash
+journalctl -u subway-server-keepalive -n 20
+sudo systemctl disable --now subway-server-keepalive.timer   # 끄기
+```
+
 ## 4. 매일 백업
 
 `python -m ml.backup`은 세 가지를 한다.

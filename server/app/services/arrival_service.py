@@ -29,7 +29,7 @@ from app.services.station_index import NEXT_STATION_FIXES, Station, StationIndex
 from app.services.stop_order import goes_via
 from app.services.timetable import service_days
 from app.services.timetable_service import TimetableService
-from app.services.trips import TripsData
+from app.services.trips import DayTrips, TripsData
 
 logger = logging.getLogger("app.arrivals")
 
@@ -62,8 +62,14 @@ BRANCH_TRAINS: dict[tuple[str, str], tuple[str, str]] = {
     ("신도림", "2호선"): ("내선", "까치산"),
 }
 BRANCH_LOOKAHEAD = 40  # 본선과 지선이 섞인 시간표에서 이만큼 받아 가른다(지선은 10~20분 간격)
-# 2호선 본선은 모두 "성수행"이고 성수에서 번호만 바꾸어 계속 달린다. 이만큼 안에 성수를 떠나는
-# 본선 운행이 없으면 정말 끝나는 열차(막차 무렵)로 본다.
+# 2호선 본선은 모두 "성수행"이고 성수에서 번호만 바꾸어 계속 달린다. 운행표에서 그 번호가 성수에
+# 닿은 뒤 이만큼 안에 떠나는 본선 운행이 없으면 정말 끝나는 열차로 본다. 이어지는 운행은 2분 안에
+# 떠난다. 낮에 차고로 들어가는 열차는 다음 출발까지 6분 이하, 막차 무렵 끝나는 열차는 8분 이상이다
+# (2026-12-22 운행표). 낮에는 지금처럼 모두 보이도록 그 사이로 정했다.
+LOOP_FOLLOWED_WITHIN_SEC = 420
+# 번호로 찾은 도착이 예상 도착과 이보다 멀면 다른 날의 운행이다.
+LOOP_SAME_RUN_SEC = 3600
+# 번호로 못 찾으면 예상 도착의 앞뒤 이만큼 안에 떠나는 본선 운행이 있는지 본다.
 LOOP_DEPARTS_WITHIN_SEC = 240
 # 실시간에는 오지만 운행표에 없는 행선지 → 그 열차가 지나는 길에서 운행표에 있는 마지막 역
 # (2026-12-18 밤·12-19 낮 전 역 응답).
@@ -461,25 +467,51 @@ class ArrivalService:
         if trips is None:
             return True
         arrives = now + timedelta(seconds=compute_remaining_sec(item, now) or 0)
-        known = False
+        number = str(item.get("btrainNo") or "")[-3:]
+        nearby: list[bool] = []  # 날마다: 예상 도착 무렵에 떠나는 본선이 있는지
+        same_run: list[tuple[float, bool]] = []  # (예상 도착과의 차이, 바로 뒤에 떠나는 본선)
         for service_day, tag in service_days(arrives):
-            day = trips.day(tag)
-            start = day.stop_index(station.id)
-            if start is None:
+            starts, ends = self._loop_runs(trips.day(tag), station, line, direction)
+            if not starts:
                 continue
             midnight = datetime.combine(service_day, time(0), tzinfo=KST)
             secs = (arrives - midnight).total_seconds()
-            for p, pos in day.patterns_at(start):
-                pattern = day.patterns[p]
-                if pos != 0 or (pattern.line, pattern.direction) != (line, direction):
+            nearby.append(any(abs(dep - secs) <= LOOP_DEPARTS_WITHIN_SEC for dep in starts))
+            end = ends.get(number)
+            if end is not None and abs(end - secs) <= LOOP_SAME_RUN_SEC:
+                followed = any(0 <= dep - end <= LOOP_FOLLOWED_WITHIN_SEC for dep in starts)
+                same_run.append((abs(end - secs), followed))
+        if same_run:
+            return min(same_run)[1]
+        return any(nearby) or not nearby  # 그날의 운행을 모르면 대부분인 계속 달리는 열차로 본다
+
+    @staticmethod
+    def _loop_runs(
+        day: DayTrips, station: Station, line: str, direction: str
+    ) -> tuple[list[int], dict[str, int]]:
+        """본선 운행이 이 역에서 떠나는 시각들과, 이 역에 끝나는 운행의 번호 뒤 세 자리 → 도착.
+
+        실시간 번호는 첫 자리만 운행표(2)와 다르다. 2026-11-16 월요일 실제 열차에서 뒤 세 자리는
+        모두 운행표에 있었고 도착 시각의 차이는 20분이 안 되었다.
+        """
+        starts: list[int] = []
+        ends: dict[str, int] = {}
+        stop = day.stop_index(station.id)
+        if stop is None:
+            return starts, ends
+        for p, pos in day.patterns_at(stop):
+            pattern = day.patterns[p]
+            if (pattern.line, pattern.direction) != (line, direction):
+                continue
+            for trip in range(pattern.n_trips):
+                no = pattern.trip_meta(trip).train_no or ""
+                if not no.startswith(RENUMBER_SERIES):
                     continue
-                for trip in range(pattern.n_trips):
-                    if not (pattern.trip_meta(trip).train_no or "").startswith(RENUMBER_SERIES):
-                        continue
-                    known = True
-                    if abs(pattern.dep(trip, 0) - secs) <= LOOP_DEPARTS_WITHIN_SEC:
-                        return True
-        return not known  # 그날의 운행을 모르면 대부분인 계속 달리는 열차로 본다
+                if pos == 0:
+                    starts.append(pattern.dep(trip, 0))
+                elif pos == len(pattern.stops) - 1:
+                    ends[no[-3:]] = pattern.arr(trip, pos)
+        return starts, ends
 
     def _heading(
         self, station: Station, line: str, direction: str, towards: str | None

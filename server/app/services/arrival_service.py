@@ -397,6 +397,8 @@ class ArrivalService:
                 if dest in BRANCH_SKIP.get((station.id, line), frozenset()):
                     continue  # 이 역을 지나지 않는 본선 열차(관리자 안내)
                 direction = arrival_direction(item)
+                if self._ends_before(station, line, direction, dest, item):
+                    continue  # 이 역에 오기 전에 끝나는 열차(성수의 외선 삼성행 막차)
                 if (
                     dest
                     and self._index.same_station(dest, station.id)
@@ -445,6 +447,24 @@ class ArrivalService:
                     )
                 )
         return result
+
+    def _ends_before(
+        self, station: Station, line: str, direction: str, dest: str | None, item: dict
+    ) -> bool:
+        """지금 있는 역에서 이 역까지 가는 길에 행선지가 먼저 나와, 여기 오지 않는 열차인지.
+
+        실시간은 이미 행선지에 닿은 열차도 그 너머 역에 준다(구로에 선 구로행이 의정부에).
+        역이나 지나는 길을 모르면 오는 열차로 본다.
+        """
+        trips = self._measured.current_trips() if self._measured is not None else None
+        end = self._index.resolve(dest, line) if dest else None
+        current = readable(item.get("arvlMsg3"))
+        here = self._index.resolve(current, line) if current else None
+        if trips is None or end is None or here is None or station.id in (end.id, here.id):
+            return False
+        if goes_via(trips, line, direction, end.id, station.id, end.id):
+            return False  # 행선지를 지나 한 바퀴 도는 열차(2호선 성수행)
+        return here.id == end.id or goes_via(trips, line, direction, here.id, end.id, station.id)
 
     def _keeps_running(
         self,

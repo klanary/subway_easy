@@ -767,3 +767,68 @@ async def test_chosen_time_without_realtime_keeps_them_apart(client, respx_mock)
         ("내선", "문래", "timetable", ["성수"] * 4),
         ("내선", "도림천", "timetable", ["까치산"] * 3),
     ]
+
+
+# ── 역에 오기 전에 끝나는 열차(2026-12-18·23 실제 응답): 이 역의 다음 열차로 섞여 온다 ──
+def path_runs(services, line, direction, *paths):
+    """`paths`(지나는 역 이름들)로 달리는 운행표. 요일은 NOW(일요일)와 같은 3이다."""
+    names = list(dict.fromkeys(name for path in paths for name in path))
+    patterns = [
+        {
+            "line": line,
+            "direction": direction,
+            "stops": [names.index(name) for name in path],
+            "trips": [["2001", 0, path[-1], 0, 0, [m * 60 for m in range(2 * len(path))]]],
+        }
+        for path in paths
+    ]
+    artifact = {"kind": "trips-server", "version": 1, "built_on": "2026-11-21"}
+    artifact |= {"stations": names, "day_types": {"3": patterns}}
+    services.measured.replace_trips(TripsData.from_artifact(artifact))
+
+
+def at(row, current):
+    return {**row, "arvlMsg3": current}
+
+
+async def test_trains_that_end_before_this_station_are_dropped(client, respx_mock, services):
+    # 외선 삼성행 8517은 사당에 있었고 성수에 오기 전에 삼성에서 끝난다. 성수의 다음 열차가 아니다.
+    path_runs(services, "2호선", "외선", ["성수", "뚝섬", "사당", "삼성", "건대입구", "성수"])
+    ends = at(toward("1002", "외선", "삼성", "성수", "뚝섬", "8517"), "사당")
+    boardable = at(toward("1002", "외선", "삼성", "뚝섬", "사당", "8525"), "성수")
+    answer(respx_mock, "성수", [ends])
+    answer(respx_mock, "뚝섬", [boardable])
+    assert await waiting(client, "성수", "2호선", "뚝섬") == []
+    # 이 역을 지나 삼성까지 가는 열차는 그대로 보인다.
+    assert await waiting(client, "뚝섬", "2호선", "사당") == [("외선", ["삼성"])]
+
+
+async def test_trains_already_at_their_last_stop_are_dropped(client, respx_mock, services):
+    # 구로에 닿은 구로행이 의정부에 "[31]번째 전역"으로 온다.
+    path_runs(services, "1호선", "상행", ["구로", "용산", "의정부", "소요산"])
+    rows = [
+        at(toward("1001", "상행", "구로", "의정부", "가능", "1264"), "구로"),
+        at(toward("1001", "상행", "소요산", "의정부", "가능", "1266"), "구로"),
+    ]
+    answer(respx_mock, "의정부", rows)
+    assert await waiting(client, "의정부", "1호선", "가능") == [("상행", ["소요산"])]
+
+
+@pytest.mark.parametrize("current", ["뚝섬", "성수"])
+async def test_loop_trains_past_seongsu_stay(client, respx_mock, services, current):
+    # 내선 "성수행"은 성수에서 번호만 바꾸고 건대입구로 계속 간다. 운행표에서도 성수를 떠나
+    # 한 바퀴 돌아 다시 성수로 온다.
+    path_runs(services, "2호선", "내선", ["성수", "건대입구", "시청", "뚝섬", "성수"])
+    row = toward("1002", "내선", "성수", "건대입구", "구의", "7496")
+    answer(respx_mock, "건대입구", [at(row, current)])
+    assert await waiting(client, "건대입구", "2호선", "구의") == [("내선", ["성수"])]
+
+
+async def test_right_row_shows_when_the_newer_row_ends_too_early(client, respx_mock, services):
+    # 0490은 광운대행인데 청량리에 1분 뒤 "동묘앞행"으로도 왔다(12-18). 8분 뒤 회기에 닿았다.
+    path_runs(services, "1호선", "상행", ["동묘앞", "청량리", "회기", "광운대"])
+    right = at(toward("1001", "상행", "광운대", "청량리", "회기", "0490"), "동묘앞")
+    wrong = at(toward("1001", "상행", "동묘앞", "청량리", "회기", "0490"), "동묘앞")
+    right["recptnDt"] = (NOW - timedelta(seconds=70)).strftime("%Y-%m-%d %H:%M:%S")
+    answer(respx_mock, "청량리", [right, wrong])
+    assert await waiting(client, "청량리", "1호선", "회기") == [("상행", ["광운대"])]

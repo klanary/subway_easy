@@ -279,8 +279,8 @@ async def test_mainline_neighbors_at_branch_stations_unchanged(client, respx_moc
 
 
 async def test_time_picker_keeps_mainline_neighbors_at_branch_stations(client, respx_mock):
-    # [시각 선택]은 방향마다 한 묶음이라 지선 열차와 본선 열차가 섞인다. 지선 열차의 행이 먼저
-    # 와도 묶음의 방면과 이웃 역은 본선 것이어야 한다(2026-12-18 최종 리뷰).
+    # 지선 열차의 행이 먼저 와도 본선 묶음이 앞이고, 방면과 이웃 역은 본선 것이어야 한다
+    # (2026-12-18 최종 리뷰). 지선 열차는 자기 묶음에만 있다.
     exact = {"barvlDt": "300"}  # 초 단위 열차라야 [시각 선택] 묶음에 들어간다
     answer(respx_mock, "성수", [{**row, **exact} for row in SEONGSU_ROWS])
     answer(respx_mock, "신도림", [{**row, **exact} for row in SINDORIM_ROWS])
@@ -294,13 +294,17 @@ async def test_time_picker_keeps_mainline_neighbors_at_branch_stations(client, r
         )
 
     outer, inner = group(seongsu, "외선"), group(sindorim, "내선")
-    assert sorted(t["destination"] for t in outer["trains"]) == ["시청", "신설동"]
+    assert trains(seongsu, "2호선", "외선") == ["시청", "신설동"]
+    assert [t["destination"] for t in outer["trains"]] == ["시청"]
+    assert neighbors(seongsu, "용답") == (None, "용답")
     assert (outer["towards"], outer["prevStation"], outer["nextStation"]) == (
         "뚝섬",
         "건대입구",
         "뚝섬",
     )
-    assert sorted(t["destination"] for t in inner["trains"]) == ["까치산", "시청"]
+    assert trains(sindorim, "2호선", "내선") == ["시청", "까치산"]
+    assert [t["destination"] for t in inner["trains"]] == ["시청"]
+    assert neighbors(sindorim, "도림천") == (None, "도림천")
     assert (inner["towards"], inner["prevStation"], inner["nextStation"]) == (
         "문래",
         "대림",
@@ -733,3 +737,33 @@ async def test_sindorim_branch_is_filled_too(client, respx_mock):
     answer(respx_mock, "신도림", [toward("1002", "내선", "성수", "신도림", "문래", "2350")])
     seongsu_timetable(respx_mock, code="0234", tag=1, branch="까치산")
     assert await waiting(client, "신도림", "2호선", "도림천") == [("내선", ["까치산", "까치산"])]
+
+
+async def leaving_at(client, station, minutes):
+    at = (NOW + timedelta(minutes=minutes)).isoformat()
+    body = (await client.get(ARRIVALS.format(station), params={"at": at})).json()
+    return [
+        (g["direction"], g["nextStation"], g["source"], [t["destination"] for t in g["trains"]])
+        for g in body["groups"]
+        if g["line"] == "2호선"
+    ]
+
+
+async def test_chosen_time_keeps_mainline_and_branch_apart(client, respx_mock):
+    # 5분 뒤: 본선은 실시간과 시간표가 섞이고, 신설동행은 용답 묶음에만 있다.
+    row = toward("1002", "외선", "성수", "성수", "뚝섬", "2375", barvlDt="360")
+    answer(respx_mock, "성수", [row])
+    seongsu_timetable(respx_mock)
+    assert await leaving_at(client, "성수", 5) == [
+        ("외선", "뚝섬", "realtime", ["성수"] * 4),
+        ("외선", "용답", "timetable", ["신설동"] * 3),
+    ]
+
+
+async def test_chosen_time_without_realtime_keeps_them_apart(client, respx_mock):
+    answer(respx_mock, "신도림", [])
+    seongsu_timetable(respx_mock, code="0234", tag=1, branch="까치산")
+    assert await leaving_at(client, "신도림", 1) == [
+        ("내선", "문래", "timetable", ["성수"] * 4),
+        ("내선", "도림천", "timetable", ["까치산"] * 3),
+    ]

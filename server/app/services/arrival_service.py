@@ -198,11 +198,12 @@ class ArrivalService:
 
         60분 안이면 방향마다 ① 도착 API의 초 단위 열차 ② 켠 노선의 열차 위치 계산
         ③ 모자라면 시간표 순으로 4대. 60분 넘으면 시간표만.
+        지선이 갈라지는 방향(성수·신도림)은 본선 묶음 다음에 지선 묶음을 따로 둔다.
         """
         wanted = normalize_line(line) if line else None
         lines = [x for x in station.lines if wanted is None or x == wanted]
         status, stale, fetched_at = "miss", False, self._clock()
-        picked: dict[tuple[str, str], list[tuple[datetime, Train]]] = {}
+        picked: dict[tuple[str, str, bool], list[tuple[datetime, Train]]] = {}
         towards_of: dict[tuple[str, str], str | None] = {}
         exact_nos: dict[tuple[str, str], set[str]] = {}
         if at - now <= AT_POSITION_WINDOW:
@@ -218,9 +219,8 @@ class ArrivalService:
                 if group.line not in lines or group.direction is None:
                     continue
                 key = (group.line, group.direction)
-                if not self._is_branch_start(group, station):
-                    # 방향마다 한 묶음이라 본선 열차와 섞인다. 지선 방면(성수 용답 등)을 묶음
-                    # 이름으로 쓰면 본선 열차의 이웃 역까지 지선 쪽으로 바뀐다(최종 리뷰).
+                on_branch = self._is_branch_start(group, station)
+                if not on_branch:
                     towards_of.setdefault(key, group.towards)
                 for train in group.trains:
                     if train.exact and train.remaining_sec is not None:
@@ -228,7 +228,7 @@ class ArrivalService:
                         exact_nos.setdefault(key, set()).add(_bare_no(train.train_no))
                         when = now + timedelta(seconds=train.remaining_sec)
                         if when >= at:
-                            picked.setdefault(key, []).append(
+                            picked.setdefault((*key, on_branch), []).append(
                                 (when, _at_train(train, when, "realtime"))
                             )
             await self._pick_positions(picked, station, lines, at, now, exact_nos)
@@ -240,9 +240,14 @@ class ArrivalService:
                 )
                 continue
             for d in directions(x):
-                group = await self._at_group(station, x, d, at, now, picked.get((x, d), []))
-                if group is not None:
-                    groups.append(group.model_copy(update={"towards": towards_of.get((x, d))}))
+                for on_branch in (False, True) if self._splits(station, x, d) else (False,):
+                    trains = picked.get((x, d, on_branch), [])
+                    group = await self._at_group(station, x, d, on_branch, at, now, trains)
+                    if group is not None:
+                        towards = (
+                            BRANCH_STARTS[(station.id, x)] if on_branch else towards_of.get((x, d))
+                        )
+                        groups.append(group.model_copy(update={"towards": towards}))
         groups = [self._with_neighbors(g, station) for g in groups]
         response = ArrivalsResponse(
             station_id=station.id,
@@ -254,7 +259,7 @@ class ArrivalService:
 
     async def _pick_positions(
         self,
-        picked: dict[tuple[str, str], list[tuple[datetime, Train]]],
+        picked: dict[tuple[str, str, bool], list[tuple[datetime, Train]]],
         station: Station,
         lines: list[str],
         at: datetime,
@@ -274,8 +279,9 @@ class ArrivalService:
             if x not in self._at_lines:
                 continue
             for pos in await self._positions.positions(x):
-                key = (x, pos.direction)
-                taken = exact_nos.get(key, set()) | {
+                on_branch = self._on_branch(station, x, pos.direction, pos.dest_name)
+                key = (x, pos.direction, on_branch)
+                taken = exact_nos.get(key[:2], set()) | {
                     _bare_no(t.train_no) for _, t in picked.get(key, [])
                 }
                 if _bare_no(pos.train_no) in taken:
@@ -298,6 +304,7 @@ class ArrivalService:
         station: Station,
         line: str,
         direction: str,
+        on_branch: bool,
         at: datetime,
         now: datetime,
         picked: list[tuple[datetime, Train]],
@@ -306,9 +313,8 @@ class ArrivalService:
         found: list[TimetableTrain] = []
         if len(chosen) < AT_TRAINS_PER_GROUP and self._timetable is not None:
             try:
-                found = await self._timetable.trains(
-                    station.id, line, direction, at, AT_TRAINS_PER_GROUP + len(chosen)
-                )
+                count = AT_TRAINS_PER_GROUP + len(chosen)
+                found = await self._departures(station, line, direction, on_branch, at, count)
             except UpstreamFailure as e:
                 logger.warning("시간표 실패 %s %s: %s", line, direction, e)
             live_times = [when for when, _ in chosen]
@@ -573,6 +579,33 @@ class ArrivalService:
         """이 방향에 본선 열차와 이 역에서 출발하는 지선 열차가 섞이는지."""
         return BRANCH_TRAINS.get((station.id, line), ("",))[0] == direction
 
+    def _on_branch(
+        self, station: Station, line: str, direction: str, destination: str | None
+    ) -> bool:
+        """이 역에서 출발하는 지선 열차인지 행선지로 본다."""
+        if not destination or not self._splits(station, line, direction):
+            return False
+        return self._index.same_station(destination, BRANCH_TRAINS[(station.id, line)][1])
+
+    async def _departures(
+        self,
+        station: Station,
+        line: str,
+        direction: str,
+        on_branch: bool,
+        after: datetime,
+        count: int,
+    ) -> list[TimetableTrain]:
+        """시간표에서 `count`대. 본선과 지선이 섞이는 방향이면 한쪽만 고른다."""
+        if not self._splits(station, line, direction):
+            return await self._timetable.trains(station.id, line, direction, after, count)
+        found = await self._timetable.trains(station.id, line, direction, after, BRANCH_LOOKAHEAD)
+        return [
+            t
+            for t in found
+            if self._on_branch(station, line, direction, t.destination) == on_branch
+        ][:count]
+
     def _heads_towards(
         self, group: ArrivalGroup, station: Station, towards: str, line: str | None
     ) -> bool:
@@ -661,14 +694,8 @@ class ArrivalService:
         if not wanted:
             return extra
         calls = [
-            self._timetable.trains(
-                station.id,
-                x,
-                d,
-                now,
-                BRANCH_LOOKAHEAD if self._splits(station, x, d) else TRAINS_PER_GROUP,
-            )
-            for x, d, _ in wanted
+            self._departures(station, x, d, on_branch, now, TRAINS_PER_GROUP)
+            for x, d, on_branch in wanted
         ]
         try:
             results = await asyncio.wait_for(
@@ -685,14 +712,6 @@ class ArrivalService:
                 continue
             if isinstance(found, BaseException):
                 raise found
-            if self._splits(station, x, d):
-                end = BRANCH_TRAINS[(station.id, x)][1]
-                found = [
-                    t
-                    for t in found
-                    if bool(t.destination and self._index.same_station(t.destination, end))
-                    == on_branch
-                ][:TRAINS_PER_GROUP]
             if found:
                 extra.append(
                     ArrivalGroup(

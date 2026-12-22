@@ -7,9 +7,24 @@
 
 > 저장소 이름은 `subway_easy`, 앱 이름은 지금출발(가칭)이다. 서울시·서울교통공사와 무관한 비공식 프로젝트이고, 서울 열린데이터광장의 공개 데이터를 쓴다.
 
-<p align="center">
-  <img src="docs/gallery/screen700.png" alt="웹 화면: 시청역의 호선·방향별 다음 열차" width="360">
-</p>
+<table>
+  <tr>
+    <td align="center"><img src="android/app/src/test/screenshots/linemap_home_panel_routines_light.png" alt="홈: 노선도와 자주 가는 길" width="200"></td>
+    <td align="center"><img src="android/app/src/test/screenshots/sheet_realtime_light.png" alt="역 화면: 시청역의 방향별 다음 열차와 열차 위치" width="200"></td>
+    <td align="center"><img src="android/app/src/test/screenshots/detail_light.png" alt="경로 상세: 구간마다 앞뒤 열차와 급행을 고른다" width="200"></td>
+    <td align="center"><img src="android/app/src/test/screenshots/routine_edit_light.png" alt="루틴: 요일, 시각, 역까지 걷는 시간" width="200"></td>
+  </tr>
+  <tr>
+    <td align="center">노선도 홈</td>
+    <td align="center">역의 다음 열차</td>
+    <td align="center">구간마다 열차 고르기</td>
+    <td align="center">매일 타는 길 알림</td>
+  </tr>
+</table>
+
+<sub>화면 테스트가 만든 사진이라 역과 시각은 예시입니다. 어두운 화면을 포함한 전체 사진은 <a href="android/app/src/test/screenshots/">여기</a>에 있습니다.</sub>
+
+**[웹에서 바로 써 보기](https://jigeumchulbal-server.onrender.com/?station=시청)** · [얼마나 맞나](#얼마나-맞나) · [구성](#구성) · [실행해 보기](#실행해-보기)
 
 ## 이게 뭔가요? (처음 보시는 분께)
 
@@ -61,6 +76,33 @@ flowchart LR
 
 서울시 실시간 도착 API와 시간표 API가 못 주는 것(미래 열차, 시간표가 없는 노선, 열차 단위 경로)을, **열차 위치를 직접 수집해 만든 실측 시간표**와 **자체 RAPTOR 경로 검색**으로 채운 안드로이드 앱 + 중계 서버 + 데이터 수집 파이프라인.
 
+### 얼마나 맞나
+
+모아 둔 실제 운행 기록으로 되돌려 보며 쟀습니다. 계산에 쓴 날과 시험한 날은 나눴습니다.
+
+| 잰 것 | 고치기 전 | 지금 | 조건 |
+|---|---|---|---|
+| 다음 열차 도착: 실제와 1분 안에 맞은 비율 | 38% | **59%** | 초 단위 도착 시간이 오지 않는 열차. 17개 노선, 약 10만 번. "몇 번째 전역" 문구로 어림하던 것을 열차 위치로 계산하게 바꿈. 위치로 계산하지 못한 6%쯤은 빠진 값 |
+| 다음 열차 도착: 평균 오차 | 246초 | **184초** | 위와 같음 |
+| 신분당선 강남 → 판교 안내 | 37~44분, 환승 2번 | **13분대, 직통** | 금요일 아침·저녁, 토·일 낮 |
+
+신분당선 강남 ↔ 판교에서 안내한 도착 시각은 절반이 실제와 46초 안, 91%가 5분 안이었습니다(평일 15일을 하루씩 빼고 시험, 방향마다 3,060번).
+
+**아직 모자란 점**
+- 2호선과 9호선은 위치 계산이 문구 어림보다 낫지 않아 켜지 않았습니다.
+- 몇십 분 뒤의 열차는 위치 계산보다 시간표가 더 잘 맞아 시간표를 씁니다.
+- 경로의 도착 시각을 실제와 견준 것은 신분당선뿐입니다. 다른 노선은 아직 재지 않았습니다.
+
+자세한 표: [열차 위치 계산 평가](docs/ml/2026-11-22-position-eval.md), [신분당선 운행표](docs/ml/2026-12-shinbundang-trips.md)
+
+### 데이터가 틀릴 때
+
+공공 API의 값은 그대로 믿기 어려웠습니다. 찾아서 고친 것 가운데 셋입니다. 나머지는 [알려진 이슈](docs/measurements/seoul-api-known-issues.md)에 있습니다.
+
+- **신분당선 운행의 대부분이 사라짐.** 열차 번호 하나가 하루에 여러 번 오가는데 번호마다 한 번만 저장하고 있었습니다. 운행을 나누는 규칙을 새로 만들고 원본 응답에서 되살렸습니다.
+- **성수역에서 아직 탈 수 있는 막차를 숨김.** 2호선은 모두 "성수행"으로 오고 성수에서 번호만 바꿔 계속 달립니다. 정말 끝나는 열차와 가르는 규칙을 막차 시간대의 실제 기록 53번으로 되돌려 확인했습니다.
+- **오지 않을 열차가 다음 열차로 나옴.** 구로에서 끝난 열차가 의정부의 다음 열차로 옵니다. 운행표의 정차 순서로 가려냅니다.
+
 ### 구성
 
 ```mermaid
@@ -102,6 +144,7 @@ flowchart LR
 - **시간표 변경 감지.** 새 열차가 생기거나 시각이 바뀐 것을 관측으로 감지합니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
+- **테스트.** 서버와 수집기 966개, 앱 472개(2026-12-23). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
 - **작게 나눈 기록.** 구현 작업마다 설계 → 계획 → 테스트 먼저(TDD) → 학습 노트 순으로 남깁니다. → `docs/superpowers/`, `docs/learning/`
 
 **다음 열차를 어디서 채우나** — 방향마다, 앞 단계에 없을 때만 다음 단계로 넘어갑니다. 응답의 `source`가 어느 단계였는지 알려 줍니다.

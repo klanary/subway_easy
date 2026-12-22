@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -101,10 +102,14 @@ fun StateMessage(kind: StateKind, text: String, size: StateSize, onRetry: (() ->
     }
 }
 
-/** 불러오는 중. 전체 화면은 가운데 원형(아래에 [text]), 인라인은 얇은 막대. 화면 읽기 프로그램에는 [Copy.LOADING]으로 읽힌다. */
+/** 서버가 깨어나기를 기다리는 중인지. [StateLoading]이 까닭을 덧붙인다. MainActivity가 채운다. */
+val LocalServerWaking = compositionLocalOf { false }
+
+/** 불러오는 중. 전체 화면은 가운데 원형(아래에 [text]), 인라인은 얇은 막대. 서버를 깨우는 중이면 그렇게 적는다. 화면 읽기 프로그램에는 [Copy.LOADING]으로 읽힌다. */
 @Composable
 fun StateLoading(size: StateSize, modifier: Modifier = Modifier, text: String? = null) {
     val described = Modifier.semantics { contentDescription = Copy.LOADING }
+    val note = text ?: Copy.SERVER_WAKING.takeIf { LocalServerWaking.current }
     when (size) {
         StateSize.Screen -> Column(
             modifier.fillMaxSize(),
@@ -112,12 +117,18 @@ fun StateLoading(size: StateSize, modifier: Modifier = Modifier, text: String? =
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             CircularProgressIndicator(described)
-            if (text != null) {
+            if (note != null) {
                 Spacer(Modifier.size(16.dp))
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        StateSize.Inline -> LinearProgressIndicator(modifier.fillMaxWidth().padding(vertical = 8.dp).then(described))
+        StateSize.Inline -> Column(modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().then(described))
+            if (note != null) {
+                Spacer(Modifier.size(8.dp))
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

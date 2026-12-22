@@ -35,7 +35,7 @@ class SessionService : Service() {
         )
         if (work?.isActive != true) {
             work = scope.launch {
-                runSessionWork(controller, container.stationRepository, System::currentTimeMillis)
+                runSessionWork(controller, container.sessionStationRepository, System::currentTimeMillis)
                 stopSelf()
             }
         }

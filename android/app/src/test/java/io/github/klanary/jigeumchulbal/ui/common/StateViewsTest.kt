@@ -1,11 +1,15 @@
 package io.github.klanary.jigeumchulbal.ui.common
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -54,6 +58,23 @@ class StateViewsTest {
     @Test fun loadingIsAnnounced() {
         set { StateLoading(StateSize.Screen) }
         rule.onNodeWithContentDescription(Copy.LOADING).assertExists()
+    }
+
+    @Test fun loadingSaysTheServerIsWaking() {
+        set {
+            CompositionLocalProvider(LocalServerWaking provides true) {
+                Column {
+                    StateLoading(StateSize.Inline)
+                    Box(Modifier.height(200.dp)) { StateLoading(StateSize.Screen) }
+                }
+            }
+        }
+        rule.onAllNodesWithText(Copy.SERVER_WAKING).assertCountEquals(2)
+    }
+
+    @Test fun loadingIsPlainWhenTheServerIsAwake() {
+        set { StateLoading(StateSize.Screen) }
+        rule.onNodeWithText(Copy.SERVER_WAKING).assertDoesNotExist()
     }
 
     @Test fun staleNotice_clickRetries() {

@@ -3,6 +3,10 @@ package io.github.klanary.jigeumchulbal.data.remote
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 
@@ -50,7 +54,51 @@ private fun HttpException.toServerError(json: Json): ApiError.Server {
     return ApiError.Server(error.code, error.reason, error.message)
 }
 
-/** 모든 저장소가 함께 쓰는 [safeApiCall] 감싸개. */
-class ApiCaller(private val json: Json, private val network: NetworkMonitor) {
-    suspend operator fun <T> invoke(block: suspend () -> T): ApiResult<T> = safeApiCall(json, network, block)
+/** 잠든 서버를 기다리며 다시 묻기까지 쉬는 시간. 모두 더해 90초(깨어나는 데 1분 가까이 걸린다). */
+private val WAKE_DELAYS_MS = listOf(5_000L, 10_000L, 15_000L, 20_000L, 20_000L, 20_000L)
+
+/** 서버 앞단(Render)이 대신 답하는 코드. 서버가 스스로 낸 오류는 본문이 스펙 6.3 형식이라 여기 걸리지 않는다. */
+private val WAKING_CODES = setOf("HTTP_429", "HTTP_502", "HTTP_503", "HTTP_504", "ROUTES_NOT_READY")
+
+/**
+ * 모든 저장소가 함께 쓰는 [safeApiCall] 감싸개. 서버가 잠들었다 깨어나는 중이면 잠시 쉬었다 다시 묻는다.
+ * Render 무료 서버가 잠들면 앞단이 앱의 요청을 429 화면으로 바로 돌려보내기도 한다(2026-12-22).
+ *
+ * @param wakeDelaysMs 다시 묻기 전에 쉬는 시간들. 비우면 한 번만 묻는다.
+ */
+class ApiCaller(
+    private val json: Json,
+    private val network: NetworkMonitor,
+    private val wakeDelaysMs: List<Long> = WAKE_DELAYS_MS,
+) {
+    private val _waking = MutableStateFlow(false)
+    private val lock = Any()
+    private var waiting = 0
+
+    /** 지금 서버가 깨어나기를 기다리는 요청이 있는지. */
+    val waking: StateFlow<Boolean> = _waking.asStateFlow()
+
+    suspend operator fun <T> invoke(block: suspend () -> T): ApiResult<T> {
+        val first = safeApiCall(json, network, block)
+        if (!first.isWaking() || wakeDelaysMs.isEmpty()) return first
+        changeWaiting(1)
+        try {
+            var result = first
+            for (pause in wakeDelaysMs) {
+                delay(pause)
+                result = safeApiCall(json, network, block)
+                if (!result.isWaking()) break
+            }
+            return result
+        } finally {
+            changeWaiting(-1)
+        }
+    }
+
+    private fun changeWaiting(by: Int) = synchronized(lock) {
+        waiting += by
+        _waking.value = waiting > 0
+    }
+
+    private fun ApiResult<*>.isWaking() = ((this as? ApiResult.Err)?.error as? ApiError.Server)?.code in WAKING_CODES
 }

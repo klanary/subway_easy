@@ -86,7 +86,7 @@ fun sessionViewModel(): SessionViewModel = appViewModel {
     SessionViewModel(
         it.sessionController,
         System::currentTimeMillis,
-        it.stationRepository,
+        it.sessionStationRepository,
         it.alarmScheduler::canScheduleExact,
     )
 }

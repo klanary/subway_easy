@@ -81,7 +81,14 @@ class AppContainer(context: Context) {
 
     private val apiCaller = ApiCaller(json, networkMonitor)
 
+    /** 서버가 깨어나기를 기다리는 중인지. 불러오는 중 표시에 까닭을 덧붙인다. */
+    val serverWaking = apiCaller.waking
+
     val stationRepository: StationRepository = DefaultStationRepository(api, apiCaller)
+
+    /** 통학 알림의 대기 조회용. 스스로 주기적으로 다시 물으므로 서버가 깨어나기를 붙잡고 기다리지 않는다. */
+    val sessionStationRepository: StationRepository =
+        DefaultStationRepository(api, ApiCaller(json, networkMonitor, wakeDelaysMs = emptyList()))
     val routeRepository: RouteRepository = DefaultRouteRepository(api, apiCaller)
     val serverRepository: ServerRepository = DefaultServerRepository(api, apiCaller)
 

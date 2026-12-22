@@ -5,10 +5,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.klanary.jigeumchulbal.session.ACTION_OPEN_SESSION
 import io.github.klanary.jigeumchulbal.ui.AppNavHost
+import io.github.klanary.jigeumchulbal.ui.common.LocalServerWaking
 import io.github.klanary.jigeumchulbal.ui.linemap.LineMapPictureLoader
 import io.github.klanary.jigeumchulbal.ui.theme.AppTheme
 import kotlinx.coroutines.channels.Channel
@@ -33,8 +37,11 @@ class MainActivity : ComponentActivity() {
         // 화면 회전·프로세스 복원 때는 내비게이션 상태가 이미 복원되므로 다시 이동하지 않는다.
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
+            val waking by (application as App).container.serverWaking.collectAsStateWithLifecycle()
             AppTheme {
-                AppNavHost(openSessionRequests = openSessionFlow)
+                CompositionLocalProvider(LocalServerWaking provides waking) {
+                    AppNavHost(openSessionRequests = openSessionFlow)
+                }
             }
         }
     }

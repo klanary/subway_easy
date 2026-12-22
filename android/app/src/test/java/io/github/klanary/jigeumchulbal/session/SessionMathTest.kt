@@ -146,6 +146,21 @@ class SessionMathTest {
         assertEquals(940_000L, plan.trainArrivalAt)
     }
 
+    @Test fun chosenPlanMatchesTrainNumberIgnoringLetters() {
+        // 운행표에는 노선에 따라 글자가 붙고(1·4호선 K, 9호선 C·E, 3호선 끝의 K) 실시간에는 숫자만 온다(2026-12-22).
+        val pairs = listOf("E9730" to "9730", "K142" to "0142", "S95" to "0095", "3157K" to "3157", "A2181" to "A2181")
+        pairs.forEach { (scheduled, live) ->
+            val plan = chosenPlan(listOf(TrainDto("개화", 840, trainNo = live)), 100_000, ChosenTrain(scheduled, 900_000L), 0, 0)
+            assertEquals(scheduled, 940_000L, plan.trainArrivalAt)
+            assertEquals(scheduled, plan.trainNo)
+        }
+    }
+
+    @Test fun numbersWithoutDigitsNeverMatch() {
+        val plan = chosenPlan(listOf(TrainDto("개화", 840, trainNo = "K")), 100_000, ChosenTrain("E", 900_000L), 0, 0)
+        assertEquals(900_000L, plan.trainArrivalAt)
+    }
+
     @Test fun chosenWithoutRealtimeUsesScheduledTime() {
         val plan = chosenPlan(listOf(TrainDto("마천", 300, trainNo = "5299")), 100_000, chosen, 120, 60)
         assertEquals(900_000L, plan.trainArrivalAt)

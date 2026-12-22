@@ -27,12 +27,12 @@ fun departurePlan(trains: List<TrainDto>, receivedAt: Long, travelSec: Int, marg
 }
 
 /**
- * 고른 열차의 출발 타이밍(열차 고르기 설계 §5.4). 실시간에 번호(앞의 0은 무시)가 같은 열차가 있으면 그 남은 시간으로,
+ * 고른 열차의 출발 타이밍(열차 고르기 설계 §5.4). 실시간에 번호([bareTrainNo])가 같은 열차가 있으면 그 남은 시간으로,
  * 없으면(아직 실시간 범위 밖, 실측 노선) 고른 출발 시각으로 정한다.
  */
 fun chosenPlan(trains: List<TrainDto>, receivedAt: Long, chosen: ChosenTrain, travelSec: Int, marginSec: Int): TrainPlan {
-    val key = chosen.trainNo?.trimStart('0')
-    val live = trains.firstOrNull { key != null && it.trainNo?.trimStart('0') == key && it.remainingSec != null }
+    val key = bareTrainNo(chosen.trainNo)
+    val live = trains.firstOrNull { key != null && bareTrainNo(it.trainNo) == key && it.remainingSec != null }
     val arrival = live?.let { receivedAt + it.remainingSec!! * SECOND_MS } ?: chosen.departsAt
     return TrainPlan(
         alertAt = arrival - (travelSec + marginSec) * SECOND_MS,
@@ -41,6 +41,12 @@ fun chosenPlan(trains: List<TrainDto>, receivedAt: Long, chosen: ChosenTrain, tr
         trainNo = chosen.trainNo,
     )
 }
+
+/**
+ * 견줄 때 쓰는 열차 번호: 글자와 앞의 0을 뗀다("E9730" = "9730", "K142" = "0142"). 숫자가 없으면 null.
+ * 운행표 번호에만 글자가 붙는 노선이 있다(1·3·4·9호선). 한 노선 안에서 숫자가 겹치는 열차는 없다(2026-12-22 운행표).
+ */
+private fun bareTrainNo(no: String?): String? = no?.filter(Char::isDigit)?.trimStart('0')?.ifEmpty { null }
 
 /** 도착 N분 전(역 상세에서 시작): 남은 시간을 아는 첫 열차가 [leadSec] 전이 되는 시각. 이미 지났으면 지금. */
 fun minutesBeforePlan(trains: List<TrainDto>, receivedAt: Long, leadSec: Int, now: Long): TrainPlan? {

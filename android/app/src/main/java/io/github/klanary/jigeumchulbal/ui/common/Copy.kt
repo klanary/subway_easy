@@ -9,7 +9,7 @@ object Copy {
     const val RETRY = "다시 시도"
     const val STALE = "정보가 늦어지고 있어요"
     const val LOADING = "불러오는 중이에요"
-    const val SERVER_WAKING = "서버를 깨우는 중이에요. 1분쯤 걸릴 수 있어요"
+    const val SERVER_WAKING = "서버를 깨우는 중이에요. 2~3분 걸릴 수 있어요"
     const val ERROR_TITLE = "잠시 문제가 생겼어요"
     const val OFFLINE_TITLE = "인터넷 연결이 끊겼어요"
     const val MAP_FAILED = "지도를 불러오지 못했어요"

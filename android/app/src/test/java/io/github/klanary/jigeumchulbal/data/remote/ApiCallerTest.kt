@@ -63,10 +63,16 @@ class ApiCallerTest {
         assertEquals(1, calls)
     }
 
-    @Test fun givesUpWithinTwoMinutes() = runTest {
+    @Test fun waitsOutATwoMinuteBlock() = runTest {
+        // 2026-12-22에 잰 막힘은 2분쯤 이어졌고, 막힌 요청으로는 서버가 깨어나지 않았다.
+        val result = caller { answer(if (currentTime < 125_000) 99 else 0) { httpError(429, "<html>") } }
+        assertEquals(ApiResult.Ok("값"), result)
+    }
+
+    @Test fun givesUpWithinThreeMinutes() = runTest {
         val result = caller { answer(99) { httpError(429, "<html>") } }
         assertEquals(ApiResult.Err(ApiError.Server("HTTP_429", null, Copy.SERVER_PROBLEM)), result)
-        assertTrue("$currentTime ms", currentTime in 60_000..120_000)
+        assertTrue("$currentTime ms", currentTime in 120_000..180_000)
     }
 
     @Test fun realAnswersAreNotAskedAgain() = runTest {

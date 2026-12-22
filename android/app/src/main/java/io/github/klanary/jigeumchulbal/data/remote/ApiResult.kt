@@ -54,8 +54,8 @@ private fun HttpException.toServerError(json: Json): ApiError.Server {
     return ApiError.Server(error.code, error.reason, error.message)
 }
 
-/** 잠든 서버를 기다리며 다시 묻기까지 쉬는 시간. 모두 더해 90초(깨어나는 데 1분 가까이 걸린다). */
-private val WAKE_DELAYS_MS = listOf(5_000L, 10_000L, 15_000L, 20_000L, 20_000L, 20_000L)
+/** 잠든 서버를 기다리며 다시 묻기까지 쉬는 시간. 모두 더해 2분 반(앞단의 막힘이 2분쯤 이어졌다). */
+private val WAKE_DELAYS_MS = listOf(5_000L, 10_000L, 15_000L) + List(6) { 20_000L }
 
 /** 서버 앞단(Render)이 대신 답하는 코드. 서버가 스스로 낸 오류는 본문이 스펙 6.3 형식이라 여기 걸리지 않는다. */
 private val WAKING_CODES = setOf("HTTP_429", "HTTP_502", "HTTP_503", "HTTP_504", "ROUTES_NOT_READY")

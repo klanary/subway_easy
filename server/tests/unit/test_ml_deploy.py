@@ -124,3 +124,19 @@ def test_setup_script_installs_publish_units():
     assert "subway-ml-publish.service" in script and "subway-ml-publish.timer" in script
     assert "enable --quiet --now subway-ml-publish.timer" in script
     assert "journalctl -u subway-ml-publish" in script and "GITHUB_RELEASE_TOKEN" in script
+
+
+def test_keepalive_timer_pings_more_often_than_the_server_falls_asleep():
+    # 15분 동안 요청이 없으면 잠든다. 01:00~05:00에는 쉬어 한 달 620시간쯤만 쓴다(무료 750시간).
+    timer = _read("subway-server-keepalive.timer")
+    assert "OnCalendar=*-*-* 00,05..23:00/10:00" in timer
+    assert "Persistent=true" not in timer  # 놓친 회차를 몰아서 부를 까닭이 없다
+    service = _read("subway-server-keepalive.service")
+    assert "-m ml.keepalive" in service and "Type=oneshot" in service
+    assert "User=@USER@" in service and "MemoryMax=100M" in service
+
+
+def test_setup_script_installs_the_keepalive_units():
+    script = _read("setup_vm.sh")
+    assert "subway-server-keepalive.service subway-server-keepalive.timer" in script
+    assert "enable --quiet --now subway-server-keepalive.timer" in script

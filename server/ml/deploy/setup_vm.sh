@@ -46,7 +46,8 @@ echo "== 4/5 systemd 등록"
 for unit in subway-collector.service subway-collector-backup.service subway-collector-backup.timer \
   subway-ml-nightly.service subway-ml-nightly.timer \
   subway-ml-official.service subway-ml-official.timer \
-  subway-ml-publish.service subway-ml-publish.timer; do
+  subway-ml-publish.service subway-ml-publish.timer \
+  subway-server-keepalive.service subway-server-keepalive.timer; do
   sed -e "s|@SERVER_DIR@|$SERVER_DIR|g" -e "s|@USER@|$RUN_USER|g" \
     "$SERVER_DIR/ml/deploy/$unit" | sudo tee "$UNIT_DIR/$unit" > /dev/null
 done
@@ -56,6 +57,7 @@ sudo systemctl enable --quiet --now subway-collector-backup.timer
 sudo systemctl enable --quiet --now subway-ml-nightly.timer
 sudo systemctl enable --quiet --now subway-ml-official.timer
 sudo systemctl enable --quiet --now subway-ml-publish.timer
+sudo systemctl enable --quiet --now subway-server-keepalive.timer
 
 echo "== 5/5 키 확인과 시작"
 # 값은 보지 않고, 세 이름 중 값이 있는 줄이 하나라도 있는지만 본다.
@@ -93,4 +95,5 @@ cat <<EOF
   변경:  journalctl -u subway-ml-nightly -n 20   /   cat $SERVER_DIR/ml_data/changes.md
   공식:  journalctl -u subway-ml-official -n 20   (일반 인증키가 .env에 있어야 돈다)
   내보내기: journalctl -u subway-ml-publish -n 20   (수·일 03:30, .env에 GITHUB_RELEASE_TOKEN이 있어야 돈다)
+  깨우기: journalctl -u subway-server-keepalive -n 20   (05:00~00:50, 10분마다)
 EOF

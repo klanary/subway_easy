@@ -1,0 +1,10 @@
+[Unit]
+Description=지금출발 배포 서버 깨워 두기
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@SERVER_DIR@
+Nice=10
+MemoryMax=100M
+ExecStart=@SERVER_DIR@/.venv/bin/python -m ml.keepalive

@@ -1,0 +1,8 @@
+[Unit]
+Description=지금출발 배포 서버 깨워 두기(05:00~00:50 KST, 10분마다)
+
+[Timer]
+OnCalendar=*-*-* 00,05..23:00/10:00
+
+[Install]
+WantedBy=timers.target

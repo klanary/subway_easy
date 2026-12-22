@@ -71,3 +71,14 @@ def test_express_flag(real_rows):
         rows, "2524", date(2026, 11, 13), datetime(2026, 11, 13, 0, 0, tzinfo=KST), 4
     )
     assert [t.is_express for t in trains] == [True, False]
+
+
+def test_loop_train_that_starts_here_is_not_a_terminating_train(real_rows):
+    # 2호선 성수: 떠나는 열차도 한 바퀴를 돌아 성수에서 끝난다(출발역 = 도착역, 2026-12-22).
+    base = {**real_rows[0], "DESTSTATION": "0211", "LEFTTIME": "08:10:00"}
+    rows = [
+        {**base, "ORIGINSTATION": "0211", "TRAIN_NO": "2101"},
+        {**base, "ORIGINSTATION": "0219", "TRAIN_NO": "2001"},
+    ]
+    trains = departures(rows, "0211", date(2026, 11, 13), AFTER_8, 4)
+    assert [t.train_no for t in trains] == ["2101"]

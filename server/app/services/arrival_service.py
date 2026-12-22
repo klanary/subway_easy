@@ -4,17 +4,18 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from app.cache.ttl_cache import TtlCache
 from app.clients.seoul_subway import SeoulSubwayClient
-from app.core.clock import kst_from_epoch
+from app.core.clock import KST, kst_from_epoch
 from app.core.errors import NotFound, UpstreamFailure
 from app.models.schemas import ArrivalGroup, ArrivalsResponse, TimetableTrain, Train
 from app.services.measured_store import MeasuredStore
 from app.services.normalize import SUBWAY_ID_TO_LINE, arrival_direction, normalize_line
 from app.services.position_eta import estimate_arrival
 from app.services.position_service import PositionService
+from app.services.raptor import RENUMBER_LINE, RENUMBER_SERIES, RENUMBER_STATION
 from app.services.remaining_time import (
     compute_remaining_sec,
     has_exact_seconds,
@@ -26,6 +27,7 @@ from app.services.remaining_time import (
 )
 from app.services.station_index import NEXT_STATION_FIXES, Station, StationIndex
 from app.services.stop_order import goes_via
+from app.services.timetable import service_days
 from app.services.timetable_service import TimetableService
 from app.services.trips import TripsData
 
@@ -54,6 +56,15 @@ BRANCH_STARTS: dict[tuple[str, str], str] = {
     ("성수", "2호선"): "용답",
     ("신도림", "2호선"): "도림천",
 }
+# 그 지선 열차의 방향과 행선지. 실시간에는 이 열차가 오지 않아(2026-12-18·22) 시간표로 채운다.
+BRANCH_TRAINS: dict[tuple[str, str], tuple[str, str]] = {
+    ("성수", "2호선"): ("외선", "신설동"),
+    ("신도림", "2호선"): ("내선", "까치산"),
+}
+BRANCH_LOOKAHEAD = 40  # 본선과 지선이 섞인 시간표에서 이만큼 받아 가른다(지선은 10~20분 간격)
+# 2호선 본선은 모두 "성수행"이고 성수에서 번호만 바꾸어 계속 달린다. 이만큼 안에 성수를 떠나는
+# 본선 운행이 없으면 정말 끝나는 열차(막차 무렵)로 본다.
+LOOP_DEPARTS_WITHIN_SEC = 240
 # 실시간에는 오지만 운행표에 없는 행선지 → 그 열차가 지나는 길에서 운행표에 있는 마지막 역
 # (2026-12-18 밤·12-19 낮 전 역 응답).
 ENDS_OUTSIDE_TRIPS: dict[tuple[str, str, str], str] = {
@@ -371,11 +382,15 @@ class ArrivalService:
                     continue  # 조회한 역이 아닌 역의 행(인천 예술회관에서 김포공항·신창 열차)
                 destination, towards = parse_train_line_nm(item.get("trainLineNm"))
                 dest = readable(destination) or readable(item.get("bstatnNm"))
-                if dest and self._index.same_station(dest, station.id):
-                    continue  # 이 역에서 끝나는 열차는 탈 수 없다(서울역 공항철도 "서울행")
                 if dest in BRANCH_SKIP.get((station.id, line), frozenset()):
                     continue  # 이 역을 지나지 않는 본선 열차(관리자 안내)
                 direction = arrival_direction(item)
+                if (
+                    dest
+                    and self._index.same_station(dest, station.id)
+                    and not self._keeps_running(station, line, direction, towards, item, now)
+                ):
+                    continue  # 이 역에서 끝나는 열차는 탈 수 없다(서울역 공항철도 "서울행")
                 towards = self._heading(station, line, direction, towards)
                 key = (line, direction, towards)
                 trains = grouped.setdefault(key, [])
@@ -418,6 +433,47 @@ class ArrivalService:
                     )
                 )
         return result
+
+    def _keeps_running(
+        self,
+        station: Station,
+        line: str,
+        direction: str,
+        towards: str | None,
+        item: dict,
+        now: datetime,
+    ) -> bool:
+        """행선지가 이 역이지만 번호만 바꾸고 계속 달리는 열차인지(2호선 본선, 성수).
+
+        다른 역(구로·사당·죽전)에서는 정말 끝나는 열차도 그 너머의 방면을 달고 오므로 성수만 본다.
+        """
+        if (station.id, line) != (RENUMBER_STATION, RENUMBER_LINE):
+            return False
+        if not towards or self._index.same_station(towards, station.id):
+            return False
+        trips = self._measured.current_trips() if self._measured is not None else None
+        if trips is None:
+            return True
+        arrives = now + timedelta(seconds=compute_remaining_sec(item, now) or 0)
+        known = False
+        for service_day, tag in service_days(arrives):
+            day = trips.day(tag)
+            start = day.stop_index(station.id)
+            if start is None:
+                continue
+            midnight = datetime.combine(service_day, time(0), tzinfo=KST)
+            secs = (arrives - midnight).total_seconds()
+            for p, pos in day.patterns_at(start):
+                pattern = day.patterns[p]
+                if pos != 0 or (pattern.line, pattern.direction) != (line, direction):
+                    continue
+                for trip in range(pattern.n_trips):
+                    if not (pattern.trip_meta(trip).train_no or "").startswith(RENUMBER_SERIES):
+                        continue
+                    known = True
+                    if abs(pattern.dep(trip, 0) - secs) <= LOOP_DEPARTS_WITHIN_SEC:
+                        return True
+        return not known  # 그날의 운행을 모르면 대부분인 계속 달리는 열차로 본다
 
     def _heading(
         self, station: Station, line: str, direction: str, towards: str | None
@@ -512,6 +568,11 @@ class ArrivalService:
         branch = BRANCH_STARTS.get((station.id, group.line))
         return bool(branch and group.towards and self._index.same_station(group.towards, branch))
 
+    @staticmethod
+    def _splits(station: Station, line: str, direction: str) -> bool:
+        """이 방향에 본선 열차와 이 역에서 출발하는 지선 열차가 섞이는지."""
+        return BRANCH_TRAINS.get((station.id, line), ("",))[0] == direction
+
     def _heads_towards(
         self, group: ArrivalGroup, station: Station, towards: str, line: str | None
     ) -> bool:
@@ -574,10 +635,12 @@ class ArrivalService:
     ) -> list[ArrivalGroup]:
         """실시간 그룹이 없는 방향은 시간표로, 비서울 노선은 빈 "none" 그룹으로 채운다.
 
+        지선이 갈라지는 역(성수·신도림)은 그 방향의 본선과 지선을 따로 보고 따로 채운다.
+
         시간표는 방향마다 동시에 묻고, 모두 합쳐 FILL_BUDGET_SEC 안에 끝나지 않으면 건너뛴다
         (서울시 API가 느려도 도착 응답이 늦어지지 않게).
         """
-        have = {(g.line, g.direction) for g in groups}
+        have = {(g.line, g.direction, self._is_branch_start(g, station)) for g in groups}
         now = kst_from_epoch(self._clock())
         lines = [x for x in station.lines if only_line is None or x == only_line]
         extra = [
@@ -588,15 +651,25 @@ class ArrivalService:
         if self._timetable is None:
             return extra
         wanted = [
-            (x, d)
+            (x, d, on_branch)
             for x in lines
             if StationIndex.realtime_supported(x)
             for d in directions(x)
-            if (x, d) not in have
+            for on_branch in ((False, True) if self._splits(station, x, d) else (False,))
+            if (x, d, on_branch) not in have
         ]
         if not wanted:
             return extra
-        calls = [self._timetable.trains(station.id, x, d, now, TRAINS_PER_GROUP) for x, d in wanted]
+        calls = [
+            self._timetable.trains(
+                station.id,
+                x,
+                d,
+                now,
+                BRANCH_LOOKAHEAD if self._splits(station, x, d) else TRAINS_PER_GROUP,
+            )
+            for x, d, _ in wanted
+        ]
         try:
             results = await asyncio.wait_for(
                 asyncio.gather(*calls, return_exceptions=True), FILL_BUDGET_SEC
@@ -606,18 +679,26 @@ class ArrivalService:
                 "시간표 대체가 %s초 안에 끝나지 않아 건너뛰었어요: %s", FILL_BUDGET_SEC, station.id
             )
             return extra
-        for (x, d), found in zip(wanted, results, strict=True):
+        for (x, d, on_branch), found in zip(wanted, results, strict=True):
             if isinstance(found, UpstreamFailure):
                 logger.warning("시간표 대체 실패 %s %s: %s", x, d, found.reason)
                 continue
             if isinstance(found, BaseException):
                 raise found
+            if self._splits(station, x, d):
+                end = BRANCH_TRAINS[(station.id, x)][1]
+                found = [
+                    t
+                    for t in found
+                    if bool(t.destination and self._index.same_station(t.destination, end))
+                    == on_branch
+                ][:TRAINS_PER_GROUP]
             if found:
                 extra.append(
                     ArrivalGroup(
                         line=x,
                         direction=d,
-                        towards=None,
+                        towards=BRANCH_STARTS[(station.id, x)] if on_branch else None,
                         trains=[
                             timetable_train(
                                 t, now, "measured" if found[0].source == "measured" else "timetable"

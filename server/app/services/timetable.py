@@ -50,11 +50,15 @@ def parse_hms(value: str, service_day: date) -> datetime | None:
 def departures(
     rows: list[dict], station_cd: str, service_day: date, after: datetime, count: int
 ) -> list[TimetableTrain]:
-    """`after` 이후 그 역을 떠나는 열차 `count`대. 그 역에서 끝나는 열차는 뺀다."""
+    """`after` 이후 그 역을 떠나는 열차 `count`대. 그 역에서 끝나는 열차는 뺀다.
+
+    2호선 성수에서 떠나는 열차는 한 바퀴를 돌아 성수에서 끝난다. 출발역도 이 역이면 빼지 않는다.
+    """
     trains: list[TimetableTrain] = []
     for row in rows:
         left = row.get("LEFTTIME") or ""
-        if row.get("DESTSTATION") == station_cd or left == "00:00:00":
+        ends_here = row.get("DESTSTATION") == station_cd and row.get("ORIGINSTATION") != station_cd
+        if ends_here or left == "00:00:00":
             continue
         departs_at = parse_hms(left, service_day)
         if departs_at is None or departs_at < after:

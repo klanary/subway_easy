@@ -4,13 +4,22 @@ import kotlinx.serialization.Serializable
 
 // 통학 세션의 값들(스펙 8장). 세션 상태와 함께 DataStore에 JSON으로 저장하므로 모두 직렬화한다. 시각은 epoch ms.
 
-/** 알릴 열차: [alertAt]에 알리고, 열차는 [trainArrivalAt]에 탑승역에 도착할 예정이다. [trainNo]는 그 열차 번호다. */
+/**
+ * 알릴 열차: [alertAt]에 알리고, 열차는 [trainArrivalAt]에 탑승역에 도착할 예정이다. [trainNo]는 그 열차 번호다.
+ * [liveNo]는 시각으로 찾아 따라가는 실시간 열차의 번호다(2호선 본선, [nearestPlan]).
+ */
 @Serializable
-data class TrainPlan(val alertAt: Long, val trainArrivalAt: Long, val destination: String?, val trainNo: String? = null)
+data class TrainPlan(
+    val alertAt: Long,
+    val trainArrivalAt: Long,
+    val destination: String?,
+    val trainNo: String? = null,
+    val liveNo: String? = null,
+)
 
 /**
  * 경로 상세에서 고른 첫 열차(열차 고르기 설계 2026-11-18 §5.4): 번호와 탈 역 출발 시각(epoch ms).
- * 대기 중 실시간에 이 번호가 보이면 그 시각을, 아니면 이 출발 시각을 쓴다.
+ * 대기 중 실시간에 이 번호가 보이면 그 시각을, 아니면 이 출발 시각을 쓴다. 2호선 본선은 번호 대신 시각으로 찾는다.
  */
 @Serializable
 data class ChosenTrain(val trainNo: String?, val departsAt: Long)

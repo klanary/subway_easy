@@ -271,6 +271,7 @@ class CommuteSession(
 
     /**
      * 고른 열차로 기다릴 때(열차 고르기 설계 §5.4): 실시간에 그 번호가 있으면 그 시각, 없으면 고른 출발 시각.
+     * 2호선 본선은 번호 대신 고른 시각에 가장 가까운 열차를 따라간다([nearestPlan]).
      * 그 열차가 지나갔으면(도착 + 60초) 다음 열차로 넘어가지 않고 알린 뒤 끝낸다(고른 계획이 깨졌다).
      */
     private fun onChosenArrivals(
@@ -280,7 +281,11 @@ class CommuteSession(
         event: SessionEvent.ArrivalsUpdated,
         now: Long,
     ): List<SessionEffect> {
-        val plan = chosenPlan(event.trains, event.receivedAt, chosen, current.travelSec, current.marginSec)
+        val plan = if (chosen.isFollowedByTime(current.target.line)) {
+            nearestPlan(event.trains, event.receivedAt, chosen, current.plan, current.travelSec, current.marginSec)
+        } else {
+            chosenPlan(event.trains, event.receivedAt, chosen, current.travelSec, current.marginSec)
+        }
         if (now > plan.trainArrivalAt + MISS_GRACE_MS) {
             return listOf(SessionEffect.Alert(AlertContent.ChosenMissed)) + end(EndReason.MISSED_CHOSEN, stopService = true)
         }

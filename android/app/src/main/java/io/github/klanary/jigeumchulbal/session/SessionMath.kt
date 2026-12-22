@@ -6,6 +6,7 @@ import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
 import io.github.klanary.jigeumchulbal.data.remote.TrainDto
 import io.github.klanary.jigeumchulbal.session.CommuteSession.Companion.MINUTE_MS
+import kotlin.math.abs
 
 // 통학 세션의 계산 함수(스펙 8.2, 8.3). 안드로이드에 의존하지 않고 시각을 인자로 받아 단위 테스트한다.
 
@@ -47,6 +48,49 @@ fun chosenPlan(trains: List<TrainDto>, receivedAt: Long, chosen: ChosenTrain, tr
  * 운행표 번호에만 글자가 붙는 노선이 있다(1·3·4·9호선). 한 노선 안에서 숫자가 겹치는 열차는 없다(2026-12-22 운행표).
  */
 private fun bareTrainNo(no: String?): String? = no?.filter(Char::isDigit)?.trimStart('0')?.ifEmpty { null }
+
+/** 고른 시각에서 이만큼 안에 오는 열차만 고른 열차로 본다. 2호선 본선은 평일 엿새 기록의 82~91%가 4분 안이다. */
+private const val NEAR_MS = 4 * MINUTE_MS
+
+/**
+ * 번호 대신 시각으로 따라갈 열차인지: 2호선 본선(시간표 번호가 2로 시작).
+ * 실시간 번호가 낮부터 시간표와 10분 넘게 어긋나고 첫 자리도 자주 바뀐다(2026-12-22). 지선(1·5로 시작)은 번호가 맞는다.
+ */
+fun ChosenTrain.isFollowedByTime(line: String): Boolean = line == "2호선" && trainNo?.startsWith("2") == true
+
+/**
+ * 고른 시각에 가장 가까운 실시간 열차의 출발 타이밍. 가까운 열차가 없으면 따라가던 열차, 그것도 없으면 고른 출발 시각으로 정한다.
+ * [previous]의 열차가 떠났으면 그 계획을 그대로 돌려준다. 다음 열차로 슬쩍 넘어가지 않고 놓친 것으로 판단하게 한다.
+ */
+fun nearestPlan(
+    trains: List<TrainDto>,
+    receivedAt: Long,
+    chosen: ChosenTrain,
+    previous: TrainPlan?,
+    travelSec: Int,
+    marginSec: Int,
+): TrainPlan {
+    val live = trains.withRemaining().map { (dto, sec) -> dto to receivedAt + sec * SECOND_MS }
+    // 첫 자리는 운행 중에도 바뀌므로 뒤 세 자리로 알아본다.
+    val following = previous?.liveNo?.takeLast(3)
+    val followed = live.firstOrNull { (dto, _) -> following != null && dto.trainNo?.takeLast(3) == following }
+    // 도착 직전에 목록에서 빠지기도 해서 1분 전부터는 온 것으로 본다.
+    if (previous != null && following != null && followed == null && receivedAt >= previous.trainArrivalAt - MINUTE_MS) return previous
+
+    // 실시간에는 두 대쯤만 나온다. 마지막 열차가 고른 시각보다 1분 넘게 이르면 더 가까운 열차가 아직 안 보이는 것일 수 있다.
+    val seenEnough = live.any { (_, at) -> at >= chosen.departsAt - MINUTE_MS }
+    val nearest = live.minByOrNull { (_, at) -> abs(at - chosen.departsAt) }
+        ?.takeIf { (_, at) -> seenEnough && abs(at - chosen.departsAt) <= NEAR_MS }
+    val train = nearest ?: followed
+    val arrival = train?.second ?: chosen.departsAt
+    return TrainPlan(
+        alertAt = arrival - (travelSec + marginSec) * SECOND_MS,
+        trainArrivalAt = arrival,
+        destination = train?.first?.destination,
+        trainNo = chosen.trainNo,
+        liveNo = train?.first?.trainNo,
+    )
+}
 
 /** 도착 N분 전(역 상세에서 시작): 남은 시간을 아는 첫 열차가 [leadSec] 전이 되는 시각. 이미 지났으면 지금. */
 fun minutesBeforePlan(trains: List<TrainDto>, receivedAt: Long, leadSec: Int, now: Long): TrainPlan? {

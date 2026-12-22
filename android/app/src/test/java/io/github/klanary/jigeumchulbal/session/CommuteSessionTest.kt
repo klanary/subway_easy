@@ -192,6 +192,71 @@ class CommuteSessionTest {
         assertEquals("2201", (s.state as SessionState.Waiting).plan?.trainNo)
     }
 
+    // ── 2호선 본선: 실시간 번호가 낮부터 시간표와 10분 넘게 어긋나, 고른 시각에 가까운 열차를 따라간다(2026-12-22) ──
+    private val line2 = target.copy(line = "2호선")
+
+    private fun waitingOnLine2(trainNo: String = "2201", on: WaitTarget = line2) = CommuteSession({ now }).also {
+        val chosen = ChosenTrain(trainNo, departsAt = 900_000)
+        it.handle(SessionEvent.StartWaiting(on, WaitMode.DEPARTURE_TIMING, specRoute(), travelSec = 0, settings = settings, chosen = chosen))
+    }
+
+    /** [at]에 받은 조회 결과: 열차 번호와 도착할 시각(초). */
+    private fun CommuteSession.arrivals(at: Long, vararg trains: Pair<String, Int>): List<SessionEffect> {
+        now = at * 1000
+        return handle(SessionEvent.ArrivalsUpdated(trains.map { (no, sec) -> TrainDto("성수", sec - at.toInt(), trainNo = no) }, now))
+    }
+
+    private fun CommuteSession.arrivalSec() = (state as SessionState.Waiting).plan!!.trainArrivalAt / 1000
+
+    @Test fun line2FollowsTheTrainNearestToTheChosenTime() {
+        val s = waitingOnLine2()
+        // 번호가 같은 2201은 13분 뒤에나 온다. 고른 시각(900초)에 실제로 오는 것은 3187이다.
+        val effects = s.arrivals(300, "8185" to 760, "3187" to 960, "2201" to 1_700)
+        assertEquals(960, s.arrivalSec())
+        assertTrue(SessionEffect.Schedule(AlarmId.PreBoarding, 960_000 - settings.departMarginSec * 1000L) in effects)
+    }
+
+    @Test fun line2UsesTheScheduleWhenNoTrainIsNear() {
+        val s = waitingOnLine2()
+        s.arrivals(300, "8185" to 600, "2201" to 1_700)
+        assertEquals(900, s.arrivalSec())
+    }
+
+    @Test fun line2WaitsUntilTheChosenTrainCanBeSeen() {
+        // 실시간에는 두 대만 나온다. 마지막 열차가 고른 시각보다 이르면 더 가까운 열차가 뒤에 있을 수 있다.
+        val s = waitingOnLine2()
+        s.arrivals(600, "2181" to 620, "3183" to 720)
+        assertEquals(900, s.arrivalSec())
+        s.arrivals(630, "3183" to 720, "8185" to 930)
+        assertEquals(930, s.arrivalSec())
+    }
+
+    @Test fun line2DoesNotSlipToTheNextTrainAfterOneLeaves() {
+        val s = waitingOnLine2()
+        s.arrivals(840, "3187" to 870, "8189" to 1_050)
+        assertEquals(870, s.arrivalSec())
+        s.arrivals(880, "8189" to 1_050) // 3187이 떠났다. 다음 열차도 고른 시각에서 4분 안이다.
+        assertEquals(870, s.arrivalSec())
+        val effects = s.arrivals(940, "8189" to 1_050)
+        assertEquals(SessionEffect.Alert(AlertContent.ChosenMissed), effects.first())
+    }
+
+    @Test fun line2KeepsFollowingATrainThatRunsLate() {
+        val s = waitingOnLine2()
+        s.arrivals(600, "3187" to 1_100)
+        s.arrivals(700, "2187" to 1_200) // 4분 넘게 늦어졌고 번호의 첫 자리도 바뀌었다
+        assertEquals(1_200, s.arrivalSec())
+    }
+
+    @Test fun line2BranchesAndOtherLinesStillMatchByNumber() {
+        val branch = waitingOnLine2("1201")
+        branch.arrivals(300, "1199" to 900, "1201" to 1_200)
+        assertEquals(1_200, branch.arrivalSec())
+        val other = waitingOnLine2("2201", on = target.copy(line = "수인분당선"))
+        other.arrivals(300, "2199" to 900, "2201" to 1_200)
+        assertEquals(1_200, other.arrivalSec())
+    }
+
     @Test fun chosenMissedEndsSession() {
         val s = waitingFor(ChosenTrain("2201", departsAt = 900_000))
         now = 961_000

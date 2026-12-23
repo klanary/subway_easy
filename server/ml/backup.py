@@ -194,6 +194,9 @@ def prune_days(
                 problems.append(f"{day.isoformat()}: {reason}")
                 continue
             _delete_day(con, day)
+            # 많이 지우면 WAL 파일이 크게 자란 채로 남는다(12-23 VM에서 23일치에 2.3GB).
+            # 수집기가 쓰는 중이라 비우지 못해도 괜찮다. 다음 밤에 다시 비운다.
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
             removed.append(day)
     return removed, problems
 

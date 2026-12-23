@@ -165,6 +165,17 @@ def test_an_interrupted_deletion_finishes_next_time(tmp_path):
     assert prune_days(db, out, FIRST + timedelta(days=1)) == ([FIRST], [])
 
 
+def test_deleting_does_not_leave_a_big_wal_while_the_collector_is_running(tmp_path):
+    db, out = _db(tmp_path), tmp_path / "b"
+    archive_day(db, out, FIRST)
+    collector = Store(db)  # 연결이 남아 있으면 SQLite가 WAL 파일을 스스로 지우지 않는다
+    try:
+        assert prune_days(db, out, FIRST + timedelta(days=1)) == ([FIRST], [])
+        assert (tmp_path / "c.sqlite-wal").stat().st_size == 0
+    finally:
+        collector.close()
+
+
 def test_failed_archiving_leaves_no_file_and_deletes_nothing(tmp_path, monkeypatch):
     db, out = _db(tmp_path), tmp_path / "b"
 

@@ -152,6 +152,42 @@ def test_notify_gets_only_confirmed_lines(tmp_path, paths):
     assert len(sent) == 1 and "확정" in sent[0] and "서해선" in sent[0]
 
 
+def test_day_without_any_data_is_alerted(tmp_path, paths):
+    sent: list[str] = []
+    db = make_db(tmp_path, [0] * 5)
+    today = DAYS[4] + timedelta(days=2)  # 하루치가 통째로 없다
+    assert run_nightly(db=db, today=today, **paths, notify=sent.append) == 0
+    assert len(sent) == 1
+    assert (today - timedelta(days=1)).isoformat() in sent[0] and "자료가 없습니다" in sent[0]
+
+
+def test_hours_that_stopped_are_alerted(tmp_path, paths):
+    sent: list[str] = []
+    db = make_db(tmp_path, [0] * 4)
+    # 다섯째 날은 6시대만 모으고 7시대에 멈췄다. 운행은 있으므로 하루가 통째로 빈 것은 아니다.
+    other = write_db(tmp_path / "gap.sqlite", [
+        e for i in range(5) for e in day_events(DAYS[i], shift=0, line=LINE)
+    ])  # fmt: skip
+    add_raw(other, DAYS[:4], line=LINE)
+    add_raw(other, DAYS[4:5], line=LINE, bands=(6,))
+    assert night(db, paths, 4, notify=sent.append) == 0
+    assert sent == []  # 고른 날에는 알리지 않는다
+    paths["points_path"].unlink()
+    assert night(other, paths, 5, notify=sent.append) == 0
+    assert len(sent) == 1 and "7시" in sent[0] and "6시" not in sent[0]
+
+
+def test_one_line_that_stopped_is_alerted_by_name(tmp_path, paths):
+    sent: list[str] = []
+    events = [e for i in range(5) for e in day_events(DAYS[i], shift=0, line=LINE)]
+    events += [e for i in range(4) for e in day_events(DAYS[i], shift=0, line="경강선")]
+    db = write_db(tmp_path / "c.sqlite", events)
+    add_raw(db, DAYS[:5], line=LINE)
+    add_raw(db, DAYS[:4], line="경강선")
+    assert night(db, paths, 5, notify=sent.append) == 0
+    assert len(sent) == 1 and "경강선" in sent[0] and LINE not in sent[0]
+
+
 def test_notify_failure_does_not_break_the_run(tmp_path, paths):
     def boom(text: str) -> None:
         raise RuntimeError("웹훅 실패")

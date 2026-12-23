@@ -52,6 +52,9 @@ logger = logging.getLogger("ml.nightly")
 CATCH_UP_DAYS = 14  # raw 보관 기간과 같다. 그보다 오래 꺼져 있었으면 수집 횟수를 모른다
 KEEP_POINTS_DAYS = 70  # 창이 가장 긴 토·휴일 8주를 덮는다(하루 약 27MB)
 
+GAP_LOOKBACK_DAYS = 7  # 평소 모으던 시간대를 정할 때 보는 날
+GAP_MIN_OK = 60  # 한 시간의 정상 응답이 이보다 적으면(기대 120회의 절반) 끊긴 것으로 본다
+
 
 def _event_lines(db: Path, day: date) -> list[str]:
     con = _open_ro(db)
@@ -76,6 +79,45 @@ def _active_dates(
                 for direction in (0, 1):
                     active[(day_type, line, direction, band)].add(day)
     return dict(active)
+
+
+def _hours(bands: list[int]) -> str:
+    """이어지는 시간대를 묶는다: [7, 8, 9, 14] → "7~9시, 14시"."""
+    spans: list[list[int]] = []
+    for band in bands:
+        if spans and band == spans[-1][1] + 1:
+            spans[-1][1] = band
+        else:
+            spans.append([band, band])
+    return ", ".join(f"{a}시" if a == b else f"{a}~{b}시" for a, b in spans)
+
+
+def collection_gaps(store: PointStore, as_of: date) -> list[str]:
+    """어제 수집이 끊긴 곳. 못 모은 자료는 되살릴 수 없으므로 다음 날 바로 알린다.
+
+    노선마다 지난 며칠의 절반 넘는 날에 모으던 시간대와 견준다. 견줄 날이 없으면 말하지 않는다.
+    """
+    lines = sorted(store.all_lines())
+    if not store.has_day(as_of):
+        return [f"⚠️ {as_of.isoformat()}에 수집된 자료가 없습니다. 수집기가 멈췄는지 확인하세요."]
+    by_hours: dict[tuple[int, ...], list[str]] = defaultdict(list)
+    for line in lines:
+        past = [
+            c
+            for back in range(1, GAP_LOOKBACK_DAYS + 1)
+            if (c := store.coverage(line, as_of - timedelta(days=back))) is not None
+        ]
+        seen = [band for c in past for band, n in c.items() if n >= GAP_MIN_OK]
+        usual = {band for band in seen if seen.count(band) * 2 > len(past)}
+        now = store.coverage(line, as_of) or {}
+        missing = tuple(sorted(b for b in usual if now.get(b, 0) < GAP_MIN_OK))
+        if missing:
+            by_hours[missing].append(line)
+    return [
+        f"⚠️ {as_of.isoformat()} 수집이 끊겼습니다: "
+        f"{'모든 노선' if len(names) == len(lines) else ', '.join(names)} {_hours(list(hours))}"
+        for hours, names in by_hours.items()
+    ]
 
 
 def _build_line(
@@ -250,7 +292,10 @@ def run_nightly(
         state.save(state_path)
         latest = list({id(r): r for r in changed}.values())
         append_log(log_path, as_of, candidate_log + render(latest))
-        send_lines(notify, render([r for r in latest if r.status == "confirmed"]))
+        gaps = collection_gaps(store, as_of)
+        for gap in gaps:
+            logger.warning("%s", gap)
+        send_lines(notify, gaps + render([r for r in latest if r.status == "confirmed"]))
         store.prune(today - timedelta(days=keep_points_days))
     finally:
         store.close()

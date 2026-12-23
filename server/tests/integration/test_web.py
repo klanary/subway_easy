@@ -1,3 +1,14 @@
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+PAGE = Path(__file__).parents[2] / "app" / "web" / "index.html"
+
+
 async def test_home_page_is_served(client):
     r = await client.get("/")
     assert r.status_code == 200
@@ -13,3 +24,51 @@ async def test_logo_is_served(client):
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/png"
     assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def run_api(answers: list, *, wanted_until: int = 99) -> dict:
+    """페이지의 `api()`만 떼어 node로 돌린다. `answers`는 서버가 차례로 주는 (상태 코드, 본문)."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node가 없습니다")
+    code = re.search(r"// <api>\n(.*?)// </api>", PAGE.read_text(encoding="utf-8"), re.S).group(1)
+    script = f"""
+const answers = {json.dumps(answers)};
+let calls = 0, waits = [], notes = 0;
+globalThis.setTimeout = (f, ms) => {{ waits.push(ms); queueMicrotask(f); }};
+globalThis.fetch = async () => {{
+  const [status, body] = answers[Math.min(calls++, answers.length - 1)];
+  return new Response(body, {{ status }});
+}};
+{code}
+api("/x", {{ wanted: () => calls < {wanted_until}, onWaking: () => notes++ }})
+  .then((data) => ({{ data }}), (e) => ({{ error: e.message }}))
+  .then((r) => console.log(JSON.stringify({{ ...r, calls, waits, notes }})));
+"""
+    done = subprocess.run(
+        [node, "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_page_asks_again_while_the_server_wakes_up():
+    # Render 앞단은 서버가 깨어나는 동안 제 화면(HTML)으로 429·502·503을 준다.
+    got = run_api([(429, "<html>"), (503, "<html>"), (200, '{"ok": 1}')])
+    assert got == {"data": {"ok": 1}, "calls": 3, "waits": [5000, 10000], "notes": 2}
+
+
+def test_page_does_not_repeat_errors_from_our_server():
+    # 우리 서버가 스스로 낸 오류는 본문에 error가 있다. 다시 물어도 같으므로 바로 알린다.
+    body = json.dumps({"error": {"code": "UPSTREAM_ERROR", "message": "x"}})
+    assert run_api([(503, body)])["calls"] == 1
+    assert run_api([(404, "<html>")]) == {"error": "404", "calls": 1, "waits": [], "notes": 0}
+
+
+def test_page_gives_up_after_two_and_a_half_minutes():
+    got = run_api([(503, "<html>")])
+    assert got["error"] == "503" and got["calls"] == 10 and sum(got["waits"]) == 150_000
+
+
+def test_page_stops_asking_when_another_station_is_opened():
+    assert run_api([(503, "<html>")], wanted_until=3)["calls"] == 3

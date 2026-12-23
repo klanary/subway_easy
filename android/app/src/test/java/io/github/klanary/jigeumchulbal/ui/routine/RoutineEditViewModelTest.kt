@@ -9,7 +9,9 @@ import io.github.klanary.jigeumchulbal.fakes.FakeRouteRepository
 import io.github.klanary.jigeumchulbal.fixtures.specRoute
 import io.github.klanary.jigeumchulbal.routine.FakeRoutineRepository
 import io.github.klanary.jigeumchulbal.routine.RoutineDraft
+import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.dayBit
+import io.github.klanary.jigeumchulbal.ui.common.Copy
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -115,5 +117,69 @@ class RoutineEditViewModelTest {
         advanceUntilIdle()
         assertTrue(repo.routines.value.isEmpty())
         assertEquals(io.github.klanary.jigeumchulbal.ui.common.Copy.PICK_A_DAY, vm.state.value.message)
+    }
+
+    private suspend fun saveOther(minuteOfDay: Int = 480, days: Int = dayBit(DayOfWeek.MONDAY), enabled: Boolean = true) =
+        repo.save(
+            RoutineEntity(
+                name = "등교", fromId = "마포", fromName = "마포", viaId = null, viaName = null, toId = "공덕", toName = "공덕",
+                routeJson = "", days = days, minuteOfDay = minuteOfDay, enabled = enabled,
+            ),
+        )
+
+    // 알림은 한 번에 하나만 돌아, 같은 요일·시각의 두 루틴은 하나가 늘 건너뛰어진다.
+    @Test fun sameDayAndTimeAsAnotherRoutineIsNotSaved() = runTest {
+        saveOther()
+        val vm = vm()
+        advanceUntilIdle()
+        vm.save(hasNotificationPermission = true)
+        advanceUntilIdle()
+        assertEquals(1, repo.routines.value.size)
+        assertFalse(vm.state.value.saved)
+        assertEquals(Copy.sameTimeRoutine("등교"), vm.state.value.message)
+    }
+
+    @Test fun otherDayOtherTimeOrTurnedOffRoutineIsNoConflict() = runTest {
+        saveOther(days = dayBit(DayOfWeek.SUNDAY))
+        saveOther(minuteOfDay = 481)
+        saveOther(enabled = false)
+        val vm = vm()
+        advanceUntilIdle()
+        vm.save(hasNotificationPermission = true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.saved)
+        assertEquals(4, repo.routines.value.size)
+    }
+
+    @Test fun editingARoutineDoesNotConflictWithItself() = runTest {
+        val vm = vm(saveOther())
+        advanceUntilIdle()
+        vm.save(hasNotificationPermission = true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.saved)
+    }
+
+    @Test fun editingATurnedOffRoutineKeepsItOff() = runTest {
+        val vm = vm(saveOther(enabled = false))
+        advanceUntilIdle()
+        vm.setTime(500)
+        vm.save(hasNotificationPermission = true)
+        advanceUntilIdle()
+        val saved = repo.routines.value.single()
+        assertEquals(500, saved.minuteOfDay)
+        assertFalse(saved.enabled)
+        assertEquals(null, vm.state.value.message)
+    }
+
+    @Test fun turningOnARoutineAtTheSameTimeIsRefused() = runTest {
+        saveOther()
+        val off = saveOther(enabled = false)
+        val list = RoutineListViewModel(repo)
+        list.setEnabled(off, true)
+        advanceUntilIdle()
+        assertFalse(repo.get(off)!!.enabled)
+        assertEquals(Copy.sameTimeRoutine("등교"), list.message.value)
+        list.consumeMessage()
+        assertEquals(null, list.message.value)
     }
 }

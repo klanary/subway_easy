@@ -64,6 +64,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.RoutineRepository
+import io.github.klanary.jigeumchulbal.routine.atSameTime
 import io.github.klanary.jigeumchulbal.routine.dayBit
 import io.github.klanary.jigeumchulbal.routine.daysLabel
 import io.github.klanary.jigeumchulbal.routine.minuteLabel
@@ -75,6 +76,9 @@ import io.github.klanary.jigeumchulbal.ui.settings.permissionSettingsIntent
 import java.time.DayOfWeek
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -287,8 +291,20 @@ class RoutineListViewModel(private val routines: RoutineRepository) : ViewModel(
     val list: StateFlow<List<RoutineEntity>> =
         routines.routines.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun consumeMessage() {
+        _message.value = null
+    }
+
+    /** 켤 때 같은 요일·시각의 켜진 루틴이 있으면 켜지 않고 알린다. */
     fun setEnabled(id: Long, enabled: Boolean) {
-        viewModelScope.launch { routines.setEnabled(id, enabled) }
+        viewModelScope.launch {
+            val routine = if (enabled) routines.get(id) else null
+            val clash = routine?.let { routines.routines.first().atSameTime(id, it.days, it.minuteOfDay) }
+            if (clash != null) _message.value = Copy.sameTimeRoutine(clash.name) else routines.setEnabled(id, enabled)
+        }
     }
 
     fun delete(id: Long) {
@@ -335,6 +351,14 @@ fun RoutineList(onEdit: (Long) -> Unit) {
             }
         },
     )
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    message?.let {
+        AlertDialog(
+            onDismissRequest = viewModel::consumeMessage,
+            text = { Text(it) },
+            confirmButton = { TextButton(onClick = viewModel::consumeMessage) { Text(Copy.OK) } },
+        )
+    }
     deleting?.let { routine ->
         AlertDialog(
             onDismissRequest = { deleting = null },

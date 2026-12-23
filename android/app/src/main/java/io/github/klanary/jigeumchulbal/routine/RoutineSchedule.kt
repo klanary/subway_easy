@@ -32,5 +32,12 @@ fun nextOccurrence(days: Int, minuteOfDay: Int, after: ZonedDateTime): ZonedDate
     return null
 }
 
+/**
+ * 켜져 있는 다른 루틴 가운데 같은 요일·시각에 울리는 것. 알림은 한 번에 하나만 돌아서(스펙 8.1)
+ * 둘을 함께 켜면 하나는 늘 건너뛰어진다.
+ */
+fun List<RoutineEntity>.atSameTime(id: Long, days: Int, minuteOfDay: Int): RoutineEntity? =
+    find { it.enabled && it.id != id && it.minuteOfDay == minuteOfDay && it.days and days and ALL_DAYS != 0 }
+
 /** "08:10" */
 fun minuteLabel(minuteOfDay: Int): String = "%02d:%02d".format(minuteOfDay / 60, minuteOfDay % 60)

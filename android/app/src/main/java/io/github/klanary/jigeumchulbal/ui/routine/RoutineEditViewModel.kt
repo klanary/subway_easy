@@ -10,6 +10,7 @@ import io.github.klanary.jigeumchulbal.routine.RoutineDraft
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.RoutineRepository
 import io.github.klanary.jigeumchulbal.routine.ALL_DAYS
+import io.github.klanary.jigeumchulbal.routine.atSameTime
 import io.github.klanary.jigeumchulbal.routine.dayBit
 import io.github.klanary.jigeumchulbal.routine.nextOccurrence
 import io.github.klanary.jigeumchulbal.ui.common.Copy
@@ -20,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -39,6 +41,8 @@ data class RoutineEditUi(
     val minuteOfDay: Int = DEFAULT_MINUTE,
     val walkMin: Int = RoutineEntity.DEFAULT_WALK_MIN,
     val alightAlerts: Boolean = false,
+    /** 꺼 둔 루틴은 고쳐 저장해도 꺼진 채로 둔다. */
+    val enabled: Boolean = true,
     /** "이 시각에 타게 될 열차: 08:14, 08:22"의 시각들. */
     val preview: List<String> = emptyList(),
     val message: String? = null,
@@ -74,7 +78,7 @@ class RoutineEditViewModel(
                 val r = routines.get(routineId) ?: return@launch
                 _state.value = RoutineEditUi(
                     id = r.id, name = r.name, from = r.from, via = r.via, to = r.to, routeJson = r.routeJson,
-                    days = r.days, minuteOfDay = r.minuteOfDay, walkMin = r.walkMin, alightAlerts = r.alightAlerts,
+                    days = r.days, minuteOfDay = r.minuteOfDay, walkMin = r.walkMin, alightAlerts = r.alightAlerts, enabled = r.enabled,
                 )
                 refreshPreview()
             }
@@ -113,17 +117,23 @@ class RoutineEditViewModel(
             _state.update { it.copy(message = Copy.PICK_A_DAY) }
             return
         }
+        val enabled = s.enabled && hasNotificationPermission
         viewModelScope.launch {
+            val clash = if (enabled) routines.routines.first().atSameTime(s.id, s.days, s.minuteOfDay) else null
+            if (clash != null) {
+                _state.update { it.copy(message = Copy.sameTimeRoutine(clash.name)) }
+                return@launch
+            }
             routines.save(
                 RoutineEntity(
                     id = s.id, name = s.name.ifBlank { "${from.name} → ${to.name}" },
                     fromId = from.id, fromName = from.name, viaId = s.via?.id, viaName = s.via?.name,
                     toId = to.id, toName = to.name, routeJson = s.routeJson, days = s.days, minuteOfDay = s.minuteOfDay,
-                    walkMin = s.walkMin, alightAlerts = s.alightAlerts, enabled = hasNotificationPermission,
+                    walkMin = s.walkMin, alightAlerts = s.alightAlerts, enabled = enabled,
                 ),
             )
             _state.update {
-                it.copy(saved = true, message = if (hasNotificationPermission) null else Copy.NEED_NOTIFICATION_PERMISSION)
+                it.copy(saved = true, message = if (enabled || !s.enabled) null else Copy.NEED_NOTIFICATION_PERMISSION)
             }
         }
     }

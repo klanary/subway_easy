@@ -8,7 +8,7 @@ fun alertText(content: AlertContent): Pair<String, String> = when (content) {
     is AlertContent.AlightSoon -> "곧 ${stopLabel(content.point)}이에요" to alightText(content.point)
     AlertContent.WaitingInterrupted ->
         "대기 알림이 중단됐어요" to "기기가 다시 켜져 승차 전 알림을 멈췄어요. 필요하면 다시 시작해 주세요"
-    AlertContent.RoutineSkipped -> "루틴을 건너뛰었어요" to "진행 중인 통학 알림이 있어 루틴을 건너뛰었어요"
+    is AlertContent.RoutineSkipped -> "루틴을 건너뛰었어요" to "진행 중인 통학 알림이 있어 '${content.name}' 루틴을 시작하지 않았어요"
     AlertContent.RoutineFailed -> "루틴을 시작하지 못했어요" to "저장된 경로를 읽지 못했어요. 경로를 다시 골라 루틴을 만들어 주세요"
     AlertContent.ChosenMissed -> "고른 열차를 놓쳤어요" to "이미 타셨다면 무시하세요. 아니면 경로에서 다른 열차를 골라 다시 시작해 주세요"
     is AlertContent.NotAlerted -> "통학 알림을 드리지 못했어요" to

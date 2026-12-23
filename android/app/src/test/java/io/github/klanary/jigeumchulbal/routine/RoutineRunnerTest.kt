@@ -82,7 +82,7 @@ class RoutineRunnerTest {
         val before = controller.state.value
         runner().run(7)
         assertEquals(before, controller.state.value)
-        assertEquals(listOf<AlertContent>(AlertContent.RoutineSkipped), notifier.alerts)
+        assertEquals(listOf<AlertContent>(AlertContent.RoutineSkipped("등교")), notifier.alerts)
     }
 
     @Test fun runReschedulesNextOccurrence() = runTest {
@@ -135,7 +135,7 @@ class RoutineRunnerTest {
         val next = nextDayAfter(SessionEvent.StartWaiting(target, WaitMode.DEPARTURE_TIMING, null, 300, AppSettings()))
         t = 600_000L // 10분 뒤: 아직 기다리는 중이다
         RoutineRunner(next, repo, notifier, flowOf(AppSettings()), json).run(7)
-        assertEquals(listOf<AlertContent>(AlertContent.RoutineSkipped), notifier.alerts)
+        assertEquals(listOf<AlertContent>(AlertContent.RoutineSkipped("등교")), notifier.alerts)
         assertEquals(0L, (next.state.value as SessionState.Waiting).startedAt)
     }
 }

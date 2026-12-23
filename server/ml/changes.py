@@ -1,10 +1,12 @@
 """시간표 변경 감지: 하루치 관측을 기준 실측 시간표(B1)와 견줘 바뀐 단위를 찾는다.
 
 단위(scope)는 (요일 구분, 호선, 방향, 1시간대)다. 신호 다섯 가지 가운데 하나라도 기준을
-넘으면 그 날 그 단위는 "의심"이고, 다음 같은 요일 구분의 날도 같은 모양이면 "확정"이다
-(지연은 날마다 다르고, 바뀐 시간표는 날마다 같다).
+넘으면 그 날 그 단위는 "의심"이고, 의심이 사흘 이어지고 그 날들의 중앙값도 의심 전의 시간표와
+다르면 "확정"이다(지연은 날마다 다른 열차가 늦고, 바뀐 시간표는 날마다 같다). 준법투쟁처럼 여러
+날 똑같이 늦는 지연은 가르지 못하므로, 확정은 사람이 공지를 확인할 알림으로만 쓴다
+(`docs/ml/2026-12-23-change-detection-review.md`).
 
-기준값은 지연 분포를 모르는 채 정한 초안이다(계획 Task 9에서 자료로 맞춘다).
+1~9호선은 보지 않는다. 앱이 공식 시간표를 쓰고, 그 변경은 `ml.official`의 후보 판정이 본다.
 """
 
 import argparse
@@ -20,7 +22,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.core.clock import KST
-from ml.b0 import B0, TIMETABLE_LINES, load_diff_log
+from ml.b0 import B0, TIMETABLE_LINES
 from ml.b1 import WINDOW, Departure, Entry, build_b1_from_points
 from ml.passes import PASS_LINES
 from ml.points import PointStore
@@ -36,10 +38,9 @@ class Thresholds:
     tph: float = 0.20  # 시간당 출발 수의 변화
     tph_min_trains: int = 2  # 그리고 역당 이만큼 이상 차이
     express: float = 0.15  # 급행 비율의 차
-    agree_max: float = 0.50  # 두 날이 "서로 맞다"고 볼 어긋남의 한도
     min_ref: int = 20  # 기준 쪽 출발이 이보다 적은 단위는 판단하지 않는다
     min_coverage: int = 96  # 시간대의 정상 응답 수(기대 120회의 80%)
-    streak: int = 3  # 서로 안 맞아도 이만큼 연속 의심이면 확정
+    streak: int = 3  # 의심인 날이 이만큼 쌓여야 확정을 따진다
     give_up: int = 4  # 이만큼 판단 못 하면 의심을 내려놓는다
     # 공식 시간표 후보 판정(ml.official). 모두 초안이다.
     same_sec: int = 20  # 옛·새 공식 시각이 이 안이면 "그대로"인 자리
@@ -222,34 +223,43 @@ def kind_of(names: tuple[str, ...]) -> str:
     return "retime"
 
 
-def agree(
-    first_day: list[Departure],
-    today: list[Departure],
+def lasting(
+    before: dict[str, list[Entry]],
+    suspect_days: list[Departure],
     *,
     mode: str,
     th: Thresholds = DEFAULT,
 ) -> dict[Scope, bool]:
-    """첫 의심일 하루치를 기준표로 삼아 오늘과 견준다. 단위별로 "서로 맞는가"."""
-    if not first_day:
+    """의심인 날들의 중앙값으로 만든 시간표가, 의심 전의 시간표(`before`)와도 다른가.
+
+    날마다 다른 열차가 늦은 것은 열차별 중앙값에서 사라지고, 바뀐 시간표는 남는다.
+    """
+    if not suspect_days:
         return {}
-    lines = {p.line for p in first_day}
-    reference = build_b1_from_points(first_day, modes={line: mode for line in lines}, min_days=1)
-    result: dict[Scope, bool] = {}
-    for scope, stats in scope_stats(cells_of(reference), today, mode=mode, th=th).items():
-        result[scope] = (
-            (stats.shifted is None or stats.shifted < th.agree_max)
-            and stats.moved < th.agree_max
-            and (stats.numbers is None or stats.numbers < th.numbers)
-            and not _tph_over(stats, th)
-            and abs(stats.express_delta) < th.express - 1e-9
-        )
-    return result
+    lines = {p.line for p in suspect_days}
+    table = build_b1_from_points(
+        suspect_days, modes={line: mode for line in lines}, min_days=LASTING_MIN_DAYS
+    )
+    last_day = max(p.service_date for p in suspect_days)
+    typical: list[Departure] = []
+    for key, entries in cells_of(table).items():
+        day_type, line, direction, statn_id = key.split("|")
+        typical += [
+            Departure(
+                service_date=last_day, day_type=int(day_type), line=line,
+                direction=int(direction), statn_id=statn_id, train_no=e.train_no or f"#{i}",
+                secs=e.secs, estimated=False, dest_name=e.dest_name, express=e.express,
+            )
+            for i, e in enumerate(entries)
+        ]  # fmt: skip
+    stats = scope_stats(before, typical, mode=mode, th=th)
+    return {scope: bool(triggers(value, th)) for scope, value in stats.items()}
 
 
 # --- 의심 → 확정 상태, 상태 파일, 변경 기록 ---
 
 STATE_VERSION = 2  # 2: candidates(공식 시간표 후보), delays(평소 지연)
-OFFICIAL_CHANGED_MIN = 0.10  # 공식 시간표가 이 비율 이상 달라진 단위를 "바뀜"으로 본다
+LASTING_MIN_DAYS = 2  # 의심인 날들의 시간표에 넣을 열차의 관측 일수 하한
 OFFICIAL_FIT_AFTER_DAYS = 3  # 확정 뒤 이만큼 지나서 공식 시간표가 따라왔는지 본다
 CHANGED_SHOW_DAYS = 14  # 확정 뒤 이 기간은 결과물에 "changed"로 표시한다
 CHANGES_KEEP_DAYS = 60  # 결과물의 changes에 남기는 기간
@@ -450,8 +460,7 @@ def step(
     stats: dict[Scope, ScopeStats],
     *,
     covered: Set[Scope],
-    agrees: Callable[[date], dict[Scope, bool]],
-    official_changed: Set[Scope] = frozenset(),
+    lasts: Callable[[ChangeRecord], bool],
     th: Thresholds = DEFAULT,
 ) -> list[ChangeRecord]:
     """그 날 그 호선·요일 구분의 수치로 상태를 한 걸음 옮긴다. 새로 생기거나 바뀐 기록."""
@@ -480,9 +489,6 @@ def step(
                 decided_date=None, kind=kind_of(names), triggers=names,
                 signals=_signals(stats[scope]), source="measured",
             )  # fmt: skip
-            if scope in official_changed:
-                record.status, record.decided_date = "confirmed", day
-                record.source, record.official = "official", "changed"
             state.records.append(record)
             changed.append(record)
         elif day in record.days:
@@ -494,14 +500,8 @@ def step(
             changed.append(record)
         else:
             record.days.append(day)
-            if (
-                scope in official_changed
-                or agrees(record.first_date).get(scope, False)
-                or len(record.days) >= th.streak
-            ):
+            if len(record.days) >= th.streak and lasts(record):
                 record.status, record.decided_date = "confirmed", day
-                if scope in official_changed:
-                    record.source, record.official = "official", "changed"
                 changed.append(record)
     return changed
 
@@ -545,17 +545,24 @@ def detect_day(
     *,
     th: Thresholds = DEFAULT,
     window: dict[int, int] = WINDOW,
-    official_changed: Set[Scope] = frozenset(),
 ) -> list[ChangeRecord]:
     """그 날 출발이 있는 호선마다, 전날까지의 기준표와 견줘 상태를 옮긴다.
 
     이미 판단한 날(같거나 앞선 날)은 건너뛴다. 날짜순으로 불러야 한다.
     신분당선(`PASS_LINES`)은 판단하지 않는다. 날마다 1~3분씩 달리 다녀 변경과 평소 흔들림을
     가르기 어렵고, 변경은 여러 날을 묶는 방식이 스스로 따라간다(설계 2026-12-18 6.4).
+    공식 시간표가 있는 1~9호선도 판단하지 않고, 예전에 남은 의심은 닫는다.
     """
     changed: list[ChangeRecord] = []
     for line, day_type in store.lines(day):
         if line in PASS_LINES:
+            continue
+        if line in TIMETABLE_LINES:
+            for record in state.records:
+                if record.status == "suspect" and record.scope[:2] == (day_type, line):
+                    record.status, record.decided_date = "cleared", day
+                    record.note = "실측으로 보지 않음"
+                    changed.append(record)
             continue
         key = f"{line}|{day_type}"
         if key in state.checked and state.checked[key] >= day:
@@ -578,39 +585,39 @@ def detect_day(
             for scope in set(stats) | open_scopes
             if counts is not None and counts.get(scope[3], 0) >= th.min_coverage
         }
-        cache: dict[date, dict[Scope, bool]] = {}
+        cache: dict[tuple[date, ...], dict[Scope, bool]] = {}
 
-        def agrees(
-            first: date, _line=line, _day_type=day_type, _obs=obs, _mode=mode, _cache=cache
-        ) -> dict[Scope, bool]:
-            if first not in _cache:
-                first_points = store.points(_line, _day_type, [first])
-                _cache[first] = agree(first_points, _obs, mode=_mode, th=th)
-            return _cache[first]
+        def lasts(
+            record: ChangeRecord, _line=line, _day_type=day_type, _mode=mode, _cache=cache
+        ) -> bool:
+            # 의심 전의 시간표를 둘 만들어 둘 다와 달라야 한다. 확정된 변경일을 무시한 것만 보면
+            # 진짜 변경 뒤의 지연이, 변경일 뒤만 보면 잘못된 확정 뒤에 평소로 돌아온 것이
+            # 또 변경으로 보인다.
+            days = tuple(record.days)
+            if days not in _cache:
+                eve = record.first_date - timedelta(days=1)
+                earlier = store.points(
+                    _line, _day_type, store.dates(_line, _day_type, upto=eve, n=window[_day_type])
+                )
+                suspect_days = store.points(_line, _day_type, list(days))
+                recent, since_change = (
+                    lasting(
+                        cells_of(build_b1_from_points(earlier, modes={_line: _mode}, epochs=e)),
+                        suspect_days,
+                        mode=_mode,
+                        th=th,
+                    )
+                    for e in (None, state.epochs())
+                )
+                _cache[days] = {
+                    scope: recent[scope] and since_change[scope]
+                    for scope in recent.keys() & since_change.keys()
+                }
+            return _cache[days].get(record.scope, False)
 
-        changed += step(
-            state, day, line, day_type, stats, covered=covered, agrees=agrees,
-            official_changed=official_changed, th=th,
-        )  # fmt: skip
+        changed += step(state, day, line, day_type, stats, covered=covered, lasts=lasts, th=th)
         state.checked[key] = day
     return changed
-
-
-def load_official_changed(path: str | Path, *, today: date, max_age_days: int = 8) -> set[Scope]:
-    """`python -m ml.b0 --refresh`가 쓴 차이 목록에서 최근에 바뀐 단위. 없으면 빈 집합."""
-    found: set[Scope] = set()
-    for entry in load_diff_log(path)["entries"]:
-        try:
-            if (today - date.fromisoformat(entry["checked_on"])).days > max_age_days:
-                continue
-            found |= {
-                parse_scope_key(key)
-                for key, ratio in entry["changed"].items()
-                if ratio >= OFFICIAL_CHANGED_MIN
-            }
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return found
 
 
 def official_fit(

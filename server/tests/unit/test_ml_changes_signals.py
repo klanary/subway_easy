@@ -1,7 +1,7 @@
 import pytest
 
 from ml.b1 import build_b1_from_points, departure_points
-from ml.changes import Thresholds, agree, cells_of, kind_of, scope_stats, triggers
+from ml.changes import Thresholds, cells_of, kind_of, lasting, scope_stats, triggers
 from ml.dataset import build_runs
 from tests.ml_helpers import trip, weekdays
 
@@ -11,12 +11,22 @@ SCOPE = (1, "9호선", 0, 6)
 TH = Thresholds()
 
 
-def day_events(day, *, n=10, gap=360, shift=0, first_no=9001, express=frozenset(), start=H6):
-    """그 날 06:00부터 gap초 간격으로 n대. 4역 노선이라 열차마다 출발역은 3곳이다."""
+def day_events(
+    day, *, n=10, gap=360, shift=0, first_no=9001, express=frozenset(), start=H6, line="9호선",
+    late=None,
+):  # fmt: skip
+    """그 날 06:00부터 gap초 간격으로 n대. 4역 노선이라 열차마다 출발역은 3곳이다.
+
+    `late`를 주면 그 순번의 열차만 shift초 늦는다(없으면 모두).
+    """
     events = []
     for i in range(n):
         events += trip(
-            day, start + gap * i + shift, train_no=str(first_no + i), express=int(i in express)
+            day,
+            start + gap * i + (shift if late is None or i in late else 0),
+            train_no=str(first_no + i),
+            express=int(i in express),
+            line=line,
         )
     return events
 
@@ -36,7 +46,7 @@ def stats_for(obs, *, mode="train_no", ref=None):
 
 def test_thresholds_defaults():
     assert (TH.late_sec, TH.shifted, TH.moved, TH.numbers, TH.tph) == (120, 0.30, 0.30, 0.20, 0.20)
-    assert (TH.tph_min_trains, TH.express, TH.agree_max, TH.min_ref) == (2, 0.15, 0.50, 20)
+    assert (TH.tph_min_trains, TH.express, TH.min_ref) == (2, 0.15, 20)
     assert (TH.min_coverage, TH.streak, TH.give_up) == (96, 3, 4)
 
 
@@ -123,15 +133,17 @@ def test_missing_trains_count_as_number_and_time_changes():
     assert "tph" in triggers(stats, TH)
 
 
-def test_agree_compares_two_days_directly():
-    late = day_points(DAYS[4], shift=180)
-    same = day_points(DAYS[5], shift=180)
-    other = day_points(DAYS[5], shift=400)
-    assert agree(late, same, mode="train_no", th=TH)[SCOPE] is True
-    assert agree(late, other, mode="train_no", th=TH)[SCOPE] is False
-    assert (
-        agree(late, day_points(DAYS[5], shift=180, first_no=8001), mode="train_no", th=TH)[SCOPE]
-        is False
-    )  # 번호가 다르면 같은 시간표가 아니다
-    assert agree(late, same, mode="slots", th=TH)[SCOPE] is True
-    assert agree([], same, mode="train_no", th=TH) == {}
+def test_lasting_compares_the_median_of_the_suspect_days():
+    def days(*shifts, **kw):
+        return [
+            p for d, x in zip(DAYS[3:], shifts, strict=True) for p in day_points(d, shift=x, **kw)
+        ]
+
+    ref = reference()
+    assert lasting(ref, days(180, 180, 180), mode="train_no", th=TH) == {SCOPE: True}
+    assert lasting(ref, days(180, 180, 180), mode="slots", th=TH) == {SCOPE: True}
+    # 하루만 크게 늦었으면 사흘의 중앙값은 평소와 같다.
+    assert lasting(ref, days(0, 600, 0), mode="train_no", th=TH) == {SCOPE: False}
+    # 시각은 그대로이고 번호만 바뀐 것도 이어지면 변경이다.
+    assert lasting(ref, days(0, 0, 0, first_no=8001), mode="train_no", th=TH) == {SCOPE: True}
+    assert lasting(ref, [], mode="train_no", th=TH) == {}

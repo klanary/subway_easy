@@ -1,7 +1,7 @@
 """공식 시간표 다시 받기·차이·관측과의 직접 비교(시간표 변경 계획 Task 6)."""
 
 import re
-from datetime import date, timedelta
+from datetime import date
 
 import httpx
 import pytest
@@ -20,9 +20,7 @@ from ml.b0 import (
     refresh,
 )
 from ml.changes import (
-    OFFICIAL_CHANGED_MIN,
     ChangeState,
-    load_official_changed,
     mark,
     official_fit,
     render,
@@ -141,19 +139,6 @@ def test_refresh_keeps_only_recent_old_directories(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "timetable_cache", "timetable_cache-20261123",
     ]  # fmt: skip
-
-
-def test_load_official_changed_applies_minimum_and_age(tmp_path):
-    path = tmp_path / "official_diff.json"
-    assert load_official_changed(path, today=TODAY) == set()
-    changed = {SCOPE: 0.10, (1, "9호선", 0, 7): 0.05}
-    record_refresh(path, RefreshResult(changed, 0, [], "tt-x", {}), today=TODAY)
-    assert OFFICIAL_CHANGED_MIN == 0.10
-    assert load_official_changed(path, today=TODAY) == {SCOPE}
-    assert load_official_changed(path, today=TODAY + timedelta(days=8)) == {SCOPE}
-    assert load_official_changed(path, today=TODAY + timedelta(days=9)) == set()
-    path.write_text("{", encoding="utf-8")
-    assert load_official_changed(path, today=TODAY) == set()
 
 
 # --- 빈 역 방어, 옛 캐시 남기기, 차이 목록 ---

@@ -18,9 +18,16 @@ fun sessionJob(state: SessionState): SessionJob = when (state) {
 fun sessionServiceType(sdkInt: Int): Int =
     if (sdkInt < Build.VERSION_CODES.Q) 0 else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 
+/**
+ * 서버에 물을 "이만큼 뒤까지"(초). 출발할 때를 알리려면 걸어가서 탈 수 있는 열차가 보여야 한다. 기본으로 오는 두 대는
+ * 배차가 짧으면 모두 걸어가는 동안 떠난다. 역에서 기다리거나 고른 열차만 따라갈 때는 필요 없다.
+ */
+private fun SessionState.Waiting.reachSec(): Int? =
+    if (mode == WaitMode.DEPARTURE_TIMING && chosen == null) travelSec + marginSec else null
+
 /** 대기 단계의 실시간 도착 조회(⑦). */
 fun waitingPoller(controller: SessionController, stations: StationRepository, clock: () -> Long) = WaitingPoller(
-    fetch = { stations.arrivals(it.stationId, it.line, it.towards) },
+    fetch = { stations.arrivals(it.target.stationId, it.target.line, it.target.towards, reachSec = it.reachSec()) },
     dispatch = controller::dispatch,
     state = { controller.state.value },
     clock = clock,

@@ -43,7 +43,9 @@ class RecordingApiService : ApiService {
     override suspend fun health(): Map<String, String> = error("not used")
     override suspend fun searchStations(q: String, limit: Int): StationSearchDto = error("not used")
     var lastArrivalsAt: String? = null
-    override suspend fun arrivals(id: String, line: String?, towards: String?, at: String?): ArrivalsDto {
+    var lastReach: Int? = null
+    override suspend fun arrivals(id: String, line: String?, towards: String?, at: String?, reachSec: Int?): ArrivalsDto {
+        lastReach = reachSec
         lastArrivalsAt = at
         return ArrivalsDto(id, "2026-11-13T19:00:00+09:00", groups = emptyList())
     }
@@ -79,5 +81,12 @@ class RouteRepositoryTest {
     @Test fun nearestSendsLatLng() = runTest {
         DefaultStationRepository(api, caller).nearest(37.5665, 126.978)
         assertEquals(37.5665 to 126.978, api.lastNearest)
+    }
+
+    @Test fun arrivalsPassesHowFarToReach() = runTest {
+        DefaultStationRepository(api, caller).arrivals("시청", line = "1호선", towards = "종각", reachSec = 660)
+        assertEquals(660, api.lastReach)
+        DefaultStationRepository(api, caller).arrivals("시청")
+        assertEquals(null, api.lastReach)
     }
 }

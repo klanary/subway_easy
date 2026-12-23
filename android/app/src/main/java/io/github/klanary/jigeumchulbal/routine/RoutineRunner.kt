@@ -6,7 +6,6 @@ import io.github.klanary.jigeumchulbal.session.AlertContent
 import io.github.klanary.jigeumchulbal.session.SessionController
 import io.github.klanary.jigeumchulbal.session.SessionEvent
 import io.github.klanary.jigeumchulbal.session.SessionNotifierPort
-import io.github.klanary.jigeumchulbal.session.SessionState
 import io.github.klanary.jigeumchulbal.session.StartResult
 import io.github.klanary.jigeumchulbal.session.WaitMode
 import io.github.klanary.jigeumchulbal.session.waitStartFromRoute
@@ -29,10 +28,6 @@ class RoutineRunner(
         val routine = routines.get(routineId) ?: return
         if (!routine.enabled) return
         routines.reschedule(routineId)
-        if (controller.state.value != SessionState.Idle) {
-            notifier.alert(AlertContent.RoutineSkipped)
-            return
-        }
         val route = runCatching { json.decodeFromString<RouteDto>(routine.routeJson) }.getOrNull()
         val start = route?.let(::waitStartFromRoute)
         if (route == null || start == null) {

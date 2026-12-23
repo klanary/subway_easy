@@ -202,6 +202,9 @@ object Copy {
     const val ROUTINE_PREVIEW = "이 시각에 타게 될 열차"
     const val ROUTINE_SAVE = "저장"
     const val MAKE_ROUTINE = "루틴으로 만들기"
+    const val ROUTINE_EXACT_ASK =
+        "루틴이 정한 시각에 저절로 시작되려면 '알람 및 리마인더'를 허용해 주세요. 허용하지 않으면 그 시각에 온 알림을 눌러야 시작돼요"
+    const val ROUTINE_EXACT_OFF = "'알람 및 리마인더'를 켜야 루틴이 시작돼요"
     const val DELETE_ROUTINE_ASK = "이 루틴을 지울까요?"
     const val LINEMAP_SOURCE = "노선도: 위키미디어 공용 Seoul_subway_linemap_ko.svg (퍼블릭 도메인, IRTC1015, 2025-06-29 판)"
 }

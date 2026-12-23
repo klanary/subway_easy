@@ -18,9 +18,6 @@ data class OngoingContent(
     val actions: List<SessionAction>,
 )
 
-/** 조회가 이만큼 연달아 실패하면 "연결 끊김"을 보인다(스펙 8.2). */
-private const val DISCONNECTED_AFTER_FAILURES = 3
-
 /** 진행 중 알림 문구(스펙 8.2~8.4). 세션이 없으면 null이다. */
 fun ongoingContent(state: SessionState, now: Long, exactAlarms: Boolean): OngoingContent? {
     val subText = if (exactAlarms) null else Copy.MAY_BE_LATE

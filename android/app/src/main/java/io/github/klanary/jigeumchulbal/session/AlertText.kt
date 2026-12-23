@@ -11,6 +11,8 @@ fun alertText(content: AlertContent): Pair<String, String> = when (content) {
     AlertContent.RoutineSkipped -> "루틴을 건너뛰었어요" to "진행 중인 통학 알림이 있어 루틴을 건너뛰었어요"
     AlertContent.RoutineFailed -> "루틴을 시작하지 못했어요" to "저장된 경로를 읽지 못했어요. 경로를 다시 골라 루틴을 만들어 주세요"
     AlertContent.ChosenMissed -> "고른 열차를 놓쳤어요" to "이미 타셨다면 무시하세요. 아니면 경로에서 다른 열차를 골라 다시 시작해 주세요"
+    is AlertContent.NotAlerted -> "통학 알림을 드리지 못했어요" to
+        (if (content.noData) "열차 정보를 받지 못했어요" else "기다리는 동안 맞출 열차를 찾지 못했어요") + ". 앱에서 열차를 확인해 주세요"
     AlertContent.TapToStart -> "통학 알림을 시작하려면 누르세요" to "앱을 열면 열차 정보를 받아 출발할 때를 알려 드려요"
 }
 

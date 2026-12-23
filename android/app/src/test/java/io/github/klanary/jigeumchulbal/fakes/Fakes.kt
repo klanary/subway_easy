@@ -72,7 +72,17 @@ class FakeStationRepository : StationRepository {
     /** [시각 선택] 60분 안 도착 조회(at)의 시각 기록. */
     val arrivalAtCalls = mutableListOf<Instant>()
 
-    override suspend fun arrivals(stationId: String, line: String?, towards: String?, at: Instant?): ApiResult<ArrivalsDto> {
+    /** 통학 알림이 물은 "이만큼 뒤까지"(초). 묻지 않으면 null. */
+    val reachCalls = mutableListOf<Int?>()
+
+    override suspend fun arrivals(
+        stationId: String,
+        line: String?,
+        towards: String?,
+        at: Instant?,
+        reachSec: Int?,
+    ): ApiResult<ArrivalsDto> {
+        reachCalls += reachSec
         if (at != null) arrivalAtCalls += at
         arrivalCalls += Triple(stationId, line, towards)
         if (arrivalsDelayMs > 0) delay(arrivalsDelayMs)

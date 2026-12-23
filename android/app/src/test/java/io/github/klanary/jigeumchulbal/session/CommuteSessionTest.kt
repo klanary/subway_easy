@@ -305,4 +305,82 @@ class CommuteSessionTest {
         val s = waitingFor(ChosenTrain("2201", departsAt = 880_000))
         assertNull((s.state as SessionState.Waiting).chosen)
     }
+
+    // --- 맞추던 열차의 예측이 당겨질 때(2026-12-23 조사: 30초 사이 30초 넘게 당겨진 일이 19%) ---
+
+    private fun train(no: String, sec: Int) = TrainDto("성수", sec, trainNo = no)
+
+    /** 걷기 420초 + 여유 60초. 처음 조회에서 500초 뒤 열차에 맞춘 세션. */
+    private fun waitingForTrainIn500() = waiting().also {
+        it.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 500), train("2103", 900)), 0))
+        now = 10_000
+    }
+
+    @Test fun trainThatMovesUpIntoTheMarginAlertsAtOnce() {
+        val s = waitingForTrainIn500()
+        val effects = s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 450), train("2103", 890)), now))
+        assertTrue(SessionEffect.Alert(AlertContent.LeaveNow(8, "성수")) in effects)
+        assertTrue(SessionEffect.CancelAlarm(AlarmId.PreBoarding) in effects) // 예약해 둔 알람이 한 번 더 울리지 않게
+        now = 40_000
+        assertEquals(listOf(SessionEffect.UpdateOngoing), s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 420), train("2103", 860)), now)))
+    }
+
+    @Test fun trainThatMovesUpIsFoundByTimeWhenItsNumberChanges() { // 시간표 번호와 실시간 번호가 다른 2호선
+        val s = waitingForTrainIn500()
+        val effects = s.handle(SessionEvent.ArrivalsUpdated(listOf(train("6101", 450), train("6103", 890)), now))
+        assertTrue(SessionEffect.Alert(AlertContent.LeaveNow(8, "성수")) in effects)
+    }
+
+    @Test fun trainThatCannotBeCaughtAnymoreGivesWayToTheNext() {
+        val s = waitingForTrainIn500()
+        val effects = s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 400), train("2103", 890)), now))
+        assertTrue(effects.none { it is SessionEffect.Alert })
+        assertTrue(SessionEffect.Schedule(AlarmId.PreBoarding, 420_000) in effects)
+    }
+
+    @Test fun trainThatWasAlreadyTooCloseIsNotTakenForTheWaitedOne() {
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 470), train("2103", 900)), 0)) // 900초 열차에 맞춘다
+        now = 10_000
+        val effects = s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 465), train("2103", 890)), now))
+        assertTrue(effects.none { it is SessionEffect.Alert })
+        assertTrue(SessionEffect.Schedule(AlarmId.PreBoarding, 420_000) in effects)
+    }
+
+    // --- 한 번도 알리지 못하고 끝날 때(2026-12-23 조사: 아무 말 없이 끝났다) ---
+
+    private fun CommuteSession.timeoutAlerts() =
+        handle(SessionEvent.Timeout).filterIsInstance<SessionEffect.Alert>().map { it.content }
+
+    @Test fun timeoutWithoutAnyArrivalsSaysSo() {
+        val s = waiting()
+        repeat(3) { s.handle(SessionEvent.ArrivalsFailed) }
+        assertEquals(listOf<AlertContent>(AlertContent.NotAlerted(noData = true)), s.timeoutAlerts())
+    }
+
+    @Test fun timeoutAfterTheConnectionDropsSaysSo() {
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(100)), 0))
+        repeat(3) { s.handle(SessionEvent.ArrivalsFailed) }
+        assertEquals(listOf<AlertContent>(AlertContent.NotAlerted(noData = true)), s.timeoutAlerts())
+    }
+
+    @Test fun timeoutWithoutACatchableTrainSaysSo() {
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(100)), 0))
+        assertEquals(listOf<AlertContent>(AlertContent.NotAlerted(noData = false)), s.timeoutAlerts())
+    }
+
+    @Test fun timeoutAfterAnAlertStaysQuiet() {
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(600)), 0))
+        now = 120_000
+        s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding))
+        now = 700_000
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(900)), now)) // 그 열차를 놓쳐 다음 열차에 맞춘다
+        assertEquals(emptyList<AlertContent>(), s.timeoutAlerts())
+    }
+
+    @Test fun cancellingStaysQuiet() =
+        assertTrue(waiting().handle(SessionEvent.Cancel).none { it is SessionEffect.Alert })
 }

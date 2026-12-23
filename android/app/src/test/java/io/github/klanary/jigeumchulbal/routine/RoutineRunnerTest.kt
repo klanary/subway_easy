@@ -11,6 +11,7 @@ import io.github.klanary.jigeumchulbal.session.SessionController
 import io.github.klanary.jigeumchulbal.session.SessionEvent
 import io.github.klanary.jigeumchulbal.session.SessionState
 import io.github.klanary.jigeumchulbal.session.WaitMode
+import io.github.klanary.jigeumchulbal.session.WaitTarget
 import java.time.DayOfWeek
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -41,6 +42,7 @@ class FakeRoutineRepository(vararg initial: RoutineEntity) : RoutineRepository {
         rescheduled += id
     }
     override suspend fun rescheduleAll() = Unit
+    override suspend fun rescheduleOnOpen() = Unit
 }
 
 class RoutineRunnerTest {
@@ -101,5 +103,39 @@ class RoutineRunnerTest {
         runner().run(7)
         assertEquals(SessionState.Idle, controller.state.value)
         assertEquals(listOf<AlertContent>(AlertContent.RoutineFailed), notifier.alerts)
+    }
+
+    // --- 앱이 강제로 꺼져 남은 세션(2026-12-23 조사: 앱을 열 때까지 날마다 루틴을 막았다) ---
+
+    /** 어제 저장된 세션을 앱이 꺼졌다가 루틴 알람으로 깨어난 컨트롤러가 이어받는다. */
+    private suspend fun nextDayAfter(event: SessionEvent): SessionController {
+        val store = testSessionStore()
+        SessionController(store, FakeAlarmScheduler(), FakeNotifier(), FakeLauncher()) { 0L }.start(event, inAppOnly = false)
+        t = 86_400_000L
+        return SessionController(store, FakeAlarmScheduler(), notifier, FakeLauncher()) { t }
+    }
+
+    private suspend fun assertRoutineStartsOn(next: SessionController) {
+        RoutineRunner(next, repo, notifier, flowOf(AppSettings()), json).run(7)
+        assertEquals(emptyList<AlertContent>(), notifier.alerts)
+        assertEquals(t, (next.state.value as SessionState.Waiting).startedAt)
+    }
+
+    @Test fun yesterdaysUnfinishedWaitDoesNotBlockTheRoutine() = runTest {
+        val target = WaitTarget("홍대입구", "홍대입구", "2호선", "합정", null)
+        assertRoutineStartsOn(nextDayAfter(SessionEvent.StartWaiting(target, WaitMode.DEPARTURE_TIMING, null, 300, AppSettings())))
+    }
+
+    @Test fun yesterdaysUnfinishedRideDoesNotBlockTheRoutine() = runTest {
+        assertRoutineStartsOn(nextDayAfter(SessionEvent.StartRiding(specRoute(), AppSettings())))
+    }
+
+    @Test fun waitStillInProgressAfterRestartIsNotReplaced() = runTest {
+        val target = WaitTarget("홍대입구", "홍대입구", "2호선", "합정", null)
+        val next = nextDayAfter(SessionEvent.StartWaiting(target, WaitMode.DEPARTURE_TIMING, null, 300, AppSettings()))
+        t = 600_000L // 10분 뒤: 아직 기다리는 중이다
+        RoutineRunner(next, repo, notifier, flowOf(AppSettings()), json).run(7)
+        assertEquals(listOf<AlertContent>(AlertContent.RoutineSkipped), notifier.alerts)
+        assertEquals(0L, (next.state.value as SessionState.Waiting).startedAt)
     }
 }

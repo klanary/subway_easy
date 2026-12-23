@@ -45,4 +45,15 @@ class AlertTextTest {
         "고른 열차를 놓쳤어요" to "이미 타셨다면 무시하세요. 아니면 경로에서 다른 열차를 골라 다시 시작해 주세요",
         alertText(AlertContent.ChosenMissed),
     )
+
+    @Test fun notAlertedTellsWhy() {
+        assertEquals(
+            "통학 알림을 드리지 못했어요" to "열차 정보를 받지 못했어요. 앱에서 열차를 확인해 주세요",
+            alertText(AlertContent.NotAlerted(noData = true)),
+        )
+        assertEquals(
+            "통학 알림을 드리지 못했어요" to "기다리는 동안 맞출 열차를 찾지 못했어요. 앱에서 열차를 확인해 주세요",
+            alertText(AlertContent.NotAlerted(noData = false)),
+        )
+    }
 }

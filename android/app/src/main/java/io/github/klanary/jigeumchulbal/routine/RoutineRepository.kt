@@ -27,7 +27,16 @@ interface RoutineRepository {
 
     /** 재부팅·앱 업데이트·시간 변경 때 켜진 루틴을 모두 다시 예약한다. */
     suspend fun rescheduleAll()
+
+    /**
+     * 앱을 열 때 부른다. 강제 중지되거나 새 폰으로 복원되면 켜져 보여도 알람이 없어 다시 건다.
+     * 방금 울릴 때가 된 루틴은 그대로 둔다: 정확한 알람 권한이 없으면 아직 안 울린 오늘 알람일 수 있다.
+     */
+    suspend fun rescheduleOnOpen()
 }
+
+/** 정확하지 않은 알람이 늦게 울릴 수 있다고 보는 시간. */
+private const val LATE_ALARM_MIN = 30L
 
 class DefaultRoutineRepository(
     private val dao: RoutineDao,
@@ -60,6 +69,14 @@ class DefaultRoutineRepository(
 
     override suspend fun rescheduleAll() {
         dao.all().forEach(::apply)
+    }
+
+    override suspend fun rescheduleOnOpen() {
+        val now = now()
+        dao.all().forEach { routine ->
+            val due = nextOccurrence(routine.days, routine.minuteOfDay, now.minusMinutes(LATE_ALARM_MIN))
+            if (!routine.enabled || due == null || due.isAfter(now)) apply(routine)
+        }
     }
 
     private fun apply(routine: RoutineEntity) {

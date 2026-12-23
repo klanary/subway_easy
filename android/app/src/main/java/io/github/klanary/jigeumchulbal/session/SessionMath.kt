@@ -15,10 +15,21 @@ private const val SECOND_MS = 1_000L
 /**
  * 출발 타이밍(⑦): 역까지 걸어가는 시간([travelSec])과 여유([marginSec])를 더해도 탈 수 있는 첫 열차.
  * 그 열차에 맞추려면 "지금 출발해야 하는 시각"에 알린다. 탈 수 있는 열차가 없으면 null.
+ *
+ * [previous]는 아직 알리지 않은 지난 계획이다. 그 열차의 예측이 당겨져 여유가 모자라도 지금 나서면 탈 수 있으면
+ * 다음 열차로 넘어가지 않고 그 열차로 정한다. 이때 알릴 시각은 이미 지난 때다.
  */
-fun departurePlan(trains: List<TrainDto>, receivedAt: Long, travelSec: Int, marginSec: Int): TrainPlan? {
-    val train = trains.withRemaining().firstOrNull { (_, sec) -> sec >= travelSec + marginSec } ?: return null
-    val (dto, sec) = train
+fun departurePlan(
+    trains: List<TrainDto>,
+    receivedAt: Long,
+    travelSec: Int,
+    marginSec: Int,
+    previous: TrainPlan? = null,
+): TrainPlan? {
+    val coming = trains.withRemaining()
+    val movedUp = previous?.let { coming.sameTrain(it, receivedAt) }
+        ?.takeIf { (_, sec) -> sec >= travelSec && sec < travelSec + marginSec }
+    val (dto, sec) = movedUp ?: coming.firstOrNull { (_, sec) -> sec >= travelSec + marginSec } ?: return null
     return TrainPlan(
         alertAt = receivedAt + (sec - travelSec - marginSec) * SECOND_MS,
         trainArrivalAt = receivedAt + sec * SECOND_MS,
@@ -49,7 +60,7 @@ fun chosenPlan(trains: List<TrainDto>, receivedAt: Long, chosen: ChosenTrain, tr
  */
 private fun bareTrainNo(no: String?): String? = no?.filter(Char::isDigit)?.trimStart('0')?.ifEmpty { null }
 
-/** 고른 시각에서 이만큼 안에 오는 열차만 고른 열차로 본다. 2호선 본선은 평일 엿새 기록의 82~91%가 4분 안이다. */
+/** 고른 시각(맞추던 도착 시각)에서 이만큼 안에 오는 열차만 그 열차로 본다. 2호선 본선은 평일 엿새 기록의 82~91%가 4분 안이다. */
 private const val NEAR_MS = 4 * MINUTE_MS
 
 /**
@@ -101,6 +112,17 @@ fun minutesBeforePlan(trains: List<TrainDto>, receivedAt: Long, leadSec: Int, no
         destination = dto.destination,
         trainNo = dto.trainNo,
     )
+}
+
+/**
+ * [plan]의 열차를 새 목록에서 찾는다. 번호가 같으면 그 열차, 없으면 도착 시각이 가장 가까운 열차다.
+ * 시간표로 정한 열차가 실시간에 나타나면 번호가 다를 수 있다(2호선).
+ */
+private fun List<Pair<TrainDto, Int>>.sameTrain(plan: TrainPlan, receivedAt: Long): Pair<TrainDto, Int>? {
+    fun shift(sec: Int) = abs(receivedAt + sec * SECOND_MS - plan.trainArrivalAt)
+    val near = filter { (_, sec) -> shift(sec) <= NEAR_MS }
+    val key = bareTrainNo(plan.trainNo)
+    return near.firstOrNull { (dto, _) -> key != null && bareTrainNo(dto.trainNo) == key } ?: near.minByOrNull { (_, sec) -> shift(sec) }
 }
 
 private fun List<TrainDto>.withRemaining(): List<Pair<TrainDto, Int>> =

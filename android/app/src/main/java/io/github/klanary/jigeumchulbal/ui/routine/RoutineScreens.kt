@@ -8,6 +8,7 @@ import io.github.klanary.jigeumchulbal.ui.common.StateMessage
 import io.github.klanary.jigeumchulbal.ui.common.StateKind
 import androidx.compose.ui.draw.alpha
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.Context
@@ -50,21 +51,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
-import io.github.klanary.jigeumchulbal.App
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.RoutineRepository
 import io.github.klanary.jigeumchulbal.routine.dayBit
 import io.github.klanary.jigeumchulbal.routine.daysLabel
 import io.github.klanary.jigeumchulbal.routine.minuteLabel
+import io.github.klanary.jigeumchulbal.session.AndroidAlarmScheduler
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.appViewModel
 import io.github.klanary.jigeumchulbal.ui.settings.PermissionRow
@@ -100,6 +103,45 @@ fun rememberNotificationPermission(onResult: (Boolean) -> Unit): () -> Unit {
     }
 }
 
+/**
+ * 루틴을 저장하거나 켤 때 필요한 권한을 차례로 묻는다: 알림, 그다음 정확한 알람(알람 및 리마인더).
+ * Android 14부터는 새로 깔면 정확한 알람이 꺼져 있다. 그러면 정한 시각에 세션 서비스를 켤 수 없어 루틴이 저절로
+ * 시작하지 못한다. 허용하지 않아도 루틴은 저장하므로 [onResult]의 값은 알림 권한만 뜻한다.
+ */
+@Composable
+fun rememberRoutinePermission(onResult: (Boolean) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onResult(true) }
+    val askNotification = rememberNotificationPermission { granted ->
+        if (granted && !canScheduleExact(context)) asking = true else onResult(granted)
+    }
+    if (asking) {
+        val later = {
+            asking = false
+            onResult(true)
+        }
+        AlertDialog(
+            onDismissRequest = later,
+            text = { Text(Copy.ROUTINE_EXACT_ASK) },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    settings.launch(exactAlarmSettings(context))
+                }) { Text(Copy.OPEN_SETTINGS) }
+            },
+            dismissButton = { TextButton(onClick = later) { Text(Copy.LATER) } },
+        )
+    }
+    return askNotification
+}
+
+private fun canScheduleExact(context: Context): Boolean =
+    AndroidAlarmScheduler(context, context.getSystemService(AlarmManager::class.java)).canScheduleExact()
+
+private fun exactAlarmSettings(context: Context) =
+    permissionSettingsIntent(context, PermissionRow(Copy.PERMISSION_EXACT_ALARM, false))
+
 /** 루틴 등록·편집 화면(재설계 스펙 4.6). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -110,7 +152,7 @@ fun RoutineEditScreen(routineId: Long?, navController: NavController) {
         RoutineEditViewModel(routineId, draft, it.routineRepository, it.routeRepository, it.json)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val askPermission = rememberNotificationPermission { granted -> viewModel.save(granted) }
+    val askPermission = rememberRoutinePermission { granted -> viewModel.save(granted) }
     LaunchedEffect(state.saved, state.message) {
         if (state.saved && state.message == null) navController.popBackStack()
     }
@@ -256,7 +298,7 @@ class RoutineListViewModel(private val routines: RoutineRepository) : ViewModel(
 
 /**
  * 노선도 아래 패널의 [루틴] 탭(재설계 스펙 4.6): 알람 앱처럼 시각, 요일, "마포 → 공덕", 켜기·끄기. 길게 누르면 삭제.
- * 정확한 알람 권한이 없으면 위에 "알림이 늦을 수 있어요"와 [설정 열기].
+ * 정확한 알람 권한이 없으면 위에 그 권한이 필요하다는 안내와 [설정 열기].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -264,10 +306,14 @@ fun RoutineList(onEdit: (Long) -> Unit) {
     val context = LocalContext.current
     val viewModel = appViewModel { RoutineListViewModel(it.routineRepository) }
     val routines by viewModel.list.collectAsStateWithLifecycle()
-    val exact = (context.applicationContext as App).container.alarmScheduler.canScheduleExact()
+    var exact by remember { mutableStateOf(canScheduleExact(context)) }
+    LifecycleResumeEffect(Unit) {
+        exact = canScheduleExact(context) // "알람 및 리마인더" 설정에서 돌아오면 다시 읽는다
+        onPauseOrDispose {}
+    }
     var deleting by remember { mutableStateOf<RoutineEntity?>(null) }
     var enabling by remember { mutableStateOf<Long?>(null) }
-    val askPermission = rememberNotificationPermission { granted ->
+    val askPermission = rememberRoutinePermission { granted ->
         enabling?.let { id -> if (granted) viewModel.setEnabled(id, true) }
         enabling = null
     }
@@ -276,7 +322,7 @@ fun RoutineList(onEdit: (Long) -> Unit) {
         routines = routines,
         exactAlarm = exact,
         onOpenExactSettings = {
-            context.startActivity(permissionSettingsIntent(context, PermissionRow(Copy.PERMISSION_EXACT_ALARM, false)))
+            context.startActivity(exactAlarmSettings(context))
         },
         onEdit = onEdit,
         onDelete = { deleting = it },
@@ -319,7 +365,7 @@ internal fun RoutineListContent(
         if (!exactAlarm) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Copy.MAY_BE_LATE, Modifier.weight(1f))
+                    Text(Copy.ROUTINE_EXACT_OFF, Modifier.weight(1f))
                     TextButton(onClick = onOpenExactSettings) { Text(Copy.OPEN_SETTINGS) }
                 }
             }

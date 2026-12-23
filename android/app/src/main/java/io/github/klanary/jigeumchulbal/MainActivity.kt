@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity() {
         // 저장된 세션을 이어 간다(스펙 8.7). 프로세스가 죽었다가 화면 상태만 복원된 경우도 있어 매번 부른다.
         // 같은 알람은 같은 요청 코드로 덮어쓰고, 이미 도는 대기 서비스는 조회를 새로 시작하지 않는다.
         lifecycleScope.launch { (application as App).container.sessionController.restore(onBoot = false) }
+        // 강제 중지나 새 폰 복원으로 사라진 루틴 알람을 다시 건다.
+        lifecycleScope.launch { (application as App).container.routineRepository.rescheduleOnOpen() }
         // 화면 회전·프로세스 복원 때는 내비게이션 상태가 이미 복원되므로 다시 이동하지 않는다.
         if (savedInstanceState == null) handleIntent(intent)
         setContent {

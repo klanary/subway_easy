@@ -51,6 +51,7 @@ class SessionController(
     suspend fun start(event: SessionEvent, inAppOnly: Boolean, replaceExisting: Boolean = false): StartResult =
         atomically {
             ensureLoaded()
+            endIfOver()
             if (session.state != SessionState.Idle) {
                 if (!replaceExisting) return@atomically StartResult.ALREADY_RUNNING
                 apply(SessionEvent.Cancel) // 기존 세션의 알람·서비스는 기존 모드로 정리한다
@@ -100,6 +101,14 @@ class SessionController(
         val saved = store.load()
         session = CommuteSession(clock, saved)
         _state.value = saved
+    }
+
+    /** 앱이 꺼진 사이 기한이 지난 세션을 정리한다. 그대로 두면 앱을 열 때까지 다음 루틴이 모두 건너뛴다. */
+    private suspend fun endIfOver() {
+        val (restored, effects) = planRestore(session.state, clock(), onBoot = false)
+        if (restored != SessionState.Idle || session.state == SessionState.Idle) return
+        session = CommuteSession(clock, restored)
+        commit(effects)
     }
 
     private suspend fun apply(event: SessionEvent) = commit(session.handle(event))

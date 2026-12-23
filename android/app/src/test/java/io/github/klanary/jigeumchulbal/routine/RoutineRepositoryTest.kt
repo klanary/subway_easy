@@ -34,7 +34,7 @@ class RoutineRepositoryTest {
     private lateinit var db: AppDatabase
     private val scheduler = FakeRoutineScheduler()
     private val kst = ZoneId.of("Asia/Seoul")
-    private val now = ZonedDateTime.of(2026, 11, 13, 7, 0, 0, 0, kst) // 금요일
+    private var now = ZonedDateTime.of(2026, 11, 13, 7, 0, 0, 0, kst) // 금요일
     private lateinit var repo: RoutineRepository
 
     @Before fun setUp() {
@@ -84,5 +84,26 @@ class RoutineRepositoryTest {
         repo.rescheduleAll()
         assertEquals(setOf(a), scheduler.scheduled.keys)
         assertFalse(b in scheduler.scheduled)
+    }
+
+    // --- 앱을 열 때(강제 중지·새 폰 복원 뒤에는 켜져 보여도 알람이 없다) ---
+
+    @Test fun openingTheAppRestoresLostAlarms() = runTest {
+        val on = repo.save(routine())
+        repo.save(routine(enabled = false))
+        scheduler.scheduled.clear()
+        repo.rescheduleOnOpen()
+        assertEquals(mapOf(on to now.withHour(8).withMinute(10).toInstant().toEpochMilli()), scheduler.scheduled)
+    }
+
+    @Test fun openingTheAppKeepsAnAlarmThatIsRunningLate() = runTest { // 정확한 알람 권한이 없으면 몇 분 늦게 울린다
+        val id = repo.save(routine())
+        val today = scheduler.scheduled.getValue(id)
+        now = now.withHour(8).withMinute(12)
+        repo.rescheduleOnOpen()
+        assertEquals(today, scheduler.scheduled[id])
+        now = now.withMinute(41) // 30분이 지나면 다음 주로 다시 건다
+        repo.rescheduleOnOpen()
+        assertEquals(now.plusDays(7).withMinute(10).toInstant().toEpochMilli(), scheduler.scheduled[id])
     }
 }

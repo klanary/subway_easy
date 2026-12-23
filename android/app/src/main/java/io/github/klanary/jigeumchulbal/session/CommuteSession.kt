@@ -6,6 +6,9 @@ import io.github.klanary.jigeumchulbal.data.remote.TrainDto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** 조회가 이만큼 연달아 실패하면 연결이 끊긴 것으로 본다(스펙 8.2). */
+const val DISCONNECTED_AFTER_FAILURES = 3
+
 /** 세션 상태(스펙 8.1). 바뀔 때마다 DataStore에 JSON으로 저장해 앱 재시작·재부팅 뒤 복원한다(8.7). */
 @Serializable
 sealed interface SessionState {
@@ -39,7 +42,12 @@ sealed interface SessionState {
         val alightAlerts: Boolean = false,
         /** 경로 상세에서 고른 첫 열차. 있으면 그 열차에만 맞추고, 놓치면 알린 뒤 끝낸다. 예전 저장분은 null. */
         val chosen: ChosenTrain? = null,
-    ) : SessionState
+        /** 출발(도착 N분 전) 알림을 한 번이라도 울렸는지. 못 울리고 끝나면 그렇다고 알린다. 예전 저장분은 false. */
+        val alerted: Boolean = false,
+    ) : SessionState {
+        /** 열차 정보를 받지 못하고 있는지: 첫 응답도 없거나 잇달아 실패했다(스펙 8.2). */
+        val disconnected: Boolean get() = updatedAt == null || failures >= DISCONNECTED_AFTER_FAILURES
+    }
 
     /**
      * 하차 알림(⑤): 하차·환승 지점마다 알람을 걸어 두고, 울릴 때마다 다음 지점으로 넘어간다.
@@ -125,6 +133,9 @@ sealed interface AlertContent {
 
     /** "고른 열차를 놓쳤어요"(열차 고르기 설계 §5.4): 다음 열차로 넘어가지 않고 세션을 끝낸다. */
     data object ChosenMissed : AlertContent
+
+    /** 기다리는 시간이 끝날 때까지 한 번도 알리지 못했다. [noData]: 열차 정보를 받지 못해서인지. */
+    data class NotAlerted(val noData: Boolean) : AlertContent
 }
 
 enum class EndReason { CANCELLED, TIMEOUT, ARRIVED, BOARDED_AT_STATION, INTERRUPTED, MISSED_CHOSEN }
@@ -211,19 +222,27 @@ class CommuteSession(
             is SessionEvent.AlarmFired -> {
                 val plan = current.plan
                 if (event.id != AlarmId.PreBoarding || plan == null) return emptyList()
-                state = current.copy(lockedUntil = plan.trainArrivalAt + MISS_GRACE_MS)
-                val minutes = ceilDiv(plan.trainArrivalAt - now, MINUTE_MS).coerceAtLeast(0)
-                val content = when (current.mode) {
-                    WaitMode.DEPARTURE_TIMING -> AlertContent.LeaveNow(minutes, plan.destination)
-                    WaitMode.MINUTES_BEFORE -> AlertContent.TrainSoon(minutes, plan.destination)
-                }
-                listOf(SessionEffect.Alert(content), SessionEffect.UpdateOngoing)
+                alertBoarding(current, plan, now)
             }
             SessionEvent.Boarded -> board(current, now)
-            SessionEvent.Timeout -> end(EndReason.TIMEOUT, stopService = true)
+            SessionEvent.Timeout -> {
+                val missed = if (current.alerted) emptyList() else listOf(SessionEffect.Alert(AlertContent.NotAlerted(current.disconnected)))
+                missed + end(EndReason.TIMEOUT, stopService = true)
+            }
             SessionEvent.Cancel -> end(EndReason.CANCELLED, stopService = true)
             else -> emptyList()
         }
+    }
+
+    /** 출발(또는 도착 N분 전) 알림을 울리고, 그 열차가 지나갈 때까지 계획을 잠근다. */
+    private fun alertBoarding(current: SessionState.Waiting, plan: TrainPlan, now: Long): List<SessionEffect> {
+        state = current.copy(lockedUntil = plan.trainArrivalAt + MISS_GRACE_MS, alerted = true)
+        val minutes = ceilDiv(plan.trainArrivalAt - now, MINUTE_MS).coerceAtLeast(0)
+        val content = when (current.mode) {
+            WaitMode.DEPARTURE_TIMING -> AlertContent.LeaveNow(minutes, plan.destination)
+            WaitMode.MINUTES_BEFORE -> AlertContent.TrainSoon(minutes, plan.destination)
+        }
+        return listOf(SessionEffect.Alert(content), SessionEffect.UpdateOngoing)
     }
 
     /**
@@ -253,10 +272,18 @@ class CommuteSession(
             return listOf(SessionEffect.UpdateOngoing)
         }
         val plan = when (current.mode) {
-            WaitMode.DEPARTURE_TIMING -> departurePlan(event.trains, event.receivedAt, current.travelSec, current.marginSec)
+            WaitMode.DEPARTURE_TIMING -> departurePlan(
+                event.trains, event.receivedAt, current.travelSec, current.marginSec,
+                previous = current.plan.takeIf { locked == null },
+            )
             WaitMode.MINUTES_BEFORE -> minutesBeforePlan(event.trains, event.receivedAt, current.leadSec, now)
         }
-        state = refreshed.copy(plan = plan, lockedUntil = null)
+        val next = refreshed.copy(plan = plan, lockedUntil = null)
+        state = next
+        if (current.mode == WaitMode.DEPARTURE_TIMING && plan != null && plan.alertAt < event.receivedAt) {
+            // 맞추던 열차가 당겨져 나설 때가 지났다: 다음 조회나 알람을 기다리지 않고 바로 알린다.
+            return listOf(SessionEffect.CancelAlarm(AlarmId.PreBoarding)) + alertBoarding(next, plan, now)
+        }
         return buildList {
             if (plan == null) {
                 add(SessionEffect.CancelAlarm(AlarmId.PreBoarding)) // 탈 수 있는 열차가 없다(막차 이후 등)

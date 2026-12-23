@@ -55,7 +55,7 @@ class WaitingPollerTest {
 
     @Test fun fetchesTheWaitedTarget() = runTest {
         val asked = mutableListOf<WaitTarget>()
-        val job = launch { WaitingPoller({ asked += it; ok }, {}, { waiting }, { currentTime }).run() }
+        val job = launch { WaitingPoller({ asked += it.target; ok }, {}, { waiting }, { currentTime }).run() }
         runCurrent()
         job.cancel()
         assertEquals(listOf(target), asked)

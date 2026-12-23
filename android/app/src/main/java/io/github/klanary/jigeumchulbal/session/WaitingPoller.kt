@@ -10,7 +10,7 @@ import kotlinx.coroutines.delay
  * 안드로이드에 의존하지 않아 가상 시간으로 테스트한다. 대기 서비스와 앱 안 모드(Task 8)가 함께 쓴다.
  */
 class WaitingPoller(
-    private val fetch: suspend (WaitTarget) -> ApiResult<ArrivalsDto>,
+    private val fetch: suspend (SessionState.Waiting) -> ApiResult<ArrivalsDto>,
     private val dispatch: suspend (SessionEvent) -> Unit,
     private val state: () -> SessionState,
     private val clock: () -> Long,
@@ -23,7 +23,7 @@ class WaitingPoller(
                 dispatch(SessionEvent.Timeout)
                 return
             }
-            when (val result = fetch(waiting.target)) {
+            when (val result = fetch(waiting)) {
                 is ApiResult.Ok -> {
                     val trains = pickGroup(result.value.groups, waiting.target)?.trains ?: emptyList()
                     dispatch(SessionEvent.ArrivalsUpdated(trains, clock()))

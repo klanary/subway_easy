@@ -44,7 +44,7 @@ def test_daytime_uses_today_only():
 
 
 def test_departures_sorted_after_time(real_rows):
-    trains = departures(real_rows, "2524", date(2026, 11, 13), AFTER_8, 4)
+    trains = departures(real_rows, "2524", date(2026, 11, 13), AFTER_8, 4, line="5호선")
     assert len(trains) == 4
     assert [t.departs_at for t in trains] == sorted(t.departs_at for t in trains)
     assert all(t.departs_at >= AFTER_8 for t in trains)
@@ -53,14 +53,21 @@ def test_departures_sorted_after_time(real_rows):
 
 def test_departures_after_midnight_from_previous_day(real_rows):
     after = datetime(2026, 11, 14, 0, 10, tzinfo=KST)
-    trains = departures(real_rows, "2524", date(2026, 11, 13), after, 4)
+    trains = departures(real_rows, "2524", date(2026, 11, 13), after, 4, line="5호선")
     assert trains and trains[0].departs_at.day == 14 and trains[0].departs_at.hour == 0
 
 
 def test_departures_skip_terminating(real_rows):
     rows = [{**real_rows[0], "DESTSTATION": "2524"}, {**real_rows[1], "LEFTTIME": "00:00:00"}]
     assert (
-        departures(rows, "2524", date(2026, 11, 13), datetime(2026, 11, 13, 0, 0, tzinfo=KST), 4)
+        departures(
+            rows,
+            "2524",
+            date(2026, 11, 13),
+            datetime(2026, 11, 13, 0, 0, tzinfo=KST),
+            4,
+            line="5호선",
+        )
         == []
     )
 
@@ -68,7 +75,7 @@ def test_departures_skip_terminating(real_rows):
 def test_express_flag(real_rows):
     rows = [{**real_rows[0], "EXPRESS_YN": "D"}, {**real_rows[1], "EXPRESS_YN": "G"}]
     trains = departures(
-        rows, "2524", date(2026, 11, 13), datetime(2026, 11, 13, 0, 0, tzinfo=KST), 4
+        rows, "2524", date(2026, 11, 13), datetime(2026, 11, 13, 0, 0, tzinfo=KST), 4, line="5호선"
     )
     assert [t.is_express for t in trains] == [True, False]
 
@@ -80,5 +87,19 @@ def test_loop_train_that_starts_here_is_not_a_terminating_train(real_rows):
         {**base, "ORIGINSTATION": "0211", "TRAIN_NO": "2101"},
         {**base, "ORIGINSTATION": "0219", "TRAIN_NO": "2001"},
     ]
-    trains = departures(rows, "0211", date(2026, 11, 13), AFTER_8, 4)
+    trains = departures(rows, "0211", date(2026, 11, 13), AFTER_8, 4, line="2호선")
     assert [t.train_no for t in trains] == ["2101"]
+
+
+def test_line_4_express_is_known_by_its_train_number():
+    # 공식 시간표는 4호선 급행도 일반(G)으로 준다. 평일 일곱 대(K4401~K4408)만 역을 건너뛴다.
+    # 1호선에도 K44로 시작하는 번호가 있지만 그쪽은 표시가 맞게 온다.
+    def express(line, train_no, flag="G"):
+        row = {"LEFTTIME": "08:10:00", "TRAIN_NO": train_no, "EXPRESS_YN": flag}
+        (train,) = departures([row], "0433", date(2026, 11, 13), AFTER_8, 1, line=line)
+        return train.is_express
+
+    assert express("4호선", "K4408") is True
+    assert express("4호선", "K4310") is False
+    assert express("1호선", "K4408") is False
+    assert express("9호선", "9501", flag="D") is True

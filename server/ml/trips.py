@@ -24,7 +24,7 @@ from pathlib import Path
 
 from app.services.geo import haversine_m
 from app.services.measured import direction_code, direction_name
-from app.services.timetable import OFFICIAL_LINES
+from app.services.timetable import OFFICIAL_LINES, is_express_row
 
 KIND, VERSION = "trips-server", 1
 TRIP_GAP_SEC = 1_800  # 정차 사이가 이만큼 비면 같은 번호라도 다른 운행(역 사이는 길어야 몇 분)
@@ -124,7 +124,7 @@ def _official(cache_dir: Path, stations_db: Path) -> list[_Trip]:
                 continue
             arr = dep if arr is None else arr
             dep = arr if dep is None else dep
-            express = 1 if r.get("EXPRESS_YN") == "D" else 0
+            express = int(is_express_row(line, r))
             key = (int(week), line, direction, str(r.get("TRAIN_NO") or ""))
             groups[key].append((arr, dep, station_id, express, r.get("SUBWAYENAME") or None))
     trips: list[_Trip] = []

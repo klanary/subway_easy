@@ -1,6 +1,7 @@
 """VM 운행표(설계 2026-11-18 §5.1): 공식 시간표 캐시와 실측 결과물로 열차 운행을 만든다."""
 
 import json
+import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
@@ -454,3 +455,29 @@ def test_estimated_trips_also_take_the_fastest_ride():
     ((_, trip),) = find(data, "신분당선")
     t = trip[5]
     assert t[2] - t[1] >= 65 and t[4] - t[3] >= 65
+
+
+def test_line_4_express_trip_is_marked(tmp_path):
+    # 오이도 → 정왕. 공식 시간표의 급행 표시는 G(일반)다.
+    con = sqlite3.connect(STATIONS_DB)
+    codes = dict(
+        con.execute(
+            "SELECT station_id, station_cd FROM station_codes"
+            " WHERE line_name = '4호선' AND station_id IN ('오이도', '정왕')"
+        )
+    )
+    con.close()
+    cache = write_cache(
+        tmp_path,
+        {
+            f"{codes['오이도']}_1_1": [
+                row("K4402", "06:35:00", "06:35:00"), row("K4502", "06:45:00", "06:45:00"),
+            ],
+            f"{codes['정왕']}_1_1": [
+                row("K4402", "06:38:00", "06:38:30"), row("K4502", "06:48:00", "06:48:30"),
+            ],
+        },
+    )  # fmt: skip
+    data = build_trips(cache, STATIONS_DB, None, None, built_on=date(2026, 12, 23))
+    assert [t[1] for _, t in find(data, "4호선", "K4402")] == [1]
+    assert [t[1] for _, t in find(data, "4호선", "K4502")] == [0]

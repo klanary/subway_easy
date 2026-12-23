@@ -13,8 +13,20 @@ SERVICE_DAY_START_HOUR = 5
 EXPRESS_FLAGS = frozenset({"D"})  # 시간표 EXPRESS_YN: G 일반, D 급행(2026-11-12 9호선 확인)
 
 _KR_HOLIDAYS = holidays.country_holidays("KR")
+# 공식 시간표는 4호선 급행도 G로 준다. 평일 K4401~K4408 일곱 대만 여섯 역을 건너뛰므로(2026-12-23
+# 전체 운행에서 확인) 번호로 가린다. 1호선에도 K44로 시작하는 번호가 있어 호선을 함께 본다.
+EXPRESS_TRAIN_PREFIX = {"4호선": "K44"}
+
 # 서울시 시간표 API가 데이터를 주는 노선(2026-11-17 확인). 그 밖은 실측 시간표로 채운다.
 OFFICIAL_LINES = frozenset(f"{n}호선" for n in range(1, 10))
+
+
+def is_express_row(line: str, row: dict) -> bool:
+    """시간표 한 줄이 급행인가."""
+    prefix = EXPRESS_TRAIN_PREFIX.get(line)
+    return row.get("EXPRESS_YN") in EXPRESS_FLAGS or (
+        prefix is not None and str(row.get("TRAIN_NO") or "").startswith(prefix)
+    )
 
 
 def week_tag(day: date) -> int:
@@ -48,7 +60,13 @@ def parse_hms(value: str, service_day: date) -> datetime | None:
 
 
 def departures(
-    rows: list[dict], station_cd: str, service_day: date, after: datetime, count: int
+    rows: list[dict],
+    station_cd: str,
+    service_day: date,
+    after: datetime,
+    count: int,
+    *,
+    line: str,
 ) -> list[TimetableTrain]:
     """`after` 이후 그 역을 떠나는 열차 `count`대. 그 역에서 끝나는 열차는 뺀다.
 
@@ -67,7 +85,7 @@ def departures(
             TimetableTrain(
                 departs_at=departs_at,
                 destination=row.get("SUBWAYENAME") or None,
-                is_express=row.get("EXPRESS_YN") in EXPRESS_FLAGS,
+                is_express=is_express_row(line, row),
                 train_no=row.get("TRAIN_NO") or None,
             )
         )

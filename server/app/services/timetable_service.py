@@ -95,10 +95,10 @@ class TimetableService:
         code = self._index.station_code(station.id, line)
         if code is None:
             return [], "none"
-        return await self._official(code, tag, after, count)
+        return await self._official(line, code, tag, after, count)
 
     async def _official(
-        self, code: str, tag: int, after: datetime, count: int
+        self, line: str, code: str, tag: int, after: datetime, count: int
     ) -> tuple[list[TimetableTrain], str]:
         days = service_days(after)
         results = await asyncio.gather(
@@ -116,7 +116,7 @@ class TimetableService:
                 raise result
             rows, status = result
             statuses.append(status)
-            found.extend(departures(rows, code, day, after, count))
+            found.extend(departures(rows, code, day, after, count, line=line))
         if not statuses:
             raise failures[0]
         if len(found) < count:
@@ -128,7 +128,7 @@ class TimetableService:
                 pass
             else:
                 statuses.append(status)
-                found.extend(departures(rows, code, next_day, after, count))
+                found.extend(departures(rows, code, next_day, after, count, line=line))
         found.sort(key=lambda t: t.departs_at)
         status = "hit" if all(s == "hit" for s in statuses) else "miss"
         return found[:count], status

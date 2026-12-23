@@ -24,7 +24,7 @@ from pathlib import Path
 
 from app.services.geo import haversine_m
 from app.services.measured import direction_code, direction_name
-from app.services.timetable import OFFICIAL_LINES, is_express_row
+from app.services.timetable import OFFICIAL_LINES, is_express_row, is_stray_row
 
 KIND, VERSION = "trips-server", 1
 TRIP_GAP_SEC = 1_800  # 정차 사이가 이만큼 비면 같은 번호라도 다른 운행(역 사이는 길어야 몇 분)
@@ -120,8 +120,10 @@ def _official(cache_dir: Path, stations_db: Path) -> list[_Trip]:
         direction = direction_name(line, 0 if inout == "1" else 1)
         for r in json.loads(path.read_text(encoding="utf-8")):
             arr, dep = _secs(r.get("ARRIVETIME")), _secs(r.get("LEFTTIME"))
-            if arr is None and dep is None:
+            if (arr is None and dep is None) or is_stray_row(code, r):
                 continue
+            if arr is not None and dep is not None and arr - dep > TRIP_GAP_SEC:
+                arr = None  # 07:32:30에 떠나는데 도착이 "24:00:00"인 줄(4호선 K4310 안산)
             arr = dep if arr is None else arr
             dep = arr if dep is None else dep
             express = int(is_express_row(line, r))

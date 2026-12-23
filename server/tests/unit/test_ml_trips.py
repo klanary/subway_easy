@@ -481,3 +481,16 @@ def test_line_4_express_trip_is_marked(tmp_path):
     data = build_trips(cache, STATIONS_DB, None, None, built_on=date(2026, 12, 23))
     assert [t[1] for _, t in find(data, "4호선", "K4402")] == [1]
     assert [t[1] for _, t in find(data, "4호선", "K4502")] == [0]
+
+
+def test_midnight_typo_does_not_break_a_morning_trip(tmp_path):
+    # 공식 자료의 K4310: 안산(1759) 출발 07:32:30의 도착이 24:00:00이고, 안산 앞의 오이도(1762)에
+    # 24:00:00 출발 줄이 있다. 안산부터의 운행 하나만 남아야 한다.
+    ansan = row("K4310", "24:00:00", "07:32:30") | {"ORIGINSTATION": "1759"}
+    choji = row("K4310", "07:34:30", "07:35:00") | {"ORIGINSTATION": "1759"}
+    stray = row("K4310", "00:00:00", "24:00:00") | {"ORIGINSTATION": "1759"}
+    files = {"1762_1_1": [stray], "1759_1_1": [ansan], "1758_1_1": [choji]}
+    cache = write_cache(tmp_path, files)
+    data = build_trips(cache, STATIONS_DB, None, None, built_on=date(2026, 12, 23))
+    ((names, trip),) = find(data, "4호선", "K4310")
+    assert len(names) == 2 and trip[5] == [27150, 27150, 27270, 27300]

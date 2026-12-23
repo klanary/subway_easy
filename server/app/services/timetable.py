@@ -29,6 +29,19 @@ def is_express_row(line: str, row: dict) -> bool:
     )
 
 
+def is_stray_row(station_cd: str, row: dict) -> bool:
+    """그 열차가 서지 않는 역에 잘못 들어온 줄인가.
+
+    안산에서 아침에 떠나는 4호선 K4310이 그 앞 오이도에 "24:00:00" 출발로 들어 있다. 시작역이
+    아닌데 도착 시각이 없는 줄은 많지만, 출발이 꼭 24:00:00인 것은 이 한 줄뿐이다(2026-12-23).
+    """
+    return (
+        row.get("LEFTTIME") == "24:00:00"
+        and row.get("ARRIVETIME") == "00:00:00"
+        and row.get("ORIGINSTATION") not in (None, "", station_cd)
+    )
+
+
 def week_tag(day: date) -> int:
     """공휴일(대체공휴일·선거일 포함)·일요일 3, 토요일 2, 그 밖 1."""
     if day in _KR_HOLIDAYS or day.weekday() == 6:
@@ -76,7 +89,7 @@ def departures(
     for row in rows:
         left = row.get("LEFTTIME") or ""
         ends_here = row.get("DESTSTATION") == station_cd and row.get("ORIGINSTATION") != station_cd
-        if ends_here or left == "00:00:00":
+        if ends_here or left == "00:00:00" or is_stray_row(station_cd, row):
             continue
         departs_at = parse_hms(left, service_day)
         if departs_at is None or departs_at < after:

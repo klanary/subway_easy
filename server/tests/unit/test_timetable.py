@@ -103,3 +103,16 @@ def test_line_4_express_is_known_by_its_train_number():
     assert express("4호선", "K4310") is False
     assert express("1호선", "K4408") is False
     assert express("9호선", "9501", flag="D") is True
+
+
+def test_stray_row_at_a_station_before_the_origin_is_not_a_train():
+    # 안산(1759)에서 07:32:30에 떠나는 K4310이 오이도(1762) 시간표에 24:00:00 출발로 들어 있다.
+    stray = {"ARRIVETIME": "00:00:00", "LEFTTIME": "24:00:00", "TRAIN_NO": "K4310"}
+    night = datetime(2026, 11, 13, 23, 50, tzinfo=KST)
+
+    def trains(origin):
+        rows = [{**stray, "ORIGINSTATION": origin}]
+        return departures(rows, "1762", date(2026, 11, 13), night, 4, line="4호선")
+
+    assert trains("1759") == []
+    assert len(trains("1762")) == 1  # 정말 이 역에서 자정에 떠나는 열차는 남는다

@@ -39,11 +39,19 @@ git clone <저장소 주소> ~/subway_easy
 bash ~/subway_easy/server/ml/deploy/setup_vm.sh
 ```
 
-- 스크립트는 시간대를 KST로 맞추고, 가상 환경과 의존성을 깔고, `.env` 틀(키 이름 세 줄, 값은 비움)을 만들고, `systemd` 서비스와 백업 타이머를 등록한다.
+- 스크립트는 시간대를 KST로 맞추고, 스왑이 없으면 1GB를 만들고, 가상 환경과 의존성(`constraints.txt`에 적힌 버전)을 깔고, `.env` 틀(아래 표의 키 이름 여섯 줄, 값은 비움)을 만들고, `systemd` 서비스와 타이머를 모두 등록한다.
 - 키 확인은 `--once --any-hour`로 하므로 새벽(01:00~05:00)에 돌려도 바로 끝난다. 서비스는 그 시간에는 쉬다가 05:00에 수집을 시작한다.
 - 처음에는 키가 없으므로 "아직 키가 없어 수집기를 시작하지 않았습니다"에서 멈춘다. `nano ~/subway_easy/server/.env`로 `SEOUL_POSITION_API_KEY=` 뒤에 값을 넣고 **같은 스크립트를 다시 실행**하면, 한 바퀴 불러 확인한 뒤 수집기를 시작한다.
 - 스크립트는 키 값을 읽거나 출력하지 않는다(값이 있는 줄이 있는지만 본다). 여러 번 돌려도 된다.
 - PC에서 돌리던 수집은 VM을 시작하기 전에 멈춘다(§6).
+
+| `.env`의 이름 | 쓰는 곳 | 없으면 |
+|---|---|---|
+| `SEOUL_POSITION_API_KEY` | 수집기 | 수집을 시작하지 않는다 |
+| `SEOUL_SPARE_KEY_1`, `SEOUL_SPARE_KEY_2` | 수집기 예비 키 | 한도에 걸리면 자정까지 쉰다 |
+| `SEOUL_OPENAPI_KEY` | 공식 시간표 받기(01:30) | 새 시간표를 못 받는다 |
+| `GITHUB_RELEASE_TOKEN` | 내보내기(03:30, §4의 토큰 만들기) | 서버가 새 운행표를 못 받는다 |
+| `DISCORD_WEBHOOK_URL` | 실패·변경 알림 | 알림이 오지 않는다 |
 
 아래는 같은 일을 손으로 하는 순서다. 스크립트를 썼다면 §5(상태 확인)로 넘어간다.
 
@@ -57,16 +65,19 @@ sudo apt update && sudo apt install -y python3-venv git sqlite3
 git clone <저장소 주소> ~/subway_easy
 cd ~/subway_easy/server
 python3 -m venv .venv
-.venv/bin/pip install -e .
+.venv/bin/pip install -c constraints.txt -e .
 ```
 
-키를 넣는다. **값은 직접 입력한다.** 수집기에 필요한 것은 아래 세 줄뿐이고, 예비 키가 없으면 그 줄은 비워 둔다. 서버용 키(`SEOUL_REALTIME_API_KEY` 등)는 VM에 넣지 않는다.
+키를 넣는다. **값은 직접 입력한다.** 없는 예비 키는 비워 둔다. 이름마다 쓰는 곳은 위 표에 있다. 서버의 실시간 도착 키(`SEOUL_REALTIME_API_KEY`)는 VM에 넣지 않는다.
 
 ```bash
 cat > ~/subway_easy/server/.env <<'EOF'
 SEOUL_POSITION_API_KEY=
 SEOUL_SPARE_KEY_1=
 SEOUL_SPARE_KEY_2=
+SEOUL_OPENAPI_KEY=
+GITHUB_RELEASE_TOKEN=
+DISCORD_WEBHOOK_URL=
 EOF
 nano ~/subway_easy/server/.env     # 값을 채운다
 chmod 600 ~/subway_easy/server/.env
@@ -91,6 +102,7 @@ sqlite3 ml_data/collector.sqlite "SELECT COUNT(*) FROM events; SELECT * FROM key
 Description=지금출발 열차 위치 수집기
 After=network-online.target
 Wants=network-online.target
+OnFailure=subway-alert@%N.service
 
 [Service]
 User=ubuntu
@@ -114,6 +126,12 @@ journalctl -u subway-collector -n 50
 - 01:00~05:00에는 프로세스가 떠 있는 채로 쉰다(끄지 않는다).
 - 로그는 `journalctl`과 `server/ml_data/collector.log`(5MB씩 5개까지 돌려 씀) 두 곳에 남는다. 10분마다 요약 한 줄(호출, 오류, 새 이벤트 수)이 찍힌다.
 - 코드를 고친 뒤에는 `git pull && sudo systemctl restart subway-collector`.
+
+### 실패 알림
+
+작업은 실패하면 스스로 Discord로 알린다(`ml/alerts.py`). 메모리 한도로 강제로 꺼지거나 시작도 못 하면 스스로 알릴 수 없으므로, 모든 유닛의 `OnFailure=`가 `subway-alert@.service`(`python -m ml.unit_failed`)를 불러 대신 알린다. 작업이 이미 알린 실패는 다시 알리지 않고, 같은 작업은 6시간에 한 번만 알린다. 유닛 파일을 고친 뒤에는 `git pull`만으로 바뀌지 않는다. `setup_vm.sh`를 다시 돌린다(수집기가 잠깐 다시 뜬다).
+
+VM이 통째로 멈추면 이 알림도 멈춘다. 그래서 GitHub Actions의 `vm-watch`가 매일 08:17쯤 릴리스의 `manifest.json`을 보고, 26시간 넘게 새로 올라오지 않았으면 실패로 끝난다. GitHub가 메일로 알린다. 예약 실행은 `main` 브랜치에 있는 파일로만 돌고, 저장소에 60일 동안 활동이 없으면 GitHub가 끈다.
 
 ## 배포 서버 깨워 두기
 
@@ -143,6 +161,7 @@ sudo systemctl disable --now subway-server-keepalive.timer   # 끄기
 ```ini
 [Unit]
 Description=지금출발 수집 DB 백업
+OnFailure=subway-alert@%N.service
 
 [Service]
 Type=oneshot
@@ -185,7 +204,7 @@ VM이 지워지면 백업도 함께 사라진다. 하루치 파일은 한 번 �
 
 `setup_vm.sh`는 `subway-ml-nightly.timer`(매일 02:40)도 등록한다. 전날 하루치로 시간표 변경을 판단하고 실측 시간표를 다시 만든다. 처음에는 관찰 모드다. 자세한 내용과 기록 읽는 법은 `docs/ml/timetable-changes.md`.
 
-수집이 끊기면 다음 날 02:40에 Discord로 알린다(`collection_gaps`). 어제 자료가 통째로 없거나, 노선마다 지난 7일의 절반 넘는 날에 모으던 시간대의 정상 응답이 60건(기대의 절반)보다 적을 때다. 밤 작업 자체가 돌지 않으면 이 알림도 오지 않는다.
+수집이 끊기면 다음 날 02:40에 Discord로 알린다(`collection_gaps`). 어제 자료가 통째로 없거나, 노선마다 지난 7일의 절반 넘는 날에 모으던 시간대의 정상 응답이 60건(기대의 절반)보다 적을 때다. 실측 시간표의 `as_of`에는 자료가 있는 마지막 날을 적는다. 그래서 수집이 14일 넘게 멈추면 서버가 실측 시간표를 쓰지 않는다.
 
 ### 실측 결과물 내보내기 (매일 03:30, 2026-11-18)
 
@@ -230,6 +249,22 @@ sqlite3 ml_data/collector.sqlite "SELECT line, statn_id, statn_nm FROM station_m
 - 마지막 질의에 나오는 역은 우리 역 표와 잇지 못한 이름이다. `server/scripts/build_stations.py`의 `EXTRA_ALIASES`에 더하고 역 표를 다시 만든 뒤(`python -m scripts.build_stations data/raw/station_master.json data/stations.sqlite data/raw/station_info.json data/raw/realtime_directions.json`) 수집기를 다시 띄우면, 이미 쌓인 이벤트까지 이어진다. 2026-11-15에 다섯 개(성수종착, 세종왕릉, 한국항공대, 시우, 4.19 민주묘지)를 이렇게 더했다.
 - 다른 역에 **잘못 이어진** 줄도 같은 방법으로 고친다(2026-12-19). 수집기는 뜰 때마다 모든 역 연결(`station_map`)을 지금의 이름 찾기로 다시 맞추므로, 이름 찾기나 역 표를 고친 뒤 코드를 받고 수집기를 다시 띄우면 된다. 바꾼 줄은 로그에 `역을 다시 잇는다: 7호선 총신대입구(이수)(1007000736): 총신대입구 → 이수`처럼 남는다. 지금 찾지 못하는 이름은 이은 대로 둔다. 고칠 줄이 있을 때만 그동안 수집이 쉰다(이벤트 1,400만 줄에서 한 역의 이벤트를 찾는 데 14초쯤).
 - 1~9호선 역은 공식 시간표가 있으면 운행표에 들어간다. 받을 역은 역 연결이 아니라 역 코드 표에서 고르므로(2026-12-19), 역 코드 표에 역이 늘었을 때만 따로 받으면 된다. `nice -n 19 .venv/bin/python -m ml.b0`(`--refresh` 없이)는 캐시에 없는 역만 받는다. 이어서 `nice -n 19 .venv/bin/python -m ml.publish`를 돌리면 새 운행표가 올라간다.
+
+## VM을 잃었을 때 되살리기
+
+위에서부터 차례로 한다. 자료를 되살리지 않고 1~3만 해도 수집은 다시 시작된다. 못 모은 시간의 자료는 되살릴 수 없으므로 수집부터 시작한다. 이 순서를 새 VM에서 처음부터 끝까지 해 본 적은 아직 없다.
+
+1. **VM을 만든다.** §2의 표와 같은 크기, Ubuntu 24.04, SSH 키 접속만 연다.
+2. **설치한다.** `git clone <저장소 주소> ~/subway_easy` 뒤 `bash ~/subway_easy/server/ml/deploy/setup_vm.sh`. 스왑도 여기서 만들어진다(`swapon --show`로 확인).
+3. **키를 넣는다.** `nano ~/subway_easy/server/.env`로 §2 표의 여섯 이름을 채우고 같은 스크립트를 다시 돌린다. 값은 서울 열린데이터광장, GitHub 토큰, Discord 웹훅 화면에서 다시 받는다.
+4. **공식 시간표를 받는다.** `cd ~/subway_easy/server && nice -n 19 .venv/bin/python -m ml.b0`. 이것만 있어도 1~9호선 운행표를 만들 수 있다.
+5. **지난 자료를 되살린다**(VM 밖에 둔 백업이 있을 때만). 낮에 한다.
+   - 하루치 파일(`day-*.sqlite.gz`)은 `ml_data/backups/`에 넣고 `nice -n 19 .venv/bin/python -m ml.backup --restore ml_data/restored.sqlite`.
+   - 옛 방식의 백업(`collector-*.sqlite.gz`)은 DB 전체라 `gunzip -c`로 `ml_data/restored.sqlite`에 풀면 된다.
+   - `sudo systemctl stop subway-collector`로 멈추고, 새로 모은 `ml_data/collector.sqlite`(와 `-wal`, `-shm`)를 다른 이름으로 옮긴 뒤 `restored.sqlite`를 그 자리에 놓고 다시 켠다. 옮겨 둔 파일에는 새 VM이 그사이 모은 자료가 있다. 합치는 스크립트는 없다.
+   - `points.sqlite`(날마다 줄인 출발 기록)는 백업하지 않는다. 밤 작업은 많아야 14일 전까지만 다시 만들므로, 그 전의 관측은 실측 시간표에서 빠진다.
+6. **결과물을 만든다.** `sudo systemctl start subway-ml-nightly`가 끝난 뒤 `nice -n 19 .venv/bin/python -m ml.publish --rebuild`. 자료가 사흘보다 적으면 실측 시간표가 비므로, 되살린 자료가 없으면 `--rebuild`를 하지 말고 며칠 기다린다. 그동안 서버는 릴리스의 지난 결과를 쓴다. 그사이에는 `sudo systemctl disable --now subway-ml-publish.timer`로 내보내기를 멈춰 둔다(수·일에는 저절로 새로 만든다). 사흘치가 모이면 `enable --now`로 다시 켠다.
+7. **확인한다.** §5의 질의, `systemctl list-timers 'subway-*'`(타이머 다섯 개), 다음 날 아침 `journalctl -u subway-ml-nightly -n 20`. 옛 VM이 살아 있으면 그쪽 수집기를 끈다(같은 키로 두 배를 부르지 않게).
 
 ## 6. 개발 PC(Windows)에서 돌리기 — VM 준비 전의 대안
 

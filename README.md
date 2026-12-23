@@ -145,7 +145,7 @@ flowchart LR
 - **시간표 변경 감지.** 공식 시간표가 없는 노선은 관측이 사흘 이어서 달라졌을 때 알립니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
-- **테스트.** 서버와 수집기 1,000개, 앱 472개(2026-12-23). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
+- **테스트.** 서버와 수집기 1,039개, 앱 504개(2026-12-24). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
 - **작게 나눈 기록.** 구현 작업마다 설계 → 계획 → 테스트 먼저(TDD) → 학습 노트 순으로 남깁니다. → `docs/superpowers/`, `docs/learning/`
 
 **다음 열차를 어디서 채우나** — 방향마다, 앞 단계에 없을 때만 다음 단계로 넘어갑니다. 응답의 `source`가 어느 단계였는지 알려 줍니다.
@@ -209,7 +209,7 @@ stateDiagram-v2
 ```bash
 cd server
 python -m venv .venv
-.venv/Scripts/python -m pip install -e ".[dev]"   # macOS·Linux는 .venv/bin/python
+.venv/Scripts/python -m pip install -c constraints.txt -e ".[dev]"   # macOS·Linux는 .venv/bin/python
 cp .env.example .env                              # 키를 채운다(아래)
 .venv/Scripts/python -m pytest -q                 # 테스트: 키 없이 돈다(기록한 응답 사용)
 .venv/Scripts/python -m uvicorn app.main:app --reload
@@ -226,7 +226,7 @@ flowchart LR
     APP["에뮬레이터의 앱<br/>서버 주소는 10.0.2.2:8000"] -->|"10.0.2.2 = PC의 localhost"| SRV
 ```
 
-**안드로이드 앱**(Android Studio 또는 JDK + Android SDK)
+**안드로이드 앱**(Android Studio 또는 JDK 17 + Android SDK)
 
 ```bash
 cd android
@@ -258,7 +258,7 @@ subway_easy/
 │  ├─ gallery/              서울 열린데이터광장 활용 사례 신청 자료
 │  └─ learning/             학습 노트
 ├─ .github/
-│  ├─ workflows/            CI (server.yml, android.yml)
+│  ├─ workflows/            CI (server.yml, android.yml), VM 감시 (vm-watch.yml)
 │  └─ ISSUE_TEMPLATE/       버그 템플릿
 └─ render.yaml              서버 배포 설정(Render)
 ```

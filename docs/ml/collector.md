@@ -126,11 +126,17 @@ sudo systemctl disable --now subway-server-keepalive.timer   # 끄기
 
 ## 4. 매일 백업
 
-`python -m ml.backup`은 세 가지를 한다.
+`python -m ml.backup`은 두 가지를 한다.
 
-1. DB 전체를 `server/ml_data/backups/collector-YYYYMMDD.sqlite.gz`로 복사한다(날짜는 어제. 수집기가 돌고 있어도 된다).
-2. 백업 파일은 최근 7개만 남긴다(`--keep`).
-3. 수집 DB에서 14일보다 오래된 raw 응답을 지운다(`--raw-days`). `events`는 지우지 않는다. 지워진 raw는 그 전날들의 백업 파일에 남아 있다.
+1. 끝난 운행일(01:00부터 다음 날 01:00)마다 파일 하나를 `server/ml_data/backups/day-YYYYMMDD.sqlite.gz`로 만든다. 이미 있는 날은 건너뛴다. 그날의 이벤트와 원본 응답, 그리고 작은 표(`station_map`, `key_usage`) 전체가 들어 있다.
+2. 수집 DB에는 최근 14일만 남긴다(`--keep-days`). 지우기 직전에 하루치 파일을 풀어 DB와 줄마다 견준다. 파일이 깨졌거나 DB가 그 뒤에 바뀌었으면 다시 만들고, 그래도 다르면 지우지 않고 종료 코드 1로 끝난다(Discord로 알린다).
+
+- **14일이 지난 날은 하루치 파일이 VM에 있는 유일한 사본이다.** 스크립트는 이 파일을 지우지 않는다. VM 밖으로 옮긴 것을 확인한 뒤에만 사람이 지운다.
+- 밤 작업은 많아야 14일 전까지만 읽으므로(`nightly.CATCH_UP_DAYS`) 시간표 계산은 같다. 더 오래된 기록이 필요한 `recover_passes`, `evaluate`, `position_eval`에는 되살린 DB를 준다.
+- 되살리기: `python -m ml.backup --restore 새.sqlite`. 파일을 모두 모아 수집 DB 하나로 만든다. 이미 있는 파일에는 쓰지 않는다.
+- 지운 자리는 새 기록이 다시 쓴다. DB 파일은 더 커지지 않을 뿐 줄지는 않는다. 줄이려면 낮에 수집기를 잠깐 멈추고 `VACUUM`을 한 번 돌린다(DB만 한 빈 공간이 필요하다).
+
+12-23까지는 매일 DB 전체를 `collector-YYYYMMDD.sqlite.gz`로 복사하고 7개를 두었다. 하나가 1.3GB까지 커졌고, 만들 때마다 5GB쯤이 비어 있어야 해서 바꿨다. 새 스크립트는 옛 파일을 건드리지 않는다.
 
 `/etc/systemd/system/subway-collector-backup.service`:
 
@@ -167,19 +173,13 @@ systemctl list-timers subway-collector-backup.timer
 
 ### 백업을 VM 밖으로 옮기기 (사용자가 할 일)
 
-VM이 지워지면 백업도 함께 사라진다. 일주일에 한 번 이상 개발 PC로 가져온다. PC의 PowerShell에서:
-
-```powershell
-scp -i <개인 키 파일> "ubuntu@<VM 주소>:subway_easy/server/ml_data/backups/collector-*.sqlite.gz" "$HOME\subway-backups\"
-```
-
-- 백업은 최근 7개만 VM에 남으므로, 7일 안에 가져오지 않으면 그 사이 raw는 14일 보관 기간이 지난 뒤 사라진다(`events`는 수집 DB에 계속 남는다).
-- 가져온 파일은 `gzip -d` 또는 7-Zip으로 풀면 그대로 SQLite 파일이다. 분석 스크립트에 `--db <푼 파일>`로 넘긴다.
+VM이 지워지면 백업도 함께 사라진다. 하루치 파일은 한 번 만들면 거의 바뀌지 않으므로 PC에 없는 것만 가져오면 된다. 자동으로 옮길 곳은 아직 정하지 않았다. 12-23에 옛 방식의 백업 하나(11-16~12-22 전체)를 PC의 `~/subway-backups`로 받아 두었다.
 
 ### 디스크
 
-- 2026-11-15 일요일 낮 26분 실측으로 어림하면 하루에 수집 DB 약 140MB(그중 raw 약 45MB), gzip 백업 약 65MB다. 백업 7개면 약 0.5GB, raw를 14일만 두면 1년에 35GB쯤이다. 근거는 `docs/ml/2026-11-15-first-run-observations.md` §5.
-- `df -h`로 남은 공간을 가끔 본다. DB가 20GB를 넘으면 날짜별 Parquet로 옮기는 작업을 한다(이번 범위 밖).
+- 2026-12-22 백업(37일, 이벤트 1,578만 건)으로 PC에서 쟀다. 하루치 파일은 원본이 있는 날 48~55MB, 원본이 이미 지워진 옛날은 10~13MB이고, 37개를 합쳐 1.04GB다. 처음 한 번은 281초 걸렸다(VM은 더 느리다). 다시 돌리면 바로 끝난다.
+- 되살린 DB는 네 표 모두 원본과 줄마다 같았다. 최근 14일만 남긴 DB는 `VACUUM` 뒤 3.8GB에서 1.8GB가 됐다.
+- 하루치 파일은 하루 50MB쯤 늘어난다. `df -h`로 남은 공간을 가끔 보고, VM 밖으로 옮긴 옛 파일을 지운다.
 
 ### 밤 작업(시간표 변경 판단)
 
@@ -268,4 +268,4 @@ Register-ScheduledTask -TaskName "SubwayCollectorBackup" -Action $backup -Trigge
 | `위치 API 호출 실패: ConnectTimeout` | 네트워크 | 다음 주기에 다시 부른다. 계속되면 VM의 외부 접속을 확인한다 |
 | `위치 API 본문을 읽을 수 없음` | 서울시 서버 점검 | 기다린다. `key_usage.errors`에 세어진다 |
 | `역을 잇지 못함` | `station_map` | §5의 별칭 추가 |
-| 디스크가 찬다 | `du -sh ml_data` | 백업을 PC로 옮기고 `--keep`·`--raw-days`를 줄인다 |
+| 디스크가 찬다 | `du -sh ml_data` | 하루치 파일을 VM 밖으로 옮기고, 온전한지 확인한 뒤 VM에서 지운다 |

@@ -1,6 +1,7 @@
 [Unit]
 Description=지금출발 밤 작업(시간표 변경 판단, 실측 시간표 다시 만들기)
 After=subway-collector-backup.service
+OnFailure=subway-alert@%N.service
 
 [Service]
 Type=oneshot

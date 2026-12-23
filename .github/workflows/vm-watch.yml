@@ -1,0 +1,23 @@
+# VM이 통째로 멈추면 VM 안의 Discord 알림도 오지 않는다. 매일 아침 결과물이 올라왔는지 밖에서 본다.
+# 늦었으면 이 작업이 실패하고 GitHub가 메일로 알린다. 예약 실행은 main 브랜치의 파일로만 돌고,
+# 저장소에 60일 동안 활동이 없으면 GitHub가 끈다(Actions 탭에서 다시 켠다).
+name: vm-watch
+on:
+  schedule:
+    - cron: "17 23 * * *" # 08:17 KST. VM은 03:30에 올린다
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m scripts.check_release

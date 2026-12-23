@@ -32,9 +32,10 @@ def test_backup_runs_daily_at_0210_while_the_collector_rests():
 def test_no_unit_or_script_mentions_server_keys_or_contains_a_value():
     for path in DEPLOY.iterdir():
         text = path.read_text(encoding="utf-8")
-        assert "SEOUL_REALTIME_API_KEY" not in text and "SEOUL_OPENAPI_KEY" not in text
+        assert "SEOUL_REALTIME_API_KEY" not in text
         # 키 이름 뒤에는 값이 오지 않는다(빈 틀만 만든다).
-        assert not re.search(r"SEOUL_(POSITION_API_KEY|SPARE_KEY_[12])=\S", text), path.name
+        names = r"SEOUL_\w+|GITHUB_RELEASE_TOKEN|DISCORD_WEBHOOK_URL"
+        assert not re.search(rf"({names})=\S", text), path.name
 
 
 def test_setup_script_sets_timezone_fills_placeholders_and_waits_for_keys():
@@ -140,3 +141,23 @@ def test_setup_script_installs_the_keepalive_units():
     script = _read("setup_vm.sh")
     assert "subway-server-keepalive.service subway-server-keepalive.timer" in script
     assert "enable --quiet --now subway-server-keepalive.timer" in script
+
+
+def test_every_job_tells_when_it_fails():
+    # 메모리 한도로 강제 종료되면 작업이 스스로 알릴 수 없다. systemd가 대신 알린다.
+    jobs = [p for p in DEPLOY.glob("*.service") if "@" not in p.name]
+    assert len(jobs) == 6
+    for path in jobs:
+        head = path.read_text(encoding="utf-8").split("[Service]")[0]
+        assert "OnFailure=subway-alert@%N.service" in head, path.name
+    alert = _read("subway-alert@.service")
+    assert "-m ml.unit_failed %i" in alert and "Type=oneshot" in alert
+    assert "OnFailure" not in alert  # 알림이 실패해도 되풀이하지 않는다
+    assert "subway-alert@.service" in _read("setup_vm.sh")
+
+
+def test_setup_script_makes_swap_and_lists_every_key_name():
+    script = _read("setup_vm.sh")
+    assert "swapon --show" in script and "/swapfile" in script and "/etc/fstab" in script
+    for name in ("SEOUL_OPENAPI_KEY", "GITHUB_RELEASE_TOKEN", "DISCORD_WEBHOOK_URL"):
+        assert name in script

@@ -10,7 +10,7 @@ services:
     rootDir: server
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false # 시험을 마친 뒤 대시보드에서 [Manual Deploy]로 올린다
     envVars:
       - key: SEOUL_REALTIME_API_KEY
         sync: false

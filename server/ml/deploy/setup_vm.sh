@@ -6,8 +6,8 @@ set -euo pipefail
 #   git clone <저장소 주소> ~/subway_easy
 #   bash ~/subway_easy/server/ml/deploy/setup_vm.sh
 #
-# 하는 일: 시간대 KST, Python 가상 환경과 의존성, .env 틀(값은 넣지 않는다),
-#          systemd 서비스(수집기)와 타이머(매일 02:10 백업, 02:40 시간표 변경 판단) 등록.
+# 하는 일: 시간대 KST, 스왑 1GB(없을 때만), Python 가상 환경과 의존성, .env 틀(값은 넣지 않는다),
+#          systemd 서비스(수집기, 실패 알림)와 타이머(백업, 시간표 받기, 밤 작업, 내보내기, 깨우기) 등록.
 # 키 값은 이 스크립트가 다루지 않는다. .env에 직접 넣는다.
 
 SERVER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -15,6 +15,8 @@ RUN_USER="$(id -un)"
 ENV_FILE="$SERVER_DIR/.env"
 UNIT_DIR="/etc/systemd/system"
 KEY_NAMES=(SEOUL_POSITION_API_KEY SEOUL_SPARE_KEY_1 SEOUL_SPARE_KEY_2)
+# 수집에는 없어도 된다: 공식 시간표 받기, 결과물 내보내기, Discord 알림
+OTHER_NAMES=(SEOUL_OPENAPI_KEY GITHUB_RELEASE_TOKEN DISCORD_WEBHOOK_URL)
 
 echo "== 1/5 시간대와 패키지"
 sudo timedatectl set-timezone Asia/Seoul
@@ -27,23 +29,32 @@ if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
   exit 1
 fi
 
+# 메모리 1GB VM에서는 스왑이 없으면 밤 작업이 강제로 꺼질 수 있다.
+if [ -z "$(swapon --show --noheadings)" ]; then
+  [ -f /swapfile ] || sudo fallocate -l 1G /swapfile
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile > /dev/null
+  sudo swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
+fi
+
 echo "== 2/5 가상 환경과 의존성 ($SERVER_DIR)"
 cd "$SERVER_DIR"
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install --quiet --upgrade pip
-.venv/bin/pip install --quiet -e .
+.venv/bin/pip install --quiet -c constraints.txt -e .
 
 echo "== 3/5 .env 틀"
 if [ ! -f "$ENV_FILE" ]; then
   : > "$ENV_FILE"
 fi
 chmod 600 "$ENV_FILE"
-for name in "${KEY_NAMES[@]}"; do
+for name in "${KEY_NAMES[@]}" "${OTHER_NAMES[@]}"; do
   grep -q "^${name}=" "$ENV_FILE" || echo "${name}=" >> "$ENV_FILE"
 done
 
 echo "== 4/5 systemd 등록"
-for unit in subway-collector.service subway-collector-backup.service subway-collector-backup.timer \
+for unit in subway-alert@.service subway-collector.service subway-collector-backup.service subway-collector-backup.timer \
   subway-ml-nightly.service subway-ml-nightly.timer \
   subway-ml-official.service subway-ml-official.timer \
   subway-ml-publish.service subway-ml-publish.timer \
@@ -94,6 +105,7 @@ cat <<EOF
   백업:  systemctl list-timers subway-collector-backup.timer   ($SERVER_DIR/ml_data/backups)
   변경:  journalctl -u subway-ml-nightly -n 20   /   cat $SERVER_DIR/ml_data/changes.md
   공식:  journalctl -u subway-ml-official -n 20   (일반 인증키가 .env에 있어야 돈다)
-  내보내기: journalctl -u subway-ml-publish -n 20   (수·일 03:30, .env에 GITHUB_RELEASE_TOKEN이 있어야 돈다)
+  내보내기: journalctl -u subway-ml-publish -n 20   (매일 03:30, .env에 GITHUB_RELEASE_TOKEN이 있어야 돈다)
+  실패 알림: .env에 DISCORD_WEBHOOK_URL이 있어야 온다. 강제 종료는 subway-alert@가 알린다
   깨우기: journalctl -u subway-server-keepalive -n 20   (05:00~00:50, 10분마다)
 EOF

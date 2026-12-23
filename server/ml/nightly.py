@@ -280,6 +280,8 @@ def run_nightly(
         failed = failed or bool(failed_lines)
         artifact = _merge(parts, previous, failed_lines, as_of)
         annotate(artifact, state, as_of=as_of, enforce=enforce)
+        # 서버는 as_of가 오래되면 실측을 쓰지 않는다. 수집이 멈추면 이 날짜도 멈춰야 한다.
+        artifact["as_of"] = (store.last_day(as_of) or as_of).isoformat()
         names, ids = station_names(db), station_ids(db)
         artifact["stations"] = {
             f"{line}|{statn_id}": {"station_id": ids.get((line, statn_id)), "name": name}

@@ -541,3 +541,11 @@ def test_nightly_enforce_leaves_pass_line_alone(tmp_path):
         cells[enforce] = {k: v for k, v in artifact(paths)["cells"].items() if "|신분당선|" in k}
     assert len(cells[False]) == 3 and all(len(v) == 10 for v in cells[False].values())
     assert cells[True] == cells[False]
+
+
+def test_as_of_is_the_last_day_with_data(tmp_path, paths):
+    # 수집이 멈춰도 "어제"라고 적으면 서버의 14일 보호(measured_store.STALE_DAYS)가 움직이지 않는다.
+    db = make_db(tmp_path, [0] * 5)
+    late = DAYS[4] + timedelta(days=6)
+    assert run_nightly(db=db, today=late, **paths) == 0
+    assert artifact(paths)["as_of"] == DAYS[4].isoformat()

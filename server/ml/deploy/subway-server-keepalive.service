@@ -1,5 +1,6 @@
 [Unit]
 Description=지금출발 배포 서버 깨워 두기
+OnFailure=subway-alert@%N.service
 
 [Service]
 Type=oneshot

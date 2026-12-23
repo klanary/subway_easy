@@ -226,6 +226,13 @@ class PointStore:
         ).fetchone()
         return row is not None
 
+    def last_day(self, upto: date) -> date | None:
+        """`upto`까지 가운데 자료가 있는 마지막 날."""
+        (day,) = self._con.execute(
+            "SELECT MAX(service_date) FROM departures WHERE service_date <= ?", (upto.isoformat(),)
+        ).fetchone()
+        return date.fromisoformat(day) if day else None
+
     def all_lines(self) -> list[str]:
         return [line for (line,) in self._con.execute("SELECT DISTINCT line FROM departures")]
 

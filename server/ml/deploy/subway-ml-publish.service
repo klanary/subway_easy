@@ -1,6 +1,7 @@
 [Unit]
 Description=지금출발 실측 결과물 내보내기(GitHub 릴리스 measured-timetable)
 After=subway-ml-nightly.service
+OnFailure=subway-alert@%N.service
 
 [Service]
 Type=oneshot

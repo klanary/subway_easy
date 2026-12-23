@@ -2,6 +2,7 @@
 Description=지금출발 열차 위치 수집기
 After=network-online.target
 Wants=network-online.target
+OnFailure=subway-alert@%N.service
 
 [Service]
 User=@USER@

@@ -1,0 +1,10 @@
+# 실패한 유닛의 이름이 %i로 온다(다른 유닛들이 실패 때 부른다).
+[Unit]
+Description=지금출발 작업 실패 알림(%i)
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@SERVER_DIR@
+MemoryMax=100M
+ExecStart=@SERVER_DIR@/.venv/bin/python -m ml.unit_failed %i

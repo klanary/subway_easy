@@ -1,5 +1,6 @@
 [Unit]
 Description=지금출발 수집 DB 백업
+OnFailure=subway-alert@%N.service
 
 [Service]
 Type=oneshot

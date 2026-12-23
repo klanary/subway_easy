@@ -21,6 +21,8 @@ logger = logging.getLogger("ml.alerts")
 ENV_NAME = "DISCORD_WEBHOOK_URL"
 MAX_LEN = 2000  # Discord 메시지 한 개의 글자 수 한도
 TIMEOUT_SEC = 10.0
+# 작업이 스스로 알린 실행의 번호를 적어 두는 곳. `ml.unit_failed`가 같은 실패를 또 알리지 않는다.
+TOLD_DIR = Path("ml_data/alerted")
 
 Notify = Callable[[str], None]
 
@@ -96,11 +98,20 @@ def failure_text(job: str, unit: str, code: int) -> str:
     )
 
 
+def _mark_told(unit: str) -> None:
+    """systemd가 준 이번 실행의 번호를 남긴다. 손으로 돌리면 번호가 없어 남기지 않는다."""
+    invocation = os.environ.get("INVOCATION_ID")
+    if invocation:
+        TOLD_DIR.mkdir(parents=True, exist_ok=True)
+        (TOLD_DIR / unit).write_text(invocation, encoding="utf-8")
+
+
 def report_exit(code: int, notify: Notify | None, job: str, unit: str) -> int:
     """종료 코드가 0이 아니면 알리고, 코드는 그대로 돌려준다."""
     if code and notify is not None:
         try:
             notify(failure_text(job, unit, code))
+            _mark_told(unit)
         except Exception as e:
             logger.warning("알림 실패: %s", type(e).__name__)
     return code

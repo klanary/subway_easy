@@ -21,4 +21,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # Robolectric은 시험 도중 안드로이드 파일(약 200MB)을 Maven에서 직접 받는다. setup-gradle은 이것을
+      # 저장하지 않아, 받기에 실패하면 코드와 상관없이 시험이 깨졌다(2026-12-24).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/gradle/libs.versions.toml', 'android/app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-
       - run: ./gradlew testDebugUnitTest assembleDebug

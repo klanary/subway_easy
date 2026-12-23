@@ -9,7 +9,7 @@ import pytest
 from app.core.clock import KST
 from app.services.raptor import search
 from app.services.trips import TripsData
-from ml.trips import TRIP_GAP_SEC, build_trips
+from ml.trips import TRIP_GAP_SEC, build_trips, min_ride_sec
 
 STATIONS_DB = Path(__file__).parents[2] / "data" / "stations.sqlite"
 
@@ -392,3 +392,65 @@ def test_last_train_stops_at_its_own_destination():
         "정자": ["판교", "정자"],
     }
     assert {trip[4] for _, trip in runs} == {0}
+
+
+def gangnam(times, *, dest="광교", hops=None):
+    """신논현 → 강남 → 양재를 가는 신분당선 하행 한 대. 강남의 정차는 93초로 길게 재인다."""
+    names = {"S1": "신논현", "S2": "강남", "S3": "양재"}
+    b1 = {
+        "version": 2, "kind": "b1", "as_of": "2026-12-23", "modes": {"신분당선": "passes"},
+        "stations": {f"신분당선|{k}": {"station_id": v, "name": v} for k, v in names.items()},
+        "cells": {f"1|신분당선|1|{k}": [entry(t, "p1", dest=dest)] for k, t in times.items()},
+    }  # fmt: skip
+    b2 = {"version": 1, "kind": "b2", "hops": hops or {},
+          "dwell": {"신분당선|S2": {"median": 93}, "신분당선|S3": {"median": 90}}}  # fmt: skip
+    data = build_trips(None, STATIONS_DB, b1, b2, built_on=date(2026, 12, 23))
+    ((stops, trip),) = find(data, "신분당선")
+    return stops, trip[5]
+
+
+def test_min_ride_is_a_stop_to_stop_run_at_full_power():
+    assert min_ride_sec("신분당선", 0) == 0
+    assert 50 <= min_ride_sec("신분당선", 840) <= 55  # 신논현 → 강남. 최고 속도까지 못 올린다
+    assert min_ride_sec("신분당선", 5_000) > 5_000 / 34
+    assert min_ride_sec("GTX-A", 10_000) < min_ride_sec("신분당선", 10_000)
+
+
+def test_arrival_is_not_earlier_than_the_fastest_ride():
+    # 위치 API가 신분당선의 도착을 일찍 알려 정차가 길게 재인다. "출발 - 정차"가 앞 역 출발보다
+    # 이르거나, 역 사이를 몇 초에 달린 것이 된다. 출발은 맞으므로 도착만 늦춘다.
+    stops, t = gangnam({"S1": 28_800, "S2": 28_890, "S3": 29_100})
+    assert stops == ["신논현", "강남", "양재"]
+    assert 28_800 + 50 <= t[2] <= 28_800 + 55
+    assert (t[1], t[3], t[5]) == (28_800, 28_890, 29_100)
+    assert t[4] == 29_100 - 90  # 넉넉한 구간은 그대로 둔다
+
+
+def test_arrival_leaves_a_short_stop_and_never_precedes_the_previous_departure():
+    _, t = gangnam({"S1": 28_800, "S2": 28_860, "S3": 29_100})
+    assert t[2] == 28_860 - 15  # 가장 빠른 주행보다도 짧은 간격이면 짧게라도 서게 한다
+    _, t = gangnam({"S1": 28_800, "S2": 28_803, "S3": 29_100})
+    assert t[2] == 28_800
+
+
+def test_terminal_arrival_also_takes_the_fastest_ride():
+    # 종착역은 출발이 없어 "앞 역 도착 + 구간"으로 잇는다. 그 값이 앞 역 출발보다 이를 수 있다.
+    hops = {"신분당선|1|S2|S3|0": {"median": 100, "n": 9}}
+    _, t = gangnam({"S1": 28_800, "S2": 28_890}, dest="양재", hops=hops)
+    assert 28_890 + 65 <= t[4] <= 28_890 + 85 and t[4] == t[5]
+    # 구간이 넉넉하면 늦춘 도착이 아니라 관측된 도착(출발 - 정차)에서 잰다.
+    hops = {"신분당선|1|S2|S3|0": {"median": 240, "n": 9}}
+    _, t = gangnam({"S1": 28_800, "S2": 28_890}, dest="양재", hops=hops)
+    assert t[4] == 28_890 - 93 + 240
+
+
+def test_estimated_trips_also_take_the_fastest_ride():
+    b1 = {**B1, "cells": {"1|신분당선|1|S1": [entry(25_200, dest="양재시민의숲")]}}
+    b2 = slots_b2()
+    b2["dwell"] = {"신분당선|S2": {"median": 100}}
+    b2["hops"]["신분당선|1|S1|S2|0"] = {"median": 40, "n": 9}
+    b2["hops"]["신분당선|1|S2|S3|0"] = {"median": 110, "n": 9}
+    data = build_trips(None, STATIONS_DB, b1, b2, built_on=date(2026, 12, 23))
+    ((_, trip),) = find(data, "신분당선")
+    t = trip[5]
+    assert t[2] - t[1] >= 65 and t[4] - t[3] >= 65

@@ -4,7 +4,8 @@
   급행은 서는 역에만 행이 있으므로 자연히 서는 역만 남는다.
   같은 번호가 3시간 넘게 끊기면 운행을 나눈다.
   6호선 상행은 응암에서 번호를 바꿔 들어가는 순환까지 이어 붙인다(`_ride_into_loop`).
-- 실측(그 밖 노선): B1 칸을 열차 번호로 묶는다(도착 = 출발 − 그 역 평소 정차). 번호로 못 묶는 노선
+- 실측(그 밖 노선): B1 칸을 열차 번호로 묶는다(도착 = 출발 − 그 역 평소 정차. 다만 앞 역에서
+  가장 빨리 달려도 걸리는 시간보다 이르지 않게 한다, `min_ride_sec`). 번호로 못 묶는 노선
   (`slots`)은 첫 역 출발마다 B2 구간 중앙값을 이어 어림 운행을 만든다.
 - 결과는 같은 정차 순서를 가진 운행끼리 묶은 패턴 목록이다. 한 패턴 안의 운행은 첫 출발 순이고
   서로 앞지르지 않는다(RAPTOR가 기대하는 성질).
@@ -13,11 +14,12 @@
 """
 
 import json
+import math
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date
-from itertools import takewhile
+from itertools import pairwise, takewhile
 from pathlib import Path
 
 from app.services.geo import haversine_m
@@ -29,6 +31,12 @@ TRIP_GAP_SEC = 1_800  # 정차 사이가 이만큼 비면 같은 번호라도 �
 DEFAULT_DWELL_SEC = 30
 AVG_SPEED_MPS = 12.5  # 종착역 어림용 평균 속도(시속 45km, 정차 포함)
 MIN_HOP_SEC = 60
+# 가장 빠른 주행: 이만큼으로 올렸다가 같은 만큼으로 줄인다. 공식 시간표(1~9호선, 2026-12-23)에서
+# 이보다 빠른 구간은 1호선 1.4%뿐이고 나머지 호선에는 거의 없다. 1.0으로 하면 2호선도 4% 걸린다.
+MAX_ACCEL_MPS2 = 1.2
+TOP_SPEED_MPS = 33.0  # 시속 120km
+TOP_SPEED_BY_LINE = {"GTX-A": 50.0}  # 시속 180km
+MIN_DWELL_SEC = 15  # 도착을 늦출 때 남겨 두는 정차
 # 6호선 응암 순환(응암 → 역촌 → … → 구산 → 응암, 한 방향). 새절에서 온 상행 열차는 응암에서 번호를
 # 하행으로 바꿔 순환으로 들어가고 손님은 그대로 타고 간다. 공식 시간표는 그 출발을 응암 상행
 # 파일에 하행 번호로 둔다(2026-12-18 확인. 한 번호가 두 방향 파일에 다 나오는 곳은 여기뿐이다).
@@ -56,6 +64,14 @@ class _Trip:
     stops: list[_Stop]
     last_statn: str | None = None  # 실측 운행의 마지막 관측 역(statn_id). 종착역까지 잇는 데 쓴다
     last_board: int | None = None  # 이 위치 뒤의 정차에서는 내리기만 한다(6호선 응암 순환)
+
+
+def min_ride_sec(line: str, meters: float) -> int:
+    """`meters` 떨어진 두 역을 서서 출발해 서기까지 가장 빨리 달리는 시간."""
+    top = TOP_SPEED_BY_LINE.get(line, TOP_SPEED_MPS)
+    if meters < top * top / MAX_ACCEL_MPS2:
+        return round(2 * math.sqrt(meters / MAX_ACCEL_MPS2))
+    return round(meters / top + top / MAX_ACCEL_MPS2)
 
 
 def _secs(text: str | None) -> int | None:
@@ -191,6 +207,19 @@ def _measured(
     def dwell_of(line: str, statn: str) -> int:
         return int(round(dwell.get(f"{line}|{statn}", DEFAULT_DWELL_SEC)))
 
+    def arrival(line: str, previous: _Stop, station: str, arr: int, dep: int | None = None) -> int:
+        """어림한 도착(`arr`)을 앞 역 출발 + 가장 빠른 주행보다 이르지 않게 늦춘다.
+
+        위치 API가 도착을 일찍 알리는 노선(신분당선)은 정차가 길게 재여, "출발 - 정차"가 앞 역
+        출발보다도 이를 수 있다. 관측된 출발(`dep`)이 있으면 짧게라도 서 있게 한다.
+        """
+        a, b = coords.get(previous.station), coords.get(station)
+        ride = min_ride_sec(line, haversine_m(a[0], a[1], b[0], b[1])) if a and b else 0
+        earliest = previous.dep + ride
+        if dep is not None:
+            earliest = min(earliest, dep - MIN_DWELL_SEC)
+        return max(arr, earliest, previous.dep)
+
     numbered: dict[tuple, list[tuple]] = defaultdict(list)
     slots: dict[tuple, list[tuple]] = defaultdict(list)
     for key, entries in (b1.get("cells") or {}).items():
@@ -253,7 +282,10 @@ def _measured(
         if target is None or target == last_statn:
             return
         code = direction_code(trip.direction)
-        current, arr, added, seen = last_statn, trip.stops[-1].arr, [], {last_statn}
+        # B2 구간은 도착 → 도착이므로 늦추기 전의 도착(출발 - 정차)에서 잇는다.
+        previous = trip.stops[-1]
+        arr = previous.dep - dwell_of(trip.line, last_statn)
+        current, added, seen = last_statn, [], {last_statn}
         while current != target:
             step = next_of.get((trip.line, code, current))
             if step is None:
@@ -279,7 +311,9 @@ def _measured(
                 return
             seen.add(current)
             arr += int(round(took))
-            added.append(_Stop(station, arr, arr + dwell_of(trip.line, current)))
+            at = arrival(trip.line, previous, station, arr)
+            previous = _Stop(station, at, at + dwell_of(trip.line, current))
+            added.append(previous)
         added[-1].dep = added[-1].arr  # 종착역은 떠나지 않는다
         trip.stops.extend(added)
 
@@ -299,6 +333,8 @@ def _measured(
         if run:
             trips.append(_measured_trip(day_type, line, direction, train_no, run, our_id, dwell_of))
     for trip in trips:
+        for before, stop in pairwise(trip.stops):
+            stop.arr = arrival(trip.line, before, stop.station, stop.arr, stop.dep)
         to_terminal(trip, trip.last_statn)
 
     # 번호로 못 묶는 노선: 들어오는 구간이 없는 역(첫 역)의 출발마다 구간을 이어 간다.
@@ -330,6 +366,7 @@ def _measured(
                     arr = secs + int(round(back)) - dwell_of(line, current)
                 else:
                     arr = stops[-1].arr + int(round(took))
+                arr = arrival(line, stops[-1], our_id(line, current) or "", arr)
             if len(stops) >= 2:
                 trips.append(_Trip(line, direction, day_type, None, express, dest, 1, 1, stops))
     return [t for t in trips if len(t.stops) >= 2]

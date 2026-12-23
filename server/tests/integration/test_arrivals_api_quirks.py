@@ -832,3 +832,28 @@ async def test_right_row_shows_when_the_newer_row_ends_too_early(client, respx_m
     right["recptnDt"] = (NOW - timedelta(seconds=70)).strftime("%Y-%m-%d %H:%M:%S")
     answer(respx_mock, "청량리", [right, wrong])
     assert await waiting(client, "청량리", "1호선", "회기") == [("상행", ["광운대"])]
+
+
+async def test_trains_that_branch_off_before_this_station_are_dropped(client, respx_mock, services):
+    # 광명행은 금천구청에서 갈라지는데 석수·관악에도 "[3]번째 전역"으로 온다(2026-12-18).
+    path_runs(
+        services,
+        "1호선",
+        "하행",
+        ["가산디지털단지", "금천구청", "석수", "신창"],
+        ["가산디지털단지", "금천구청", "광명"],
+    )
+    rows = [
+        at(toward("1001", "하행", "광명", "석수", "관악", "7035"), "가산디지털단지"),
+        at(toward("1001", "하행", "신창", "석수", "관악", "0703"), "가산디지털단지"),
+    ]
+    answer(respx_mock, "석수", rows)
+    assert await waiting(client, "석수", "1호선", "관악") == [("하행", ["신창"])]
+
+
+async def test_trains_stay_when_runs_do_not_know_this_station(client, respx_mock, services):
+    # 경의중앙선 운행표에는 능곡이 없다. 모르는 역에서는 오는 열차로 본다.
+    path_runs(services, "경의중앙선", "상행", ["행신", "일산", "문산"])
+    row = at(toward("1063", "상행", "문산", "능곡", "대곡", "5136"), "행신")
+    answer(respx_mock, "능곡", [row])
+    assert await waiting(client, "능곡", "경의중앙선", "대곡") == [("상행", ["문산"])]

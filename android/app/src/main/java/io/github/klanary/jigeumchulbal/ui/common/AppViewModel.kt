@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -20,7 +21,7 @@ import io.github.klanary.jigeumchulbal.di.AppContainer
 inline fun <reified VM : ViewModel> appViewModel(
     owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current),
     key: String? = null,
-    crossinline create: (AppContainer) -> VM,
+    crossinline create: CreationExtras.(AppContainer) -> VM,
 ): VM {
     val app = LocalContext.current.applicationContext as App
     return viewModel(viewModelStoreOwner = owner, key = key, factory = viewModelFactory { initializer { create(app.container) } })

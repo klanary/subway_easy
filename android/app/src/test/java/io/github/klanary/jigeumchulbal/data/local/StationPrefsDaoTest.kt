@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,27 @@ class StationPrefsDaoTest {
         migrated.favoriteStationDao().add(FavoriteStationEntity("시청", "시청", 1))
         assertEquals(1, migrated.favoriteStationDao().observeAll().first().size)
         migrated.close()
+        context.deleteDatabase(name)
+    }
+
+    /** 옮기는 방법을 빠뜨린 채 버전을 올리면 루틴을 지우지 말고 바로 드러나야 한다. */
+    @Test fun missingMigrationNeverWipesRoutines() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "no-wipe-test.db"
+        context.deleteDatabase(name)
+        val path = context.getDatabasePath(name).apply { parentFile!!.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+            db.execSQL("CREATE TABLE routines (name TEXT)")
+            db.execSQL("INSERT INTO routines VALUES ('출근')")
+            db.version = 99 // 이 앱이 옮기는 방법을 모르는 버전
+        }
+        val opened = appDatabaseBuilder(context, name).allowMainThreadQueries().build()
+        val result = runCatching { opened.routineDao().observeAll().first() }
+        opened.close()
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
+        android.database.sqlite.SQLiteDatabase.openDatabase(path.path, null, 0).use { db ->
+            db.rawQuery("SELECT name FROM routines", null).use { assertTrue(it.moveToFirst()) }
+        }
         context.deleteDatabase(name)
     }
 

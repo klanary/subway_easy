@@ -26,6 +26,8 @@ import io.github.klanary.jigeumchulbal.ui.common.LineBadge
 import io.github.klanary.jigeumchulbal.ui.common.LineBadges
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -103,6 +105,7 @@ fun StationSheet(
  * 화면 다듬기 Task 4 합의: 호선 색 배지 아래 방향을 묶고, 첫 열차의 남은 시간을 크게, 막차·급행·근거는 작은 표식.
  */
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StationSheetContent(
     stationId: String,
@@ -142,7 +145,7 @@ internal fun StationSheetContent(
             }
         }
         if (lines.isNotEmpty()) LineBadges(lines)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onRole(TripRole.FROM) }, shape = ButtonShape, enabled = draft.canSet(TripRole.FROM, station)) {
                 Text(Copy.AS_FROM)
             }
@@ -227,6 +230,7 @@ private fun SheetTrains(ui: StationSheetUi) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DirectionRow(group: DirectionTrains, here: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -244,7 +248,8 @@ private fun DirectionRow(group: DirectionTrains, here: String) {
             )
         }
         val first = group.trains.firstOrNull() ?: return@Column
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 글씨를 키우면 표식을 다음 줄로 넘긴다(한 줄에 두면 막차·급행이 잘렸다).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
             if (first.clock) {
                 Text(first.time, style = MaterialTheme.typography.headlineMedium)
                 first.destination?.let { Text("${it}행", style = MaterialTheme.typography.bodyLarge) }

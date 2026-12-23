@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.ui.routeedit
 
+import androidx.lifecycle.SavedStateHandle
 import io.github.klanary.jigeumchulbal.MainDispatcherRule
 import io.github.klanary.jigeumchulbal.data.model.GeoPoint
 import io.github.klanary.jigeumchulbal.data.model.StationRef
@@ -339,5 +340,39 @@ class RouteFlowViewModelTest {
         vm.search()
         advanceUntilIdle()
         assertEquals(listOf(Triple("마포", null, "홍대입구")), recent.recorded)
+    }
+
+    // 화면이 뒤에 있는 동안 시스템이 앱을 정리하면 ViewModel은 새로 만들어지고 저장해 둔 값만 남는다.
+    private fun vm(saved: SavedStateHandle) = RouteFlowViewModel(routes, stations, FakeLocationProvider(false, null), favorites, saved = saved) { 1_000L }
+
+    @Test fun searchIsRepeatedAfterTheAppWasKilled() = runTest {
+        val saved = SavedStateHandle()
+        val before = vm(saved)
+        before.withEnds()
+        before.apply(PickResult(Slot.VIA, cityHall))
+        before.setDepartAt(Instant.ofEpochSecond(1_800_000_000))
+        advanceUntilIdle()
+
+        val after = vm(saved)
+        advanceUntilIdle()
+        assertTrue(after.state.value.results is UiState.Content)
+        assertEquals(before.state.value.copy(receivedAt = null), after.state.value.copy(receivedAt = null))
+        assertEquals(2, routes.calls.size)
+        assertEquals(routes.calls[0], routes.calls[1])
+    }
+
+    @Test fun restoredEditScreenKeepsStationsAndStaysPut() = runTest {
+        val saved = SavedStateHandle()
+        vm(saved).withEnds()
+        advanceUntilIdle()
+
+        val after = vm(saved)
+        after.init(trip = TripDraft(from = cityHall, to = gangnam)) // 처음 들어올 때의 인자가 다시 온다
+        advanceUntilIdle()
+        assertEquals(hongdae to gangnam, after.state.value.origin to after.state.value.dest)
+        assertNull(after.state.value.results)
+        assertFalse(after.consumeOpenResults())
+        assertFalse(after.consumeAutoOpenSearch())
+        assertEquals(0, routes.calls.size)
     }
 }

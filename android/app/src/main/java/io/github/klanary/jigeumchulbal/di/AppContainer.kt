@@ -4,13 +4,12 @@ import io.github.klanary.jigeumchulbal.data.repository.RecentRouteRepository
 import io.github.klanary.jigeumchulbal.data.repository.FavoriteStationRepository
 import io.github.klanary.jigeumchulbal.data.repository.DefaultRecentRouteRepository
 import io.github.klanary.jigeumchulbal.data.repository.DefaultFavoriteStationRepository
-import io.github.klanary.jigeumchulbal.data.local.MIGRATION_3_4
+import io.github.klanary.jigeumchulbal.data.local.appDatabaseBuilder
 import android.app.AlarmManager
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
-import androidx.room.Room
 import io.github.klanary.jigeumchulbal.BuildConfig
 import io.github.klanary.jigeumchulbal.data.local.AppDatabase
 import io.github.klanary.jigeumchulbal.data.local.SettingsStore
@@ -93,11 +92,7 @@ class AppContainer(context: Context) {
     val serverRepository: ServerRepository = DefaultServerRepository(api, apiCaller)
 
     // 기기 저장소: 자주 가는 경로·최근 검색은 기기에만 둔다(스펙 5.4).
-    // 배포 전이라 버전이 바뀌면 옛 데이터를 지운다(재설계 스펙 7).
-    val database: AppDatabase = Room.databaseBuilder(appContext, AppDatabase::class.java, "jigeumchulbal.db")
-        .addMigrations(MIGRATION_3_4)
-        .fallbackToDestructiveMigration(dropAllTables = true)
-        .build()
+    val database: AppDatabase = appDatabaseBuilder(appContext, "jigeumchulbal.db").build()
 
     val settingsStore = SettingsStore(appContext.settingsDataStore)
 

@@ -9,7 +9,7 @@ const val WALK_COLOR = 0xFF9E9E9E
 const val BUS_COLOR = 0xFF33A23D
 private const val UNKNOWN_LINE_COLOR = 0xFF888888
 
-private val LINE_COLORS: Map<String, Long> = mapOf(
+internal val LINE_COLORS: Map<String, Long> = mapOf(
     "1호선" to 0xFF0052A4,
     "2호선" to 0xFF00A84D,
     "3호선" to 0xFFEF7C1C,

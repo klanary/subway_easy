@@ -1,6 +1,7 @@
 package io.github.klanary.jigeumchulbal.ui.routeedit
 
 import io.github.klanary.jigeumchulbal.data.repository.RecentRouteRepository
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.klanary.jigeumchulbal.data.model.StationRef
@@ -39,6 +40,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** 경로 편집 → 경로 결과 → 경로 상세가 함께 쓰는 상태. [results]가 null이면 아직 검색하지 않았다. */
 data class RouteFlowState(
@@ -88,6 +91,7 @@ class RouteFlowViewModel(
     private val location: LocationProvider,
     private val favorites: FavoriteRepository,
     private val recentRoutes: RecentRouteRepository? = null,
+    private val saved: SavedStateHandle = SavedStateHandle(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _state = MutableStateFlow(RouteFlowState())
@@ -98,6 +102,30 @@ class RouteFlowViewModel(
     private var openResultsPending = false
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+
+    init {
+        restore()
+        viewModelScope.launch { state.collect(::save) }
+    }
+
+    /** 시스템이 앱을 정리했다가 되살린 화면이면 고른 역을 되돌리고, 결과를 보던 중이었으면 다시 찾는다. */
+    private fun restore() {
+        val before = saved.get<String>(SAVED_KEY)?.let { Json.decodeFromString<SavedFlow>(it) } ?: return
+        initialized = true
+        autoOpenConsumed = true
+        _state.value = RouteFlowState(
+            origin = before.origin, via = before.via, dest = before.dest, viaVisible = before.viaVisible,
+            departAt = before.departAtSec?.let(Instant::ofEpochSecond),
+        )
+        if (before.searched) search()
+    }
+
+    private fun save(s: RouteFlowState) {
+        if (s.origin == null && s.via == null && s.dest == null) return // 되살릴 것이 없다. 처음처럼 시작한다
+        saved[SAVED_KEY] = Json.encodeToString(
+            SavedFlow(s.origin, s.via, s.dest, s.viaVisible, s.departAt?.epochSecond, searched = s.results != null),
+        )
+    }
 
     /**
      * [favoriteRouteId]가 있으면 그 자주 가는 경로의 출발·경유·도착을 넣고 바로 검색한다(홈 카드 1탭).
@@ -286,6 +314,19 @@ class RouteFlowViewModel(
     private fun RouteFlowState.withoutResults() =
         copy(results = null, receivedAt = null, selectedRouteId = null, isFavorite = false, choices = emptyList())
 }
+
+private const val SAVED_KEY = "route_flow"
+
+/** 앱이 정리돼도 남기는 것. 결과는 크고 금방 낡으므로 남기지 않고 다시 찾는다. */
+@Serializable
+private data class SavedFlow(
+    val origin: StationRef?,
+    val via: StationRef?,
+    val dest: StationRef?,
+    val viaVisible: Boolean,
+    val departAtSec: Long?,
+    val searched: Boolean,
+)
 
 /** 같은 경로인지 비교하는 열: 지하철 구간마다 노선·탄 역·내릴 역. */
 private fun RouteDto.segmentKey() = subwaySteps(this).map { Triple(it.lineName, it.boardStationId, it.alightStationId) }

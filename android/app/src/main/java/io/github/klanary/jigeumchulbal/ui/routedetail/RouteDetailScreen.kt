@@ -69,6 +69,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.klanary.jigeumchulbal.ui.common.LineBadge
+import io.github.klanary.jigeumchulbal.ui.common.StateLoading
+import io.github.klanary.jigeumchulbal.ui.common.StateSize
+import io.github.klanary.jigeumchulbal.ui.common.UiState
 import io.github.klanary.jigeumchulbal.ui.common.color
 import io.github.klanary.jigeumchulbal.ui.common.formatDuration
 import io.github.klanary.jigeumchulbal.ui.routeedit.RouteFlowState
@@ -178,9 +181,9 @@ internal fun RouteDetailContent(
         },
     ) { padding ->
         if (route == null) {
-            // 앱이 백그라운드에서 정리돼 검색 결과가 사라진 경우 등
+            // 앱이 백그라운드에서 정리됐다가 다시 찾는 중이거나, 다시 찾은 결과에 이 경로가 없는 경우
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text(Copy.ROUTE_GONE)
+                if (state.results is UiState.Loading) StateLoading(StateSize.Screen) else Text(Copy.ROUTE_GONE)
             }
             return@Scaffold
         }

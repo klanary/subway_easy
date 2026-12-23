@@ -30,8 +30,8 @@ fun LineBadge(line: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 밝은 호선 색(9호선·수인분당선 등)에는 검정, 어두운 색에는 흰 글자(최종 리뷰: 흰 글자 대비 1.7~2.2:1). */
-fun badgeTextColor(argb: Long): Color = if (Color(argb).luminance() > 0.4f) Color.Black else Color.White
+/** 검정과 흰색 가운데 바탕과 대비가 큰 쪽. 밝기 0.179에서 둘의 대비가 같고, 어느 색이든 4.5:1을 넘는다. */
+fun badgeTextColor(argb: Long): Color = if (Color(argb).luminance() > 0.179f) Color.Black else Color.White
 
 /** 호선 배지를 나란히. [arrow]면 사이에 → 를 둔다("5호선 → 9호선"). */
 @OptIn(ExperimentalLayoutApi::class)

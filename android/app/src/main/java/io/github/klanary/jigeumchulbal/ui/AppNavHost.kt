@@ -29,6 +29,7 @@ import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditScreen
 import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
 import io.github.klanary.jigeumchulbal.ui.routedetail.RouteDetailScreen
 import io.github.klanary.jigeumchulbal.ui.routeedit.RouteEditScreen
+import androidx.lifecycle.createSavedStateHandle
 import io.github.klanary.jigeumchulbal.ui.routeedit.RouteFlowViewModel
 import io.github.klanary.jigeumchulbal.ui.routes.RoutesScreen
 import io.github.klanary.jigeumchulbal.ui.search.SearchScreen
@@ -87,7 +88,7 @@ private fun routeFlowEntry(navController: NavController, entry: NavBackStackEntr
 
 @Composable
 private fun routeFlowViewModel(flow: NavBackStackEntry): RouteFlowViewModel =
-    appViewModel(flow) { RouteFlowViewModel(it.routeRepository, it.stationRepository, it.locationProvider, it.favoriteRepository, it.recentRouteRepository) }
+    appViewModel(flow) { RouteFlowViewModel(it.routeRepository, it.stationRepository, it.locationProvider, it.favoriteRepository, it.recentRouteRepository, createSavedStateHandle()) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

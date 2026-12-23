@@ -288,7 +288,12 @@ subway_easy/
 
 ## 라이선스
 
-아직 라이선스 파일이 없습니다. 코드를 재사용하려면 먼저 저장소 주인에게 문의해 주세요.
+코드는 [MIT 라이선스](LICENSE)입니다. 저작권 표시만 남기면 자유롭게 쓰고 고치고 나눌 수 있습니다.
+
+다음은 MIT가 아니라 각자의 조건을 따릅니다.
+
+- 글꼴 Pretendard: [SIL Open Font License 1.1](android/third_party/pretendard/LICENSE.txt)
+- 역 정보와 시간표 등 서울시 자료: [서울 열린데이터광장](https://data.seoul.go.kr/)의 자료별 이용 조건
 
 <details>
 <summary>배포·운영 메모 (서버를 직접 운영하는 사람용)</summary>

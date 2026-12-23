@@ -9,7 +9,7 @@ import httpx
 
 from app.cache.quota_guard import QuotaGuard
 from app.clients.endpoints import SEOUL_REALTIME_BASE
-from app.clients.http import call_upstream
+from app.clients.http import call_upstream, rows_of
 from app.clients.seoul_subway import CODE_NO_DATA, CODE_OK, CODE_QUOTA_EXCEEDED, response_code
 from app.core.config import Settings
 from app.core.errors import QuotaExceeded, UpstreamError
@@ -42,7 +42,7 @@ class SeoulPositionClient:
             raise UpstreamError(reason="BAD_BODY") from e
         code = response_code(body)
         if code == CODE_OK:
-            return list(body.get("realtimePositionList") or [])
+            return rows_of(body.get("realtimePositionList"))
         if code == CODE_NO_DATA:
             return []
         if code == CODE_QUOTA_EXCEEDED:

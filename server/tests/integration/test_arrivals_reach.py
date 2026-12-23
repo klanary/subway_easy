@@ -140,3 +140,38 @@ async def test_lines_without_live_data_stay_empty(client, respx_mock):
     r = await client.get(URL.format("계양"), params={"reachSec": 600})
     assert r.status_code == 200
     assert [g["trains"] for g in r.json()["groups"] if g["source"] == "none"] == [[]]
+
+
+async def test_a_train_running_a_little_early_is_not_shown_twice(client, respx_mock):
+    # 2026-12-23 정자: 위치로는 0초, 시간표로는 107초 뒤인 광교행. 배차가 10분이면 같은 열차다.
+    answer_arrivals(respx_mock, [live(125, "0101")])
+    timetable(respx_mock, ["08:03:47", "08:13:47", "08:23:47"])
+    r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
+    assert seconds(r.json()) == [(120, "realtime"), (827, "timetable")]
+
+
+async def test_a_close_follower_is_kept_when_trains_run_often(client, respx_mock):
+    # 배차 2분에서 107초 뒤 열차는 다음 열차다
+    answer_arrivals(respx_mock, [live(125, "0101")])
+    timetable(respx_mock, ["08:03:47", "08:05:47", "08:07:47"])
+    r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 300})
+    assert seconds(r.json()) == [(120, "realtime"), (227, "timetable"), (347, "timetable")]
+
+
+async def test_a_train_to_elsewhere_is_never_the_same_train(client, respx_mock):
+    answer_arrivals(respx_mock, [live(125, "0101")])
+    timetable(respx_mock, ["08:03:47", "08:13:47"], dests=("의정부", "광운대"))
+    r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
+    assert [s for s, _ in seconds(r.json())] == [120, 227, 827]
+
+
+async def test_a_late_train_is_matched_by_its_number(client, respx_mock):
+    # 세 번째 열차 0105가 4분 늦는다. 시간표의 08:07 열차가 바로 그 열차다.
+    answer_arrivals(respx_mock, [live(125, "0101"), live(245, "0103"), live(665, "0105")])
+    route = timetable(respx_mock, ["08:07:00", "08:17:00"])
+    body = route.return_value.json()
+    for row, no in zip(body["SearchSTNTimeTableByIDService"]["row"], ("0105", "0107"), strict=True):
+        row["TRAIN_NO"] = no
+    route.mock(return_value=httpx.Response(200, json=body))
+    r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
+    assert seconds(r.json()) == [(120, "realtime"), (240, "realtime"), (660, "realtime")]

@@ -42,6 +42,11 @@ AT_POSITION_WINDOW = timedelta(minutes=60)  # 이보다 먼 시각은 시간표�
 # 시간표 열차가 실시간·위치 열차와 이만큼 안이면 같은 열차로 보고 뺀다.
 # 그 사이의 시간표 열차는 남긴다(최종 리뷰).
 AT_SAME_TRAIN_SEC = 90
+# 배차가 길면 시간표가 실시간보다 이만큼 늦어도 같은 열차일 수 있다(2026-12-23 정자, 107초).
+# 배차의 1/3까지만 넓혀, 바로 뒤따르는 다른 열차를 지우지 않는다.
+SAME_TRAIN_MAX_SEC = 180
+SAME_TRAIN_HEADWAY_SHARE = 1 / 3
+SAME_NUMBER_SEC = 600  # 번호가 같으면 이만큼 늦거나 일러도 같은 열차다
 # (역, 호선) → 그 역을 지나지 않는 행선지. 서울시 관리자 안내: 경의중앙선 서울역·신촌 지선에
 # 덕소·팔당·용문·지평·청량리·용산행 본선 열차가 섞여 온다(2026-11-22 실제 응답으로도 확인).
 _GYEONGUI_MAINLINE = frozenset({"덕소", "팔당", "용문", "지평", "청량리", "용산"})
@@ -156,8 +161,9 @@ class ArrivalService:
     ) -> tuple[ArrivalsResponse, str]:
         """두 번째 값은 캐시 상태(hit·miss·stale)다. `at`이 지금 이전이면 지금으로 본다.
 
-        `reach_sec`(통학 알림)을 주면 그만큼 뒤에 오는 열차가 나올 때까지 이어서 보이고,
-        실시간 도착 API가 죽어도 시간표로 답한다.
+        `reach_sec`(통학 알림)을 주면 그만큼 뒤에 오는 열차가 나올 때까지 이어서 보인다.
+
+        실시간 도착 API가 죽으면 시간표로 답한다. 시간표로도 보일 열차가 없을 때만 그 오류를 낸다.
         """
         station = self._index.get(station_id) or self._index.resolve(station_id)
         if station is None:
@@ -165,13 +171,12 @@ class ArrivalService:
         now = kst_from_epoch(self._clock())
         if at is not None and at > now:
             return await self._arrivals_at(station, line, at, now)
+        failure: UpstreamFailure | None = None
         try:
             answers, cached = await self._fetch_answers(station)
         except UpstreamFailure as e:
-            if reach_sec is None:
-                raise
-            logger.warning("통학 알림 실시간 실패 %s: %s", station.id, type(e).__name__)
-            answers, cached = [], None
+            logger.warning("실시간 실패, 시간표로 답한다 %s: %s", station.id, type(e).__name__)
+            answers, cached, failure = [], None, e
         wanted = normalize_line(line) if line else None
         # 자르기 전에 위치로 고쳐 다시 정렬한다(앞당겨진 세 번째 열차도 보이게). 묻지 않은 호선은
         # 위치를 받지 않도록 호선을 먼저 거른다(최종 리뷰 사소한 것).
@@ -191,6 +196,8 @@ class ArrivalService:
             groups = await asyncio.gather(
                 *(self._reach(g, station, towards, now, reach_sec) for g in groups)
             )
+        if failure is not None and not any(g.trains for g in groups):
+            raise failure  # 열차가 없는 것처럼 보이지 않게 한다
         groups = [self._with_neighbors(g, station) for g in groups]
         response = ArrivalsResponse(
             station_id=station.id,
@@ -326,13 +333,7 @@ class ArrivalService:
                 found = await self._departures(station, line, direction, on_branch, at, count)
             except UpstreamFailure as e:
                 logger.warning("시간표 실패 %s %s: %s", line, direction, e)
-            live_times = [when for when, _ in chosen]
-            for t in found:
-                if any(
-                    abs((t.departs_at - when).total_seconds()) <= AT_SAME_TRAIN_SEC
-                    for when in live_times
-                ):
-                    continue  # 실시간·위치 열차와 같은 열차
+            for t in self._not_live(found, list(chosen)):
                 basis = "measured" if t.source == "measured" else "timetable"
                 chosen.append((t.departs_at, timetable_train(t, now, basis)))
             chosen = sorted(chosen, key=lambda p: p[0])[:AT_TRAINS_PER_GROUP]
@@ -649,18 +650,50 @@ class ArrivalService:
         except (UpstreamFailure, TimeoutError) as e:
             logger.warning("통학 알림 시간표 실패 %s: %s", station.id, type(e).__name__)
             return group.model_copy(update={"trains": group.trains})
-        added = [
-            timetable_train(t, now, "measured" if t.source == "measured" else "timetable")
-            for t in self._towards_only(found, group, station, towards)
+        known = [
+            (now + timedelta(seconds=t.remaining_sec), t)
+            for t in live
+            if t.remaining_sec is not None
         ]
         added = [
-            t for t in added if all(abs(t.remaining_sec - x) > AT_SAME_TRAIN_SEC for x in times)
+            timetable_train(t, now, "measured" if t.source == "measured" else "timetable")
+            for t in self._not_live(self._towards_only(found, group, station, towards), known)
         ]
         trains = sorted(
             [*live, *added], key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0)
         )
         caught = [i for i, t in enumerate(trains) if (t.remaining_sec or 0) >= reach_sec]
         return group.model_copy(update={"trains": trains[: caught[0] + 1] if caught else trains})
+
+    def _not_live(
+        self, found: list[TimetableTrain], live: list[tuple[datetime, Train]]
+    ) -> list[TimetableTrain]:
+        """시간표 열차 가운데 실시간·위치로 이미 아는 열차(예상 도착, 열차)를 뺀 것."""
+        out = []
+        for i, t in enumerate(found):
+            around = [x.departs_at for x in found[max(i - 1, 0) : i + 2]]
+            gaps = [(b - a).total_seconds() for a, b in zip(around, around[1:], strict=False)]
+            # 앞뒤 열차를 몰라 배차를 알 수 없으면 넓히지 않는다(막차를 지우지 않게)
+            wide = min(min(gaps) * SAME_TRAIN_HEADWAY_SHARE, SAME_TRAIN_MAX_SEC) if gaps else 0
+            if not any(self._is_same_train(t, when, train, wide) for when, train in live):
+                out.append(t)
+        return out
+
+    def _is_same_train(
+        self, planned: TimetableTrain, when: datetime, train: Train, wide_sec: float
+    ) -> bool:
+        late = (planned.departs_at - when).total_seconds()
+        if abs(late) <= AT_SAME_TRAIN_SEC:
+            return True
+        number = _bare_no(planned.train_no)
+        if number and number == _bare_no(train.train_no):
+            return abs(late) <= SAME_NUMBER_SEC
+        return (
+            0 < late <= wide_sec
+            and planned.is_express == train.is_express
+            and bool(planned.destination and train.destination)
+            and self._index.same_station(planned.destination, train.destination)
+        )
 
     def _towards_only(
         self,

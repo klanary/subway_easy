@@ -4,7 +4,7 @@ import httpx
 
 from app.cache.quota_guard import QuotaGuard
 from app.clients.endpoints import SEOUL_OPENAPI_BASE
-from app.clients.http import call_upstream
+from app.clients.http import call_upstream, rows_of
 from app.core.config import Settings
 from app.core.errors import QuotaExceeded, UpstreamError
 
@@ -48,7 +48,7 @@ class SeoulTimetableClient:
             raise UpstreamError(reason="BAD_BODY") from e
         code = response_code(body)
         if code == CODE_OK:
-            return list(body[SERVICE].get("row") or [])
+            return rows_of(body[SERVICE].get("row"))
         if code == CODE_NO_DATA:
             return []
         if code == CODE_QUOTA_EXCEEDED:

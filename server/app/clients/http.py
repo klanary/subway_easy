@@ -25,6 +25,11 @@ def mask_url(url: str) -> str:
     return _COORD_PARAM.sub(lambda m: f"{m.group(1)}{float(m.group(2)):.3f}", url)
 
 
+def rows_of(value: object) -> list[dict]:
+    """응답 목록에서 제대로 된 항목만. 빈 값이 섞여 와도 나머지는 쓴다."""
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
 async def call_upstream(
     http: httpx.AsyncClient,
     guard: QuotaGuard,

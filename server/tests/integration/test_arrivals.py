@@ -10,6 +10,7 @@ import pytest
 from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
 from app.core.clock import KST
 from tests.helpers import fixture_response, load_fixture, quota_exceeded_response
+from tests.position_helpers import NOW, timetable_body
 
 ARRIVALS = "/v1/stations/{}/arrivals"
 SAMPLE = "seoul_realtime_sample_seoul.json"
@@ -372,3 +373,45 @@ async def test_groups_carry_neighbors_and_train_position(
     assert (down["prevStation"], down["nextStation"]) == ("종각", "서울역")
     outer = by_dir[("2호선", "외선")]
     assert (outer["prevStation"], outer["nextStation"]) == ("을지로입구", "충정로")
+
+
+@pytest.mark.parametrize("answer", [httpx.Response(500), quota_exceeded_response()])
+async def test_timetable_answers_while_the_live_api_is_down(client, respx_mock, clock, answer):
+    clock.set(NOW.timestamp())
+    respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(return_value=answer)
+    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
+        return_value=httpx.Response(200, json=timetable_body(["08:02:00", "08:11:00", "08:20:00"]))
+    )
+    r = await client.get(ARRIVALS.format("시청"), params={"line": "1호선"})
+    assert r.status_code == 200 and r.json()["groups"]
+    for group in r.json()["groups"]:
+        assert group["source"] == "timetable"
+        assert [t["remainingSec"] for t in group["trains"]] == [120, 660]
+
+
+async def test_the_live_error_is_told_when_the_timetable_is_down_too(client, respx_mock):
+    respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(return_value=quota_exceeded_response())
+    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(return_value=httpx.Response(500))
+    r = await client.get(ARRIVALS.format("시청"))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "QUOTA_EXCEEDED"
+
+
+async def test_broken_rows_are_skipped(client, respx_mock):
+    """서울시 목록에 빈 값이 섞여도 나머지 열차는 보인다."""
+
+    def with_null(body):
+        body["realtimeArrivalList"].insert(0, None)
+
+    respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(
+        return_value=fixture_response(SAMPLE, with_null)
+    )
+    r = await client.get(ARRIVALS.format("서울"))
+    assert r.status_code == 200 and any(g["trains"] for g in r.json()["groups"])
+
+
+@pytest.mark.parametrize(
+    "at", ["9999-12-31T23:59:59", "9999-12-31T23:59:59-12:00", "0001-01-01T00:00:00+14:00"]
+)
+async def test_far_dates_are_rejected(client, at):
+    r = await client.get(ARRIVALS.format("서울"), params={"at": at})
+    assert r.status_code == 400

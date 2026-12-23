@@ -152,31 +152,26 @@ class ArrivalService:
         towards: str | None = None,
         *,
         at: datetime | None = None,
+        reach_sec: int | None = None,
     ) -> tuple[ArrivalsResponse, str]:
-        """두 번째 값은 캐시 상태(hit·miss·stale)다. `at`이 지금 이전이면 지금으로 본다."""
+        """두 번째 값은 캐시 상태(hit·miss·stale)다. `at`이 지금 이전이면 지금으로 본다.
+
+        `reach_sec`(통학 알림)을 주면 그만큼 뒤에 오는 열차가 나올 때까지 이어서 보이고,
+        실시간 도착 API가 죽어도 시간표로 답한다.
+        """
         station = self._index.get(station_id) or self._index.resolve(station_id)
         if station is None:
             raise NotFound()
         now = kst_from_epoch(self._clock())
         if at is not None and at > now:
             return await self._arrivals_at(station, line, at, now)
-        # 같은 조회 이름을 쓰는 역(양평)은 한 번만 부르도록 조회 이름을 캐시 키로 쓴다.
-        queries = self._index.realtime_queries(station)
-        base_name = queries[0][0]
-        cached = await self._cache.get_or_fetch(
-            base_name, lambda: self._client.fetch_arrivals(base_name)
-        )
-        answers = [(base_name, queries[0][1], cached.value)]
-        for name, lines in queries[1:]:
-            # 노선 전용 이름(서울역 GTX-A 등)은 실패해도 나머지 노선은 보인다.
-            try:
-                extra = await self._cache.get_or_fetch(
-                    name, lambda n=name: self._client.fetch_arrivals(n)
-                )
-            except UpstreamFailure as e:
-                logger.warning("노선 전용 조회 실패 %s: %s", name, e)
-                continue
-            answers.append((name, lines, extra.value))
+        try:
+            answers, cached = await self._fetch_answers(station)
+        except UpstreamFailure as e:
+            if reach_sec is None:
+                raise
+            logger.warning("통학 알림 실시간 실패 %s: %s", station.id, type(e).__name__)
+            answers, cached = [], None
         wanted = normalize_line(line) if line else None
         # 자르기 전에 위치로 고쳐 다시 정렬한다(앞당겨진 세 번째 열차도 보이게). 묻지 않은 호선은
         # 위치를 받지 않도록 호선을 먼저 거른다(최종 리뷰 사소한 것).
@@ -190,15 +185,20 @@ class ArrivalService:
             named = [g for g in groups if self._heads_towards(g, station, towards, wanted)]
             groups = named or self._passing(groups, station, towards)
         # 방면을 고른 뒤에 자른다: 앞의 두 대가 다른 지선 열차일 수 있다.
-        groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
+        if reach_sec is None:
+            groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
+        else:
+            groups = await asyncio.gather(
+                *(self._reach(g, station, towards, now, reach_sec) for g in groups)
+            )
         groups = [self._with_neighbors(g, station) for g in groups]
         response = ArrivalsResponse(
             station_id=station.id,
-            updated_at=kst_from_epoch(cached.fetched_at),
-            stale=cached.stale,
+            updated_at=kst_from_epoch(cached.fetched_at) if cached else now,
+            stale=cached.stale if cached else False,
             groups=groups,
         )
-        return response, cached.status
+        return response, cached.status if cached else "miss"
 
     async def _arrivals_at(
         self, station: Station, line: str | None, at: datetime, now: datetime
@@ -354,6 +354,7 @@ class ArrivalService:
 
     async def _fetch_answers(self, station: Station):
         """실시간 도착 응답(노선 전용 조회 이름 포함)과 기본 조회의 캐시 결과."""
+        # 같은 조회 이름을 쓰는 역(양평)은 한 번만 부르도록 조회 이름을 캐시 키로 쓴다.
         queries = self._index.realtime_queries(station)
         base_name = queries[0][0]
         cached = await self._cache.get_or_fetch(
@@ -361,6 +362,7 @@ class ArrivalService:
         )
         answers = [(base_name, queries[0][1], cached.value)]
         for name, lines in queries[1:]:
+            # 노선 전용 이름(서울역 GTX-A 등)은 실패해도 나머지 노선은 보인다.
             try:
                 extra = await self._cache.get_or_fetch(
                     name, lambda n=name: self._client.fetch_arrivals(n)
@@ -614,6 +616,70 @@ class ArrivalService:
             trains.sort(key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0))
             out.append(group.model_copy(update={"trains": trains}))
         return out
+
+    async def _reach(
+        self,
+        group: ArrivalGroup,
+        station: Station,
+        towards: str | None,
+        now: datetime,
+        reach_sec: int,
+    ) -> ArrivalGroup:
+        """`reach_sec` 뒤에 오는 첫 열차까지 보인다. 앞의 두 대가 그보다 이르면 시간표로 잇는다.
+
+        배차가 짧으면 두 대 모두 걸어가는 동안 떠나, 통학 알림이 맞출 열차를 찾지 못한다.
+        시간표만 있는 방향은 처음부터 다시 고른다(갈라지는 지선의 열차가 섞여 있을 수 있다).
+        """
+        live = group.trains if group.source == "realtime" else []
+        head = live[:TRAINS_PER_GROUP]
+        times = [t.remaining_sec for t in live if t.remaining_sec is not None]
+        near = times[:TRAINS_PER_GROUP]
+        enough = bool(near) and near[-1] >= reach_sec
+        if enough or self._timetable is None or group.direction is None:
+            return group.model_copy(update={"trains": head or group.trains[:TRAINS_PER_GROUP]})
+        after = now + timedelta(seconds=near[-1] + AT_SAME_TRAIN_SEC if near else 0)
+        on_branch = self._is_branch_start(group, station)
+        try:
+            found = await asyncio.wait_for(
+                self._departures(
+                    station, group.line, group.direction, on_branch, after, BRANCH_LOOKAHEAD
+                ),
+                FILL_BUDGET_SEC,
+            )
+        except (UpstreamFailure, TimeoutError) as e:
+            logger.warning("통학 알림 시간표 실패 %s: %s", station.id, type(e).__name__)
+            return group.model_copy(update={"trains": group.trains})
+        added = [
+            timetable_train(t, now, "measured" if t.source == "measured" else "timetable")
+            for t in self._towards_only(found, group, station, towards)
+        ]
+        added = [
+            t for t in added if all(abs(t.remaining_sec - x) > AT_SAME_TRAIN_SEC for x in times)
+        ]
+        trains = sorted(
+            [*live, *added], key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0)
+        )
+        caught = [i for i, t in enumerate(trains) if (t.remaining_sec or 0) >= reach_sec]
+        return group.model_copy(update={"trains": trains[: caught[0] + 1] if caught else trains})
+
+    def _towards_only(
+        self,
+        found: list[TimetableTrain],
+        group: ArrivalGroup,
+        station: Station,
+        towards: str | None,
+    ) -> list[TimetableTrain]:
+        """시간표 열차 가운데 `towards`를 지나는 것(강동의 마천행·하남검단산행).
+
+        운행표가 없거나 맞는 열차를 하나도 못 찾으면 거르지 않는다.
+        """
+        trips = self._measured.current_trips() if self._measured is not None else None
+        target = self._index.resolve(towards, group.line) if towards else None
+        if trips is None or target is None:
+            return found
+        return [
+            t for t in found if self._goes_past(trips, station, group, target.id, t.destination)
+        ] or found
 
     def _with_neighbors(self, group: ArrivalGroup, station: Station) -> ArrivalGroup:
         """열차가 오는 쪽 역(`StationIndex.previous`)과 가는 쪽 역을 붙인다. 모르면 비워 둔다."""

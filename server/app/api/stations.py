@@ -20,6 +20,7 @@ router = APIRouter()
 
 MAX_QUERY_LENGTH = 50
 MAX_LIMIT = 50
+MAX_REACH_SEC = 5400  # 통학 알림: 걷기(최대 30분)와 여유를 더해도 넉넉하다
 MAX_TIMETABLE_COUNT = 10
 
 
@@ -67,14 +68,16 @@ async def station_arrivals(
     line: str | None = None,
     towards: str | None = None,
     at: str | None = None,
+    reach_sec: Annotated[int | None, Query(alias="reachSec", ge=0, le=MAX_REACH_SEC)] = None,
 ) -> ArrivalsResponse:
     """호선·방향별 다음 열차 최대 2대(스펙 6.2). 서울시 응답은 20초 동안 캐시한다.
 
     `at`(ISO 시각)을 주면 그 시각 이후 열차다(설계 2026-11-22).
     60분 안은 실시간·열차 위치 계산, 그 밖은 시간표.
+    `reachSec`(통학 알림)을 주면 그만큼 뒤에 오는 열차가 나올 때까지 시간표로 잇는다.
     """
     response, cache_status = await services.arrivals.get_arrivals(
-        station_id, line, towards, at=parse_time(at)
+        station_id, line, towards, at=parse_time(at), reach_sec=reach_sec
     )
     request.state.cache_status = cache_status
     return response

@@ -175,3 +175,11 @@ async def test_real_official_rows_win_over_snapshot(client, respx_mock, with_sna
     params = {"line": "1호선", "direction": "상행", "from": FRIDAY_8, "count": 1}
     body = (await client.get(URL.format("시청"), params=params)).json()
     assert body["trains"][0]["destination"] == "방화"
+
+
+async def test_snapshot_has_gwangmyeong(client, respx_mock, with_snapshot):
+    mock_timetable(respx_mock, "seoul_timetable_nodata.json")
+    params = {"line": "1호선", "direction": "상행", "from": "2026-12-24T06:00:00+09:00"}
+    trains = (await client.get(URL.format("광명"), params=params)).json()["trains"]
+    assert trains[0]["departsAt"].startswith("2026-12-24T06:30:00")
+    assert trains[0]["destination"] == "영등포"

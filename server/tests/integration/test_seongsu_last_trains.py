@@ -97,3 +97,22 @@ async def test_daytime_trains_are_all_shown(services, respx_mock, clock, late_mi
         live = "3" + no[1:]  # 실시간 번호는 앞자리만 다르다
         shown = await shown_numbers(services, respx_mock, clock, at, [coming(live, direction, at)])
         assert shown == {live}, (at, no)
+
+
+@pytest.mark.parametrize("late_min", [0, 6, 12])
+async def test_daytime_trains_going_to_the_depot_are_dropped(services, respx_mock, clock, late_min):
+    # 성수에서 끝나는 운행은 실시간 번호가 6으로 시작한다. 낮에는 다른 열차가 곧 떠나므로 운행표의
+    # 간격으로는 가를 수 없다. 2102는 09:32에 닿고 09:36에 떠나는 것은 다음 열차다(12-18~22 기록).
+    ends = {r[2]: r for r in arrivals_at_seongsu()}
+    for no in ("2102", "2109", "2422"):  # 시각 순서대로(응답을 잠깐 기억한다)
+        secs, direction, _ = ends[no]
+        at = datetime(2026, 12, 22, tzinfo=KST) + timedelta(seconds=secs, minutes=late_min - 5)
+        rows = [coming("6" + no[1:], direction, at)]
+        assert await shown_numbers(services, respx_mock, clock, at, rows) == set(), no
+
+
+async def test_depot_train_shows_when_it_starts_its_last_lap(services, respx_mock, clock):
+    # 6422는 21:11에 성수에서 끝나지만, 19:42에 성수를 떠나 한 바퀴를 도는 동안은 탈 수 있다.
+    at = datetime(2026, 12, 22, 19, 38, tzinfo=KST)
+    rows = [coming("6422", "내선", at)]
+    assert await shown_numbers(services, respx_mock, clock, at, rows) == {"6422"}

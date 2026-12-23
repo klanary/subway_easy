@@ -65,8 +65,11 @@ BRANCH_LOOKAHEAD = 40  # 본선과 지선이 섞인 시간표에서 이만큼 �
 # 2호선 본선은 모두 "성수행"이고 성수에서 번호만 바꾸어 계속 달린다. 운행표에서 그 번호가 성수에
 # 닿은 뒤 이만큼 안에 떠나는 본선 운행이 없으면 정말 끝나는 열차로 본다. 이어지는 운행은 2분 안에
 # 떠난다. 낮에 차고로 들어가는 열차는 다음 출발까지 6분 이하, 막차 무렵 끝나는 열차는 8분 이상이다
-# (2026-12-22 운행표). 낮에는 지금처럼 모두 보이도록 그 사이로 정했다.
+# (2026-12-22 운행표). 낮에 끝나는 열차는 간격이 아니라 아래의 번호로 가린다.
 LOOP_FOLLOWED_WITHIN_SEC = 420
+# 성수에서 끝나 차고로 들어가는 운행은 실시간 번호의 첫 자리가 6이다. 12-18~22 닷새 동안 운행표에서
+# 낮에 이어지는 출발이 없는 92대가 모두 6이었고, 다른 숫자로 끝난 것은 자정 뒤의 막차뿐이었다.
+LOOP_ENDS_PREFIX = "6"
 # 번호로 찾은 도착이 예상 도착과 이보다 멀면 다른 날의 운행이다.
 LOOP_SAME_RUN_SEC = 3600
 # 번호로 못 찾으면 예상 도착의 앞뒤 이만큼 안에 떠나는 본선 운행이 있는지 본다.
@@ -495,7 +498,8 @@ class ArrivalService:
         if trips is None:
             return True
         arrives = now + timedelta(seconds=compute_remaining_sec(item, now) or 0)
-        number = str(item.get("btrainNo") or "")[-3:]
+        train_no = str(item.get("btrainNo") or "")
+        number = train_no[-3:]
         nearby: list[bool] = []  # 날마다: 예상 도착 무렵에 떠나는 본선이 있는지
         same_run: list[tuple[float, bool]] = []  # (예상 도착과의 차이, 바로 뒤에 떠나는 본선)
         for service_day, tag in service_days(arrives):
@@ -507,7 +511,9 @@ class ArrivalService:
             nearby.append(any(abs(dep - secs) <= LOOP_DEPARTS_WITHIN_SEC for dep in starts))
             end = ends.get(number)
             if end is not None and abs(end - secs) <= LOOP_SAME_RUN_SEC:
-                followed = any(0 <= dep - end <= LOOP_FOLLOWED_WITHIN_SEC for dep in starts)
+                followed = not train_no.startswith(LOOP_ENDS_PREFIX) and any(
+                    0 <= dep - end <= LOOP_FOLLOWED_WITHIN_SEC for dep in starts
+                )
                 same_run.append((abs(end - secs), followed))
         if same_run:
             return min(same_run)[1]

@@ -140,12 +140,12 @@ flowchart LR
 
 ### 기술적으로 볼 만한 것
 
-- **자체 경로 검색(RAPTOR).** 길찾기 API를 쓰지 않고 운행표로 직접 계산합니다. 환승 횟수마다 가장 빠른 경로를 최대 5개 내며(파레토), 급행이 서지 않는 역에서는 내리지 않습니다. 순수 모듈이라 외부 호출이 없습니다. → `server/app/services/raptor.py`, `docs/superpowers/specs/2026-11-18-own-routing-design.md`
+- **자체 경로 검색(RAPTOR).** 길찾기 API를 쓰지 않고 운행표로 직접 계산합니다. 환승 횟수마다 가장 빠른 경로를 최대 5개 내며(파레토), 급행이 서지 않는 역에서는 내리지 않습니다. 순수 모듈이라 외부 호출이 없습니다. 검색 한 번이 개발 PC에서 중앙값 2.7ms입니다. 결과를 바꾸지 않고 8.3ms에서 줄였습니다([잰 방법](docs/measurements/2026-12-25-route-search-speed.md)). → `server/app/services/raptor.py`, `docs/superpowers/specs/2026-11-18-own-routing-design.md`
 - **실측 시간표.** 공식 시간표가 없는 노선은 위치 API의 도착·출발 이벤트를 모아 (요일 구분, 호선, 방향, 역)별 출발 시각표를 만듭니다. 열차 번호가 날마다 같은 노선은 번호로, 아닌 노선은 시각으로 묶습니다. 서서 가는 급행과 서지 않고 지나가는 급행도 가려냅니다. → `server/ml/b1.py`, `docs/ml/`
 - **시간표 변경 감지.** 공식 시간표가 없는 노선은 관측이 사흘 이어서 달라졌을 때 알립니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
-- **테스트.** 서버와 수집기 1,097개, 앱 500개(2026-12-24). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
+- **테스트.** 서버와 수집기 1,149개, 앱 541개(2026-12-25). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
 - **작게 나눈 기록.** 구현 작업마다 설계 → 계획 → 테스트 먼저(TDD) → 학습 노트 순으로 남깁니다. → `docs/superpowers/`, `docs/learning/`
 
 **다음 열차를 어디서 채우나** — 방향마다, 앞 단계에 없을 때만 다음 단계로 넘어갑니다. 응답의 `source`가 어느 단계였는지 알려 줍니다.
@@ -256,7 +256,7 @@ subway_easy/
 │  ├─ superpowers/plans/    구현 계획
 │  ├─ ml/                   수집기·시간표 변경 감지 운영 안내, 예측 설계
 │  ├─ analysis/             원본 앱 분석, 외부 API 확인 결과
-│  ├─ measurements/         UX 비교, 실기기 점검표
+│  ├─ measurements/         UX 비교, 속도와 부하 시험, 실기기 점검표
 │  ├─ gallery/              서울 열린데이터광장 활용 사례 신청 자료
 │  └─ learning/             학습 노트
 ├─ .github/
@@ -275,6 +275,7 @@ subway_easy/
 | 실측 시간표는 어떻게 만들고 앱에 오나 | [열차 도착 예측·수집 설계](docs/ml/2026-11-13-train-eta-model-plan.md), [실측 시간표 연결 설계](docs/superpowers/specs/2026-11-17-measured-timetable-serving-design.md), [수집기 운영](docs/ml/collector.md), [시간표 변경 감지 운영](docs/ml/timetable-changes.md) |
 | 외부 API는 실제로 어떻게 응답하나 | [외부 API 확인 결과](docs/analysis/api-verification.md), [원본 앱 분석](docs/analysis/original-app.md) |
 | 어떤 순서로 만들었나 | [구현 계획 목록](docs/superpowers/plans/README.md), [학습 노트](docs/learning/README.md) |
+| 얼마나 빠른가 | [경로 검색 속도와 서버 부하](docs/measurements/2026-12-25-route-search-speed.md) |
 | 써 보니 어땠나 | [원본 대비 UX 측정](docs/measurements/ux-comparison.md) |
 | 무엇이 남았나 | [남은 일과 새로 찾은 문제](docs/remaining-work.md), [서울시 지하철 API 알려진 이슈](docs/measurements/seoul-api-known-issues.md) |
 

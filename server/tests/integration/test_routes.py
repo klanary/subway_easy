@@ -97,6 +97,23 @@ async def test_via_route(client, trips_loaded):
     assert route["legs"][0]["steps"][-1]["alightStationId"] == "여의도"
 
 
+async def test_riding_through_the_via_station_is_not_a_transfer(client, services):
+    line = {"line": "1호선", "direction": "상행", "stops": [0, 1, 2], "trips": [
+        ["K802", 0, "동두천", 0, 0, at8(5, 9, 11)],
+        ["K804", 0, "연천", 0, 0, at8(15, 19, 21)],
+    ]}  # fmt: skip
+    artifact = trips_artifact() | {
+        "stations": ["시청", "종로3가", "종로5가"],
+        "day_types": {"1": [line], "2": [], "3": []},
+    }
+    services.measured.replace_trips(TripsData.from_artifact(artifact))
+    params = {"from": "시청", "via": "종로3가", "to": "종로5가"}
+    route = (await get(client, **params)).json()["routes"][0]
+    assert len(route["legs"]) == 2
+    assert [s["trainNo"] for s in steps(route)] == ["K802", "K802"]
+    assert route["transfers"] == 0
+
+
 async def test_non_seoul_station_is_no_route(client, trips_loaded):
     r = await get(client, **{"from": "마포", "to": "가재울"})
     assert r.status_code == 404 and r.json()["error"]["code"] == "NO_ROUTE"

@@ -58,6 +58,16 @@ class Ride:
     departures: tuple[Departure, ...] = ()
 
 
+def _stays_on(before: Ride, after: Ride) -> bool:
+    """번호를 모르는 노선은 같은 열차인지 알 수 없어 갈아타는 것으로 본다."""
+    return (
+        before.train_no is not None
+        and (before.line, before.direction, before.train_no)
+        == (after.line, after.direction, after.train_no)
+        and before.alight_station == after.board_station
+    )
+
+
 @dataclass(frozen=True)
 class Journey:
     rides: list[Ride]
@@ -72,7 +82,9 @@ class Journey:
 
     @property
     def transfers(self) -> int:
-        return len(self.rides) - 1
+        """갈아타는 횟수. 경유역을 같은 열차로 지나면 구간은 나뉘어도 갈아타는 것이 아니다."""
+        pairs = zip(self.rides, self.rides[1:], strict=False)
+        return sum(not _stays_on(before, after) for before, after in pairs)
 
 
 # 라운드 k에 어느 자리에 닿게 한 승차: (기록한 라운드, 패턴, 운행, 탄 위치, 내린 위치)

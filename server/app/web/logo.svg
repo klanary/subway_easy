@@ -1,7 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140">
-  <rect width="140" height="140" rx="30" fill="#0A8F4A"/>
-  <text x="70" y="70" text-anchor="middle" font-family="'Malgun Gothic', sans-serif" font-weight="700" font-size="46" fill="#FFFFFF">지금</text>
-  <line x1="24" y1="98" x2="116" y2="98" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="44" cy="98" r="9" fill="#0A8F4A" stroke="#FFFFFF" stroke-width="6"/>
-  <path d="M84 86 L100 98 L84 110" fill="none" stroke="#FFD43B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<!-- 앱 아이콘(ic_launcher_foreground.xml)과 같은 그림. 적응형 아이콘에서 보이는 가운데 72dp만 잘랐다. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="140" height="140">
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#2F5BEA"/>
+  <path fill="#FFFFFF" d="M39,28h30a9,9 0 0 1 9,9v28a9,9 0 0 1 -9,9h-30a9,9 0 0 1 -9,-9v-28a9,9 0 0 1 9,-9z"/>
+  <path fill="#2F5BEA" d="M37,36h34v15h-34z"/>
+  <circle cx="44" cy="63" r="3.5" fill="#2F5BEA"/>
+  <circle cx="64" cy="63" r="3.5" fill="#2F5BEA"/>
+  <path fill="#FFFFFF" d="M38,74l-4,6h5l4,-6z"/>
+  <path fill="#FFFFFF" d="M70,74l4,6h-5l-4,-6z"/>
 </svg>

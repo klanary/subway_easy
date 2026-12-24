@@ -30,9 +30,9 @@ Purpose: register a use case so the daily call limit on the realtime subway API 
 | Field | File | Size |
 |---|---|---|
 | Logo image | `docs/gallery/logo140.png` | 140×140 |
-| Screen image | `docs/gallery/screen700.png` | 700×700 (시청역, 2026-11-13 00:53, around the last train) |
+| Screen image | `docs/gallery/screen700.png` | 700×700 (시청역, 2026-12-24 20:24) |
 
 - File names use only English letters and numbers, as the form requires.
-- The screen image was captured after midnight, so there are many "막차" (last train) tags. Retaking it in daytime makes it look more natural:
+- To retake the screen image:
   run the local server, then
   `msedge --headless=new --window-size=700,700 --virtual-time-budget=15000 --screenshot=docs/gallery/screen700.png "http://127.0.0.1:8000/?station=시청"`

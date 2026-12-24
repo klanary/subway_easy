@@ -3,8 +3,11 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import get_args
 
 import pytest
+
+from app.models.schemas import ArrivalGroup
 
 PAGE = Path(__file__).parents[2] / "app" / "web" / "index.html"
 
@@ -72,3 +75,39 @@ def test_page_gives_up_after_two_and_a_half_minutes():
 
 def test_page_stops_asking_when_another_station_is_opened():
     assert run_api([(503, "<html>")], wanted_until=3)["calls"] == 3
+
+
+ANDROID_UI = PAGE.parents[3] / "android/app/src/main/java/io/github/klanary/jigeumchulbal/ui"
+
+
+def test_page_uses_the_colors_of_the_app():
+    """디자인 원칙: 웹은 앱과 같은 모습의 맛보기다."""
+    page = PAGE.read_text(encoding="utf-8")
+    light, dark = re.findall(r":root \{(.*?)\}", page, re.S)
+    palette = (ANDROID_UI / "theme/Palette.kt").read_text(encoding="utf-8")
+    app_light, app_dark = palette.split("private val DarkSurface")
+    names = {
+        "bg": "background", "ink": "onBackground", "sub": "onSurfaceVariant",
+        "brand": "primary", "on-brand": "onPrimary", "soft": "primaryContainer",
+        "on-soft": "onPrimaryContainer",
+        "warn": "tertiaryContainer", "on-warn": "onTertiaryContainer",
+    }  # fmt: skip
+    for web, app in ((light, app_light), (dark, app_dark)):
+        for css, kotlin in names.items():
+            ours = re.search(rf"--{css}: #(\w{{6}});", web).group(1)
+            theirs = re.search(rf"\b{kotlin} = Color\(0xFF(\w{{6}})\)", app).group(1)
+            assert ours.lower() == theirs.lower(), css
+
+
+def test_page_uses_the_line_colors_of_the_app():
+    page = PAGE.read_text(encoding="utf-8")
+    kotlin = (ANDROID_UI / "common/LineColors.kt").read_text(encoding="utf-8")
+    ours = dict(re.findall(r'"([^"]+)": "#(\w{6})"', page))
+    assert ours == dict(re.findall(r'"([^"]+)" to 0xFF(\w{6})', kotlin))
+
+
+def test_page_names_every_source_the_server_can_answer():
+    """제품 원칙 2: 어디서 온 시각인지 숨기지 않는다."""
+    labels = re.search(r"SOURCE_LABEL = \{(.*?)\}", PAGE.read_text(encoding="utf-8")).group(1)
+    sources = get_args(ArrivalGroup.model_fields["source"].annotation)
+    assert set(re.findall(r"(\w+):", labels)) == set(sources)

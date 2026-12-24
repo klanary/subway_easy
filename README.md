@@ -24,7 +24,7 @@
 
 <sub>화면 테스트가 만든 사진이라 역과 시각은 예시입니다. 어두운 화면을 포함한 전체 사진은 <a href="android/app/src/test/screenshots/">여기</a>에 있습니다.</sub>
 
-**[웹에서 바로 써 보기](https://jigeumchulbal-server.onrender.com/?station=시청)** · **[안드로이드 앱 받기](https://github.com/klanary/subway_easy/releases/tag/v0.1.2)** · [얼마나 맞나](#얼마나-맞나) · [구성](#구성) · [실행해 보기](#실행해-보기)
+**[웹에서 바로 써 보기](https://jigeumchulbal-server.onrender.com/?station=시청)** · **[안드로이드 앱 받기](https://github.com/klanary/subway_easy/releases/tag/v0.1.3)** · [얼마나 맞나](#얼마나-맞나) · [구성](#구성) · [실행해 보기](#실행해-보기)
 
 ## 이게 뭔가요? (처음 보시는 분께)
 
@@ -50,7 +50,7 @@ flowchart LR
 
 - **웹 화면(설치 불필요):** <https://jigeumchulbal-server.onrender.com/> — 역 이름을 검색하면 다음 열차가 나옵니다. 예: [시청역](https://jigeumchulbal-server.onrender.com/?station=시청)
   - 무료 서버라서 한동안 아무도 안 들어오면 잠이 듭니다. 첫 화면이 뜨기까지 30~60초 걸릴 수 있습니다.
-- **안드로이드 앱(안드로이드 8.0 이상):** [설치 파일 받기](https://github.com/klanary/subway_easy/releases/download/v0.1.2/jigeumchulbal-0.1.2.apk) (약 10MB) · [릴리스 설명](https://github.com/klanary/subway_easy/releases/tag/v0.1.2)
+- **안드로이드 앱(안드로이드 8.0 이상):** [설치 파일 받기](https://github.com/klanary/subway_easy/releases/download/v0.1.3/jigeumchulbal-0.1.3.apk) (약 10MB) · [릴리스 설명](https://github.com/klanary/subway_easy/releases/tag/v0.1.3)
   - 스토어에는 올라 있지 않습니다. 폰에서 받은 파일을 열고, 물어보면 "출처를 알 수 없는 앱 설치"를 허용합니다. 소스에서 직접 빌드할 수도 있습니다([실행해 보기](#실행해-보기)).
 
 ### 알아 둘 점

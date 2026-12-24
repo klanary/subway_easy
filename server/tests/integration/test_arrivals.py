@@ -293,7 +293,7 @@ async def test_slow_timetable_failure_is_remembered_too(
     client, seoul, clock, respx_mock, monkeypatch
 ):
     """기다리다 포기한 뒤에 온 실패도 기억한다. 아니면 요청마다 상한(3초)까지 다시 기다린다."""
-    monkeypatch.setattr("app.services.arrival_service.FILL_BUDGET_SEC", 0.02)
+    monkeypatch.setattr("app.services.timetable_fill.FILL_BUDGET_SEC", 0.02)
     clock.set(CITYHALL_TIME.timestamp())
     seoul("seoul_realtime_nodata.json")
 

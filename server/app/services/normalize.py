@@ -150,3 +150,8 @@ def is_chosung_query(q: str) -> bool:
     """공백을 뺀 검색어가 비어 있지 않고 모두 한글 자음(초성)이면 초성 검색이다."""
     compact = "".join(q.split())
     return bool(compact) and all(ch in CHOSUNG for ch in compact)
+
+
+def bare_no(train_no: str | None) -> str:
+    """도착 API와 위치 API의 열차 번호를 앞 0을 떼고 견준다("0145" = "145")."""
+    return (train_no or "").lstrip("0")

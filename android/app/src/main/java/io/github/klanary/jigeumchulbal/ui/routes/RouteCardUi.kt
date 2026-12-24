@@ -6,6 +6,8 @@ import io.github.klanary.jigeumchulbal.data.remote.RouteDto
 import io.github.klanary.jigeumchulbal.ui.common.color
 import io.github.klanary.jigeumchulbal.ui.common.formatDuration
 import io.github.klanary.jigeumchulbal.ui.common.formatRemaining
+import io.github.klanary.jigeumchulbal.ui.routedetail.subwaySteps
+import io.github.klanary.jigeumchulbal.ui.routedetail.transfers
 
 /** 구간 막대의 한 칸. [weight]는 전체 단계 소요 시간에서 이 단계가 차지하는 비율이다. */
 data class Segment(val weight: Float, val color: Long, val label: String?)
@@ -88,8 +90,8 @@ private fun RouteDto.boardingLine(elapsedSec: Int): String? {
 }
 
 private fun RouteDto.transferSummary(): String? {
-    val step = legs.flatMap { it.steps }.firstOrNull { !it.transferTrains.isNullOrEmpty() } ?: return null
-    val trains = step.transferTrains.orEmpty()
+    val (step, transfer) = subwaySteps(this).zip(transfers()).firstOrNull { it.second != null } ?: return null
+    val trains = transfer!!.trains
     val station = step.stops?.firstOrNull() ?: return null
     return listOfNotNull(
         "$station 환승 ${clockOf(trains[0].departsAt)}",

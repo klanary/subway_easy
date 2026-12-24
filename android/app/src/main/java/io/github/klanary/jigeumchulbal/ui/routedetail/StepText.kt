@@ -67,17 +67,15 @@ fun stepTitle(step: StepDto): String {
 
 /**
  * 환승역 열차 줄(2026-11-12 사용자 요청): "을지로3가 도착 08:15 · 환승 열차 08:18 대화행 · 그다음 08:21 구파발행".
- * 타고 온 열차가 도착한 뒤 출발하는 열차 두 대를 보인다(걷는 시간은 더하지 않는다). 정보가 없으면 null.
  */
-fun transferLine(step: StepDto): String? {
-    val trains = step.transferTrains?.takeIf { it.isNotEmpty() } ?: return null
-    fun train(t: io.github.klanary.jigeumchulbal.data.remote.TransferTrainDto) =
+fun transferLine(step: StepDto, transfer: Transfer): String {
+    fun train(t: CandidateDto) =
         listOfNotNull(clockTime(t.departsAt), t.destination?.let { "${it}행" }).joinToString(" ") +
             if (t.source == "measured") "(${Copy.BY_MEASURED})" else ""
     return listOfNotNull(
-        step.boardAfter?.let { "${step.stops?.firstOrNull() ?: ""} 도착 ${clockTime(it)}".trim() },
-        "환승 열차 ${train(trains[0])}",
-        trains.getOrNull(1)?.let { "그다음 ${train(it)}" },
+        "${step.stops?.firstOrNull().orEmpty()} 도착 ${clockTime(transfer.arrivesAt)}".trim(),
+        "환승 열차 ${train(transfer.trains[0])}",
+        transfer.trains.getOrNull(1)?.let { "그다음 ${train(it)}" },
     ).joinToString(" · ")
 }
 

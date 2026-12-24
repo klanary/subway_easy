@@ -124,6 +124,25 @@ fun RouteDto.withPicks(picks: List<PickedSegment>): RouteDto {
     )
 }
 
+/** 환승해서 타는 구간: 타고 온 열차가 이 역에 도착하는 시각과, 그 뒤에 탈 열차와 그다음 열차. */
+data class Transfer(val arrivesAt: String, val trains: List<CandidateDto>)
+
+/**
+ * 지하철 구간마다의 환승([subwaySteps]와 같은 순서). 경로가 정한 열차부터 후보에서 두 대를 고른다.
+ * 앞 열차가 도착하기 전에 떠나는 열차는 빼고(걷는 시간은 더하지 않는다), 첫 구간과 갈아타지 않는 구간은 null.
+ */
+fun RouteDto.transfers(): List<Transfer?> {
+    val steps = subwaySteps(this)
+    return steps.mapIndexed { k, step ->
+        val before = steps.getOrNull(k - 1) ?: return@mapIndexed null
+        val arrives = before.arrivesAt ?: return@mapIndexed null
+        if (step.trainNo != null && step.trainNo == before.trainNo && step.lineName == before.lineName) return@mapIndexed null
+        val from = maxOf(instant(arrives), instant(step.departsAt ?: arrives))
+        step.candidates.orEmpty().filter { !instant(it.departsAt).isBefore(from) }.take(2)
+            .takeIf { it.isNotEmpty() }?.let { Transfer(arrives, it) }
+    }
+}
+
 /** 후보가 없으면(옛 서버) 경로가 정한 열차 하나를 후보로 본다. */
 private fun StepDto.candidateList(): List<CandidateDto> = candidates?.takeIf { it.isNotEmpty() }
     ?: departsAt?.let {

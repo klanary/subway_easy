@@ -96,7 +96,7 @@ def test_every_sample_has_a_case():
 
 
 # 지금 서버가 채우지 않는 필드
-NEVER_SENT = {"Route.fare", "Step.routeName", "Step.boardAfter", "Step.transferTrains"}
+NEVER_SENT = {"Route.fare", "Step.routeName"}
 RESPONSES = {
     "search": schemas.StationSearchResponse, "nearest": schemas.NearestResponse,
     "arrivals": schemas.ArrivalsResponse, "timetable": schemas.TimetableResponse,

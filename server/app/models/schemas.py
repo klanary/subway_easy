@@ -126,14 +126,6 @@ class NearestResponse(ApiModel):
     station: NearestStation | None
 
 
-class TransferTrain(ApiModel):
-    """환승역에서 탈 열차. 첫째가 걸어서 탈 수 있는 빠른 열차, 둘째가 그다음 열차다."""
-
-    departs_at: datetime
-    destination: str | None
-    source: Literal["realtime", "timetable", "measured"]
-
-
 class Candidate(ApiModel):
     """구간에서 탈 수 있는 열차(열차 고르기 설계 2026-11-18): 탈 역 출발, 내릴 역 도착."""
 
@@ -157,9 +149,6 @@ class Step(ApiModel):
     stops: list[str] | None = None
     board_station_id: str | None = None
     alight_station_id: str | None = None
-    # 환승해서 타는 지하철 단계만: 타고 온 열차가 이 역에 도착하는 예상 시각과 그 뒤 출발 열차 2대
-    board_after: datetime | None = None
-    transfer_trains: list[TransferTrain] | None = None
     # 운행표로 고른 열차(경로 설계 2026-11-18): 탈 역 출발, 내릴 역 도착, 번호·급행·행선지·출처
     departs_at: datetime | None = None
     arrives_at: datetime | None = None

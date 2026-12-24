@@ -245,6 +245,7 @@ private fun SessionButtons(route: RouteDto, hasPicks: Boolean, startSession: ((A
 
 private fun LazyListScope.stepItems(route: RouteDto, viaName: String?, pickRow: @Composable (Int) -> Unit) {
     var subway = 0
+    val transfers = route.transfers()
     route.legs.forEachIndexed { legIndex, leg ->
         // 경유지가 있으면 두 구간 사이에 구분선을 둔다.
         if (legIndex > 0) {
@@ -281,8 +282,8 @@ private fun LazyListScope.stepItems(route: RouteDto, viaName: String?, pickRow: 
                             }
                         }
                         // 환승역에서 타고 온 열차가 도착한 뒤 출발하는 열차 두 대
-                        transferLine(step)?.let {
-                            Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                        transfers.getOrNull(segments[i])?.let {
+                            Text(transferLine(step, it), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 },

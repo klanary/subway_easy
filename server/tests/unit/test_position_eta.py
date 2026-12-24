@@ -114,6 +114,26 @@ def test_ambiguous_branch_is_none():
     assert eta(pos(), "C", t=t) is None
 
 
+def test_one_run_with_a_missing_station_does_not_block_the_path():
+    """한 대의 기록에 역이 빠졌다고 갈래로 보지 않는다(2026-12-24 정자 하행: 판교가 빠진 1대)."""
+    usual = (["A", "B", "C", "D"], [("D", False)] * 19)
+    t = trips(usual, (["A", "C", "D"], [("D", False)]))
+    assert eta(pos(), "C", t=t) == T + timedelta(seconds=190)
+
+
+def test_a_rare_real_branch_is_still_none():
+    """드물어도 다른 역을 지나는 길이면 진짜 갈래다."""
+    usual = (["A", "B", "C", "D"], [("D", False)] * 19)
+    t = trips(usual, (["A", "X", "C", "D"], [("D", False)]))
+    assert eta(pos(), "C", t=t) is None
+
+
+def test_often_skipped_station_is_none():
+    """역을 건너뛰는 열차가 흔하면(급행 등) 어느 쪽인지 모른다."""
+    t = trips((["A", "B", "C"], [("D", False)] * 8), (["A", "C"], [("D", False)] * 2))
+    assert eta(pos(), "C", t=t) is None
+
+
 def test_express_uses_express_pattern_and_hops():
     t = trips((["A", "B", "C", "D"], [("D", False)]), (["A", "C", "D"], [("D", True)]))
     m = measured({**LOCAL, "2호선|0|sA|sC|1": 150})

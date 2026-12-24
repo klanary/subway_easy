@@ -5,11 +5,12 @@
 
 - 경로는 실측 운행 패턴(`TripsData`)으로 찾는다: 같은 호선·방향이고 지금 역 뒤에 목적역이 오며,
   그 패턴의 운행 중 급행 여부·행선지가 이 열차와 같은 것이 있는 패턴만 본다. 경로가 둘 이상 갈리면
-  (갈래) 계산하지 않는다.
+  (갈래) 계산하지 않는다. 다만 몇 대의 기록에 역이 빠진 것뿐이면 거의 모두가 다니는 길을 쓴다.
 - 구간 시간은 `MeasuredData.hop_seconds`(도착 → 다음 도착, 정차 포함).
   하나라도 없으면 계산하지 않는다.
 """
 
+from collections import Counter
 from datetime import datetime, timedelta
 from functools import lru_cache
 
@@ -35,6 +36,7 @@ _DWELL_BY_LINE: dict[str, int] = {
 }  # fmt: skip
 _LEFT_PREVIOUS_SEC = 60  # 전역출발(3) → 도착. 5·6호선에만 온다(5호선 중앙값 58초)
 _LEFT_PREVIOUS_BY_LINE: dict[str, int] = {"6호선": 40}
+_MAIN_PATH_SHARE = 0.95  # 이만큼의 운행이 같은 길이면 나머지의 빠진 역은 기록 누락으로 본다
 _SERVICE_DAY_START_HOUR = 1  # 01시 전은 전날 운행
 
 
@@ -77,7 +79,7 @@ def _find_path(
     start, end = day.stop_index(from_id), day.stop_index(to_id)
     if start is None or end is None:
         return None
-    found: set[tuple[int, ...]] = set()
+    found: Counter[tuple[int, ...]] = Counter()  # 정차 목록 → 운행 수
     for p, pos in day.patterns_at(start):
         pattern = day.patterns[p]
         if pattern.line != line or pattern.direction != direction:
@@ -86,16 +88,20 @@ def _find_path(
             later = pattern.stops.index(end, pos + 1)
         except ValueError:
             continue
-        if not any(
+        n = sum(
             pattern.trip_meta(t).express == express
             and (dest_name is None or _same_name(pattern.trip_meta(t).dest, dest_name))
             for t in range(pattern.n_trips)
-        ):
-            continue
-        found.add(pattern.stops[pos : later + 1])
-    if len(found) != 1:
+        )
+        if n:
+            found[pattern.stops[pos : later + 1]] += n
+    if not found:
         return None
-    (stops,) = found
+    stops, n = found.most_common(1)[0]
+    if len(found) > 1 and (
+        n < _MAIN_PATH_SHARE * found.total() or not all(set(other) <= set(stops) for other in found)
+    ):
+        return None
     return [day.station_id(s) for s in stops]
 
 

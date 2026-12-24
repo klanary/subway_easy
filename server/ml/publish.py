@@ -5,7 +5,8 @@
 
 1. 최근 7일로 B2(구간 시간)를 호선마다 만든다(메모리 1GB).
 2. 밤 작업이 만든 B1과 함께 gzip하고, 두 파일의 sha256을 담은 manifest를 만든다.
-3. 릴리스 `measured-timetable`의 자산을 바꾼다. manifest는 마지막에 올린다
+3. 지난 운행표로 안내한 날을 채점한 정확도(`ml.accuracy`)를 함께 담는다. 실패해도 나머지는 올린다.
+4. 릴리스 `measured-timetable`의 자산을 바꾼다. manifest는 마지막에 올린다
    (서버는 manifest를 보고 받으므로 반쯤 바뀐 상태를 쓰지 않는다).
 
 토큰은 `.env`의 GITHUB_RELEASE_TOKEN(이 저장소만, Contents 읽기·쓰기). 값은 어디에도 찍지 않는다.
@@ -17,6 +18,7 @@ import hashlib
 import json
 import logging
 import os
+import subprocess
 import sys
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
@@ -27,9 +29,16 @@ from dotenv import dotenv_values
 
 from app.core.clock import KST
 from app.services.measured import B1_KIND, B1_VERSION, B2_KIND, B2_VERSION
-from app.services.measured_store import B1_PREFIX, B2_PREFIX, MANIFEST_FILE, TRIPS_PREFIX
+from app.services.measured_store import (
+    ACCURACY_PREFIX,
+    B1_PREFIX,
+    B2_PREFIX,
+    MANIFEST_FILE,
+    TRIPS_PREFIX,
+)
 from app.services.timetable import OFFICIAL_LINES
-from ml.alerts import run_with_alert
+from ml.accuracy import artifact, load_history
+from ml.alerts import Notify, run_with_alert, send_lines
 from ml.b2 import build_b2_by_line
 from ml.corrections import correct_departures
 from ml.trips import build_trips, station_coords
@@ -43,7 +52,8 @@ REPO = "klanary/subway_easy"
 TOKEN_ENV = "GITHUB_RELEASE_TOKEN"
 PUBLISH_B2_DAYS = 7
 REBUILD_WEEKDAYS = (2, 6)  # 수·일에 B1·B2를 새로 만든다(운행표는 매일)
-DATA_PREFIXES = (B1_PREFIX, B2_PREFIX, TRIPS_PREFIX)
+DATA_PREFIXES = (B1_PREFIX, B2_PREFIX, TRIPS_PREFIX, ACCURACY_PREFIX)
+SCORE_TIMEOUT_SEC = 900
 
 
 _HOP_TABLES = ("hops", "hops_day", "hops_hour")
@@ -84,6 +94,7 @@ def build_files(
     now: datetime,
     trips: dict | None = None,
     previous: dict | None = None,
+    accuracy: list[dict] | None = None,
 ) -> dict[str, bytes]:
     """올릴 파일들. 데이터는 빌드마다 다른 이름이고, manifest가 마지막이다.
 
@@ -109,6 +120,8 @@ def build_files(
         raise ValueError("B1·B2를 새로 만들지 않으려면 지난 manifest가 필요합니다")
     if trips is not None:
         add("trips", f"{TRIPS_PREFIX}{stamp}.json.gz", _pack(trips), built_on=trips["built_on"])
+    if accuracy:
+        add("accuracy", f"{ACCURACY_PREFIX}{stamp}.json.gz", _pack(artifact(accuracy)))
     files[MANIFEST_FILE] = json.dumps(manifest, ensure_ascii=False).encode("utf-8")
     return files
 
@@ -223,7 +236,29 @@ def publish(
             delete(name)
 
 
-def _run(args: argparse.Namespace, now: datetime) -> int:
+def score_published(args: argparse.Namespace, today: date, notify: Notify | None) -> list[dict]:
+    """지난번에 올린 운행표를 채점하고 지금까지의 기록을 돌려준다.
+
+    다른 프로세스에서 돌려 쓴 메모리를 모두 돌려받는다(VM 1GB). 실패해도 운행표는 올려야 하므로
+    알리기만 하고 지난 기록을 쓴다.
+    """
+    if Path(args.published).is_file():
+        command = [sys.executable, "-m", "ml.accuracy", "--db", args.db, "--points", args.points,
+                   "--trips", args.published, "--out", args.accuracy,
+                   "--day", today.isoformat()]  # fmt: skip
+        try:
+            subprocess.run(command, check=True, timeout=SCORE_TIMEOUT_SEC)
+        except (subprocess.SubprocessError, OSError) as e:
+            logger.error("정확도 채점 실패: %s", type(e).__name__)
+            send_lines(notify, ["⚠️ 정확도 채점에 실패했습니다. 운행표는 그대로 올립니다."])
+    try:
+        return load_history(args.accuracy)
+    except (OSError, ValueError, KeyError) as e:
+        logger.error("정확도 기록을 읽지 못했습니다: %s", type(e).__name__)
+        return []
+
+
+def _run(args: argparse.Namespace, now: datetime, notify: Notify | None) -> int:
     token = (os.environ.get(TOKEN_ENV) or dotenv_values(args.env_file).get(TOKEN_ENV) or "").strip()
     if not token:
         print(f"{args.env_file}에 {TOKEN_ENV}가 없어 내보내지 않습니다.", file=sys.stderr)
@@ -234,6 +269,7 @@ def _run(args: argparse.Namespace, now: datetime) -> int:
         return 2
     today = date.fromisoformat(args.day) if args.day else now.astimezone(KST).date()
     b2_cache = Path(args.b2_cache)
+    accuracy = score_published(args, today, notify)
     with httpx.Client(timeout=60) as http:
         previous = fetch_manifest(http, args.repo)
         rebuild = args.rebuild or today.weekday() in REBUILD_WEEKDAYS or previous is None
@@ -270,9 +306,14 @@ def _run(args: argparse.Namespace, now: datetime) -> int:
             now=now,
             trips=trips,
             previous=previous,
+            accuracy=accuracy,
         )
         keep = () if rebuild else (previous["b1"]["name"], previous["b2"]["name"])
         publish(http, token, args.repo, files, keep=keep)
+    # 내일 채점할 운행표. 올린 뒤에만 바꾼다(올리지 못했으면 이용자는 지난 것을 쓴다).
+    published = Path(args.published)
+    published.parent.mkdir(parents=True, exist_ok=True)
+    published.write_bytes(next(body for n, body in files.items() if n.startswith(TRIPS_PREFIX)))
     print(
         f"내보냄: {', '.join(files)} → {args.repo} 릴리스 {TAG}"
         f" (B1·B2 {'새로' if rebuild else '그대로'}, 운행 패턴 "
@@ -294,6 +335,13 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
     parser.add_argument(
         "--b2-cache", default="ml_data/artifacts/segment_times.json", help="평일 운행표용 B2"
     )
+    parser.add_argument("--points", default="ml_data/points.sqlite")
+    parser.add_argument(
+        "--published",
+        default="ml_data/artifacts/trips_published.json.gz",
+        help="마지막으로 올린 운행표 사본(다음 날 채점한다)",
+    )
+    parser.add_argument("--accuracy", default="ml_data/artifacts/accuracy.json")
     parser.add_argument(
         "--rebuild", action="store_true", help="요일과 상관없이 B1·B2·운행표를 모두 새로 올린다"
     )
@@ -301,7 +349,7 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     when = now or datetime.now(KST)
     return run_with_alert(
-        "실측 내보내기", "subway-ml-publish", args.env_file, lambda _notify: _run(args, when)
+        "실측 내보내기", "subway-ml-publish", args.env_file, lambda notify: _run(args, when, notify)
     )
 
 

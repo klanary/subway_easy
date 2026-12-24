@@ -18,6 +18,8 @@ from pathlib import Path
 import httpx
 
 from app.core.clock import kst_from_epoch
+from app.models.schemas import AccuracyResponse
+from app.services.accuracy import summarize
 from app.services.measured import MeasuredData
 from app.services.trips import TripsData
 
@@ -29,6 +31,7 @@ MANIFEST_FILE = "manifest.json"
 B1_PREFIX = "measured_timetable-"
 B2_PREFIX = "segment_times-"
 TRIPS_PREFIX = "trips-"  # 열차 운행표(경로 설계 2026-11-18). 매일 바뀐다
+ACCURACY_PREFIX = "accuracy-"  # 안내한 도착을 실제와 견준 기록. 매일 바뀐다
 REFRESH_SEC = 21_600
 RETRY_SEC = 120  # 받기가 실패하면 이만큼 뒤에 다시(경로가 운행표에 기대므로 6시간을 기다리지 않음)
 STALE_DAYS = 14
@@ -52,6 +55,8 @@ class MeasuredStore:
         self._b12_names: tuple[str, str] | None = None
         self._trips: TripsData | None = None
         self._trips_name: str | None = None
+        self._accuracy: AccuracyResponse | None = None
+        self._accuracy_name: str | None = None
         self._seed_path = seed_path
         self._checked_at: float | None = None
         self.refreshing: asyncio.Task[bool] | None = None
@@ -122,6 +127,16 @@ class MeasuredStore:
         except Exception as e:
             logger.warning("운행표 받기 실패: %s", type(e).__name__)
             ok = False
+        entry = manifest.get("accuracy")
+        try:
+            if entry and entry["name"] != self._accuracy_name:
+                self._accuracy = summarize(
+                    _unpack(await self._get_checked(entry["name"], entry["sha256"]))
+                )
+                self._accuracy_name = entry["name"]
+        except Exception as e:
+            logger.warning("정확도 받기 실패: %s", type(e).__name__)
+            ok = False
         if ok:
             self._built_at = built_at
         else:
@@ -150,6 +165,11 @@ class MeasuredStore:
             self._load_seed(self._seed_path)
         return self._trips
 
+    def current_accuracy(self) -> AccuracyResponse | None:
+        """안내한 도착이 얼마나 맞았나. 아직 받지 못했으면 None."""
+        self._maybe_start_refresh()
+        return self._accuracy
+
     def _load_seed(self, path: str) -> None:
         """저장소에 든 운행표. 받기가 끝나면 새것으로 바뀐다."""
         self._seed_path = ""  # 읽지 못해도 요청마다 다시 읽지 않는다
@@ -172,12 +192,13 @@ class MeasuredStore:
         return body
 
 
+def _unpack(body: bytes) -> dict:
+    return json.loads(gzip.decompress(body).decode("utf-8"))
+
+
 def _build_trips(body: bytes) -> TripsData:
-    return TripsData.from_artifact(json.loads(gzip.decompress(body).decode("utf-8")))
+    return TripsData.from_artifact(_unpack(body))
 
 
 def _build(b1: bytes, b2: bytes) -> MeasuredData:
-    def load(body: bytes) -> dict:
-        return json.loads(gzip.decompress(body).decode("utf-8"))
-
-    return MeasuredData.from_artifacts(load(b1), load(b2))
+    return MeasuredData.from_artifacts(_unpack(b1), _unpack(b2))

@@ -8,14 +8,21 @@ import gzip
 import hashlib
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
 import respx
 
 from app.core.clock import KST
-from app.services.measured_store import B1_PREFIX, B2_PREFIX, MANIFEST_FILE, TRIPS_PREFIX
+from app.services.measured_store import (
+    ACCURACY_PREFIX,
+    B1_PREFIX,
+    B2_PREFIX,
+    MANIFEST_FILE,
+    TRIPS_PREFIX,
+)
+from ml.points import PointStore
 from ml.publish import (
     API,
     TAG,
@@ -27,7 +34,7 @@ from ml.publish import (
     server_b1,
     server_b2,
 )
-from tests.ml_helpers import trip, weekdays, write_db
+from tests.ml_helpers import cover, trip, weekdays, write_db
 
 REPO = "owner/repo"
 TOKEN = "ghp_SECRET_TOKEN_VALUE"
@@ -159,7 +166,10 @@ def workdir(tmp_path, monkeypatch):
     db = write_db(tmp_path / "c.sqlite", events)
     b1 = tmp_path / "b1.json"
     b1.write_text(json.dumps(RAW_B1, ensure_ascii=False), encoding="utf-8")
-    base = ["--db", str(db), "--b1", str(b1), "--repo", REPO, "--day", "2026-11-18"]
+    base = ["--db", str(db), "--b1", str(b1), "--repo", REPO, "--day", "2026-11-18",
+            "--points", str(tmp_path / "points.sqlite"),
+            "--published", str(tmp_path / "published.json.gz"),
+            "--accuracy", str(tmp_path / "accuracy.json")]  # fmt: skip
     return tmp_path, base
 
 
@@ -317,3 +327,54 @@ def test_rebuild_flag_rebuilds_on_any_day(workdir):
     assert names[-1] == MANIFEST_FILE
     deleted = {c.request.url.path.rsplit("/", 1)[-1] for c in deletes.calls}
     assert deleted == {"0", "1", "2", "3"}  # 옛 B1·B2도 새것으로 바뀐다
+
+
+# --- 정확도 채점을 함께 내보내기 ---
+
+
+def _publish_on(workdir, day):
+    tmp_path, base = workdir
+    env = tmp_path / ".env"
+    env.write_text(f"GITHUB_RELEASE_TOKEN={TOKEN}\n", encoding="utf-8")
+    _, uploads = _mock_release([MANIFEST_FILE])
+    done = len(uploads.calls)
+    args = [*base, "--env-file", str(env), "--day", day,
+            "--timetable-cache", str(official_cache(tmp_path)),
+            "--b2-cache", str(tmp_path / "b2.json")]  # fmt: skip
+    assert main(args) == 0
+    calls = [c.request for c in list(uploads.calls)[done:]]
+    return {r.url.params["name"].split("-")[0]: r.content for r in calls}
+
+
+@respx.mock
+def test_yesterdays_timetable_is_scored_and_published(workdir):
+    tmp_path, base = workdir
+    day = weekdays(1)[0]
+    stops = ["S-A", "S-B", "S-C", "S-D"]
+    row = ["100", 0, "S-D", 0, 0, [t for k in range(4) for t in (28800 + 120 * k, 28830 + 120 * k)]]
+    yesterday = {
+        "kind": "trips-server", "version": 1, "built_on": day.isoformat(), "stations": stops,
+        "day_types": {"1": [{"line": "9호선", "direction": "상행", "stops": [0, 1, 2, 3],
+                             "trips": [row] * 10}]},
+    }  # fmt: skip
+    (tmp_path / "published.json.gz").write_bytes(gzip.compress(json.dumps(yesterday).encode()))
+    store = PointStore(tmp_path / "points.sqlite")
+    cover(store, [day])
+    store.close()
+
+    sent = _publish_on(workdir, (day + timedelta(days=1)).isoformat())
+    got = json.loads(gzip.decompress(sent[ACCURACY_PREFIX[:-1]]))
+    assert [d["date"] for d in got["days"]] == [day.isoformat()]
+    counts = got["days"][0]["lines"]["9호선"]
+    assert counts["n"] > 0 and counts["within60"] == counts["n"]
+    assert "accuracy" in json.loads(sent[MANIFEST_FILE])
+    # 내일은 오늘 올린 운행표를 채점한다.
+    assert (tmp_path / "published.json.gz").read_bytes() == sent["trips"]
+
+
+@respx.mock
+def test_failed_scoring_does_not_stop_the_timetable(workdir):
+    tmp_path, _ = workdir
+    (tmp_path / "published.json.gz").write_bytes(b"broken")
+    sent = _publish_on(workdir, "2026-11-17")
+    assert "trips" in sent and "accuracy" not in json.loads(sent[MANIFEST_FILE])

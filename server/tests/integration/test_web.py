@@ -20,6 +20,7 @@ async def test_home_page_is_served(client):
     # 페이지가 부르는 API 경로가 서버에 있어야 한다.
     assert "/v1/stations/search" in r.text
     assert "/arrivals" in r.text
+    assert "/v1/accuracy" in r.text
 
 
 async def test_logo_is_served(client):

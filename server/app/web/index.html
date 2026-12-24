@@ -68,6 +68,12 @@
   .tag.basis { color: var(--sub); border: 1px solid var(--line); }
   .hits .empty { padding: 14px 16px; }
   .empty { color: var(--sub); font-size: 16px; }
+  .accuracy { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 16px; }
+  .accuracy summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-weight: 700; }
+  .accuracy table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .accuracy th, .accuracy td { padding: 8px 0 8px 8px; text-align: right; border-top: 1px solid var(--line); }
+  .accuracy th:first-child, .accuracy td:first-child { padding-left: 0; text-align: left; }
+  .accuracy thead th { color: var(--sub); font-size: 13px; font-weight: 400; }
   .note { color: var(--sub); font-size: 15px; line-height: 1.6; }
   footer { margin-top: 28px; color: var(--sub); font-size: 13px; line-height: 1.6; }
 </style>
@@ -91,6 +97,7 @@
     </ul>
     <a class="button" href="https://github.com/klanary/subway_easy#직접-써-보기">앱 받기</a>
     <a class="more" href="https://github.com/klanary/subway_easy">어떻게 만들었나</a>
+    <details id="accuracy" class="accuracy" hidden></details>
   </section>
 
   <div class="search">
@@ -242,8 +249,37 @@ $("station").addEventListener("click", (e) => {
   if (e.target.closest("[data-retry]")) openStation(current);
 });
 
+const percent = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0) + "%";
+
+function accuracyHtml(a) {
+  const row = (name, r) => `<tr><td>${name}</td><td>${percent(r.within1m)}</td><td>${percent(r.within3m)}</td><td>${percent(r.late5m)}</td></tr>`;
+  const badge = (line) => {
+    const color = LINE_COLORS[line] || "#6b7280";
+    return `<span class="badge" style="background:${color};color:${badgeText(color)}">${esc(line)}</span>`;
+  };
+  return `<summary>안내가 맞은 비율: 3분 안 ${percent(a.total.within3m)}</summary>
+    <table><thead><tr><th>노선</th><th>1분 안</th><th>3분 안</th><th>5분 넘게 늦음</th></tr></thead>
+    <tbody>${row("<b>전체</b>", a.total)}${a.lines.map((r) => row(badge(r.line), r)).join("")}</tbody></table>
+    <p class="note">${esc(a.dateFrom)}부터 ${esc(a.dateTo)}까지 ${a.days}일을 밤마다 채점했어요. 10분마다 "지금 타면 언제 도착하나"를 묻고, 그날 새벽에 만든 운행표의 답을 실제 열차와 견줬어요(${a.total.asked.toLocaleString("ko-KR")}번). 실시간 정보는 쓰지 않은 값이고, 기록이 빠져 알 수 없는 ${a.total.unknown.toLocaleString("ko-KR")}번은 뺐어요.</p>`;
+}
+
+// 막 깨어난 서버는 채점 결과를 아직 받는 중이다. 몇 번 더 묻고, 없으면 자리를 비워 둔다.
+async function showAccuracy() {
+  for (let i = 0; i < 4; i++) {
+    const a = await api("/v1/accuracy").catch(() => null);
+    if (a?.total) {
+      $("accuracy").innerHTML = accuracyHtml(a);
+      $("accuracy").hidden = false;
+      $("accuracy").open = location.hash === "#accuracy";
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 5000));
+  }
+}
+
 const start = new URLSearchParams(location.search).get("station");
 if (start) openStation(start);
+else showAccuracy();
 </script>
 </body>
 </html>

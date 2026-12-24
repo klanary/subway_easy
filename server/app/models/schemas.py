@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -191,3 +191,22 @@ class RoutesResponse(ApiModel):
     updated_at: datetime
     stale: bool
     routes: list[Route]
+
+
+class AccuracyRow(ApiModel):
+    """안내한 도착이 실제와 1·3분 안에 맞은 비율과, 안내보다 5분 넘게 늦은 비율(0~1)."""
+
+    line: str | None  # 모든 노선을 합친 줄은 null
+    asked: int
+    unknown: int  # 수집이 비어 채점하지 않은 질문. 비율에 넣지 않는다
+    within1m: float = Field(alias="within1m")
+    within3m: float = Field(alias="within3m")
+    late5m: float = Field(alias="late5m")
+
+
+class AccuracyResponse(ApiModel):
+    days: int
+    date_from: date | None
+    date_to: date | None
+    total: AccuracyRow | None
+    lines: list[AccuracyRow]

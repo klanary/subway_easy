@@ -794,3 +794,14 @@ async def test_trains_stay_when_runs_do_not_know_this_station(client, respx_mock
     row = at(toward("1063", "상행", "문산", "능곡", "대곡", "5136"), "행신")
     answer(respx_mock, "능곡", [row])
     assert await waiting(client, "능곡", "경의중앙선", "대곡") == [("상행", ["문산"])]
+
+
+@pytest.mark.parametrize("field", ["trainLineNm", "arvlMsg2", "arvlMsg3", "btrainSttus"])
+@pytest.mark.parametrize("value", [7, 1.5, True, ["x"], {"x": 1}])
+async def test_wrong_type_in_one_row_keeps_the_station_working(client, respx_mock, field, value):
+    good = item("1002", "내선", "성수", "강남", no="2222")
+    answer(respx_mock, "강남", [item("1002", "내선", "성수", "강남") | {field: value}, good])
+    r = await client.get(ARRIVALS.format("강남"), params={"line": "2호선"})
+    assert r.status_code == 200
+    trains = [t for g in r.json()["groups"] if g["source"] == "realtime" for t in g["trains"]]
+    assert "2222" in [t["trainNo"] for t in trains]

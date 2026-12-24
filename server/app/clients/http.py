@@ -25,9 +25,23 @@ def mask_url(url: str) -> str:
     return _COORD_PARAM.sub(lambda m: f"{m.group(1)}{float(m.group(2)):.3f}", url)
 
 
-def rows_of(value: object) -> list[dict]:
-    """응답 목록에서 제대로 된 항목만. 빈 값이 섞여 와도 나머지는 쓴다."""
-    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+def _text(value: object) -> str | None:
+    """서울시는 숫자도 글자로 준다. 숫자로 오면 글자로 바꾸고, 글자가 될 수 없는 값은 버린다."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return str(value)
+    return None
+
+
+def rows_of(value: object) -> list[dict[str, str | None]]:
+    """응답 목록에서 제대로 된 항목만. 이상한 값이 섞여 와도 나머지는 쓴다.
+
+    여기를 지난 값은 글자이거나 None이다. 뒤의 코드는 형식을 다시 확인하지 않는다.
+    """
+    if not isinstance(value, list):
+        return []
+    return [{k: _text(v) for k, v in row.items()} for row in value if isinstance(row, dict)]
 
 
 async def call_upstream(

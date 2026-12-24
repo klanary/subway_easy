@@ -12,6 +12,7 @@ from app.core.errors import NotFound, UpstreamFailure
 from app.models.schemas import ArrivalGroup, ArrivalsResponse, TimetableTrain, Train
 from app.services.arrival_rows import ArrivalRows
 from app.services.branches import BRANCH_STARTS, Branches
+from app.services.follow import Follow, find_followed
 from app.services.measured_store import MeasuredStore
 from app.services.normalize import bare_no, normalize_line
 from app.services.position_eta import estimate_arrival
@@ -76,10 +77,12 @@ class ArrivalService:
         *,
         at: datetime | None = None,
         reach_sec: int | None = None,
+        follow: Follow | None = None,
     ) -> tuple[ArrivalsResponse, str]:
         """두 번째 값은 캐시 상태(hit·miss·stale)다. `at`이 지금 이전이면 지금으로 본다.
 
         `reach_sec`(통학 알림)을 주면 그만큼 뒤에 오는 열차가 나올 때까지 이어서 보인다.
+        `follow`(고른 열차)를 주면 그 열차가 언제 오는지도 답한다.
 
         실시간 도착 API가 죽으면 시간표로 답한다. 시간표로도 보일 열차가 없을 때만 그 오류를 낸다.
         """
@@ -107,6 +110,13 @@ class ArrivalService:
         if towards:
             named = [g for g in groups if self._towards.matches(g, station, towards, wanted)]
             groups = named or self._towards.passing(groups, station, towards)
+        # 자르기 전에 찾는다: 고른 열차는 세 번째 뒤에 있을 수 있다.
+        chosen = None
+        if follow is not None:
+            first = groups[0] if groups else None
+            chosen = find_followed(
+                first.line if first else wanted or "", first.trains if first else [], follow, now
+            )
         # 방면을 고른 뒤에 자른다: 앞의 두 대가 다른 지선 열차일 수 있다.
         if reach_sec is None:
             groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
@@ -120,6 +130,7 @@ class ArrivalService:
             updated_at=kst_from_epoch(cached.fetched_at) if cached else now,
             stale=cached.stale if cached else False,
             groups=groups,
+            chosen=chosen,
         )
         return response, cached.status if cached else "miss"
 

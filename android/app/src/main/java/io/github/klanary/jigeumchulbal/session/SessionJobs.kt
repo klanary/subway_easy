@@ -3,6 +3,8 @@ package io.github.klanary.jigeumchulbal.session
 import android.content.pm.ServiceInfo
 import android.os.Build
 import io.github.klanary.jigeumchulbal.data.repository.StationRepository
+import io.github.klanary.jigeumchulbal.data.repository.TrainFollow
+import java.time.Instant
 
 // 세션 서비스가 지금 상태에서 할 일. 안드로이드 서비스와 떼어 순수 함수로 테스트한다.
 
@@ -25,9 +27,15 @@ fun sessionServiceType(sdkInt: Int): Int =
 private fun SessionState.Waiting.reachSec(): Int? =
     if (mode == WaitMode.DEPARTURE_TIMING && chosen == null) travelSec + marginSec else null
 
+/** 고른 열차에 맞춰 출발할 때를 알리는 세션이면, 서버에 그 열차를 찾아 달라고 한다. */
+private fun SessionState.Waiting.follow(): TrainFollow? =
+    chosen?.takeIf { mode == WaitMode.DEPARTURE_TIMING }?.let {
+        TrainFollow(it.trainNo, Instant.ofEpochMilli(it.departsAt), plan?.liveNo, plan?.trainArrivalAt?.let(Instant::ofEpochMilli))
+    }
+
 /** 대기 단계의 실시간 도착 조회(⑦). */
 fun waitingPoller(controller: SessionController, stations: StationRepository, clock: () -> Long) = WaitingPoller(
-    fetch = { stations.arrivals(it.target.stationId, it.target.line, it.target.towards, reachSec = it.reachSec()) },
+    fetch = { stations.arrivals(it.target.stationId, it.target.line, it.target.towards, reachSec = it.reachSec(), follow = it.follow()) },
     dispatch = controller::dispatch,
     state = { controller.state.value },
     clock = clock,

@@ -44,7 +44,19 @@ class RecordingApiService : ApiService {
     override suspend fun searchStations(q: String, limit: Int): StationSearchDto = error("not used")
     var lastArrivalsAt: String? = null
     var lastReach: Int? = null
-    override suspend fun arrivals(id: String, line: String?, towards: String?, at: String?, reachSec: Int?): ArrivalsDto {
+    var lastFollow: List<String?> = emptyList()
+    override suspend fun arrivals(
+        id: String,
+        line: String?,
+        towards: String?,
+        at: String?,
+        reachSec: Int?,
+        trainNo: String?,
+        departsAt: String?,
+        liveNo: String?,
+        expectedAt: String?,
+    ): ArrivalsDto {
+        lastFollow = listOf(trainNo, departsAt, liveNo, expectedAt)
         lastReach = reachSec
         lastArrivalsAt = at
         return ArrivalsDto(id, "2026-11-13T19:00:00+09:00", groups = emptyList())
@@ -88,5 +100,13 @@ class RouteRepositoryTest {
         assertEquals(660, api.lastReach)
         DefaultStationRepository(api, caller).arrivals("시청")
         assertEquals(null, api.lastReach)
+        assertEquals(listOf(null, null, null, null), api.lastFollow)
+    }
+
+    @Test fun arrivalsPassesTheChosenTrain() = runTest {
+        val departs = Instant.parse("2026-11-12T23:00:00Z")
+        val follow = TrainFollow("2187", departs, liveNo = "3187", expectedAt = departs.plusSeconds(90))
+        DefaultStationRepository(api, caller).arrivals("성수", line = "2호선", follow = follow)
+        assertEquals(listOf("2187", "2026-11-13T08:00:00+09:00", "3187", "2026-11-13T08:01:30+09:00"), api.lastFollow)
     }
 }

@@ -51,6 +51,20 @@ data class ArrivalsDto(
     val updatedAt: String,
     val stale: Boolean = false,
     val groups: List<ArrivalGroupDto>,
+    /** 고른 열차를 물었을 때의 답. 묻지 않았거나 예전 서버면 null. */
+    val chosen: FollowedTrainDto? = null,
+)
+
+/**
+ * 고른 열차가 지금 어떻게 오고 있는지. [state]: "live"(실시간에서 찾음), "scheduled"(아직 안 보임, 고른 출발 시각을 쓴다),
+ * "left"(따라가던 열차가 떠남, 지난 예상 시각을 그대로 둔다).
+ */
+@Serializable
+data class FollowedTrainDto(
+    val state: String,
+    val remainingSec: Int? = null,
+    val destination: String? = null,
+    val liveNo: String? = null,
 )
 
 @Serializable

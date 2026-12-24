@@ -21,6 +21,11 @@ interface ApiService {
         @Query("at") at: String? = null,
         /** 통학 알림: 이만큼(초) 뒤에 오는 열차가 나올 때까지 이어서 받는다. 예전 서버는 무시하고 두 대만 준다. */
         @Query("reachSec") reachSec: Int? = null,
+        /** 고른 열차: 운행표 번호와 출발 시각(ISO), 지난 답의 실시간 번호와 도착 시각(ISO). */
+        @Query("trainNo") trainNo: String? = null,
+        @Query("departsAt") departsAt: String? = null,
+        @Query("liveNo") liveNo: String? = null,
+        @Query("expectedAt") expectedAt: String? = null,
     ): ArrivalsDto
 
     /** 반경 2km 안의 가장 가까운 역(재설계 스펙 6). */

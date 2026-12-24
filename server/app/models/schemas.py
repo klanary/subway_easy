@@ -78,11 +78,24 @@ class ArrivalGroup(ApiModel):
     next_station: str | None = None
 
 
+class FollowedTrain(ApiModel):
+    """앱에서 고른 열차가 지금 어떻게 오고 있는지(`app/services/follow.py`)."""
+
+    # live: 실시간에서 찾았다. scheduled: 아직 안 보이니 고른 출발 시각을 쓴다.
+    # left: 따라가던 열차가 떠났다. 앱은 지난 예상 시각을 그대로 둔다.
+    state: Literal["live", "scheduled", "left"]
+    remaining_sec: int | None = None
+    destination: str | None = None
+    live_no: str | None = None
+
+
 class ArrivalsResponse(ApiModel):
     station_id: str
     updated_at: datetime
     stale: bool
     groups: list[ArrivalGroup]
+    # 고른 열차를 물었을 때만(통학 알림)
+    chosen: FollowedTrain | None = None
 
 
 class TimetableTrain(ApiModel):

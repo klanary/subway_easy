@@ -23,6 +23,7 @@ import io.github.klanary.jigeumchulbal.data.repository.RecentSearchRepository
 import io.github.klanary.jigeumchulbal.data.repository.RouteRepository
 import io.github.klanary.jigeumchulbal.data.repository.ServerRepository
 import io.github.klanary.jigeumchulbal.data.repository.StationRepository
+import io.github.klanary.jigeumchulbal.data.repository.TrainFollow
 import io.github.klanary.jigeumchulbal.fixtures.specRoute
 import io.github.klanary.jigeumchulbal.location.LocationFix
 import io.github.klanary.jigeumchulbal.location.LocationProvider
@@ -75,14 +76,19 @@ class FakeStationRepository : StationRepository {
     /** 통학 알림이 물은 "이만큼 뒤까지"(초). 묻지 않으면 null. */
     val reachCalls = mutableListOf<Int?>()
 
+    /** 통학 알림이 찾아 달라고 한 고른 열차. 고르지 않았으면 null. */
+    val followCalls = mutableListOf<TrainFollow?>()
+
     override suspend fun arrivals(
         stationId: String,
         line: String?,
         towards: String?,
         at: Instant?,
         reachSec: Int?,
+        follow: TrainFollow?,
     ): ApiResult<ArrivalsDto> {
         reachCalls += reachSec
+        followCalls += follow
         if (at != null) arrivalAtCalls += at
         arrivalCalls += Triple(stationId, line, towards)
         if (arrivalsDelayMs > 0) delay(arrivalsDelayMs)

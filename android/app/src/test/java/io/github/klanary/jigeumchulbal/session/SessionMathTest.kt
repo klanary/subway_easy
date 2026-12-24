@@ -2,6 +2,7 @@ package io.github.klanary.jigeumchulbal.session
 
 import io.github.klanary.jigeumchulbal.data.remote.CandidateDto
 import io.github.klanary.jigeumchulbal.data.remote.ArrivalGroupDto
+import io.github.klanary.jigeumchulbal.data.remote.FollowedTrainDto
 import io.github.klanary.jigeumchulbal.data.remote.LegDto
 import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
@@ -132,38 +133,21 @@ class SessionMathTest {
     // ── 고른 열차로 출발 알림(열차 고르기 설계 §5.4) ──
     private val chosen = ChosenTrain(trainNo = "5301", departsAt = 900_000L)
 
-    @Test fun chosenPlanUsesRealtimeWhenNumberMatches() {
-        val trains = listOf(TrainDto("마천", 300, trainNo = "5299"), TrainDto("마천", 840, trainNo = "5301"))
-        val plan = chosenPlan(trains, receivedAt = 100_000, chosen = chosen, travelSec = 0, marginSec = 60)
-        assertEquals(940_000L, plan.trainArrivalAt)
-        assertEquals(880_000L, plan.alertAt)
-        assertEquals("5301", plan.trainNo)
-        assertEquals("마천", plan.destination)
+    @Test fun chosenPlanUsesTheTrainTheServerFound() {
+        val found = FollowedTrainDto("live", remainingSec = 840, destination = "마천", liveNo = "05301")
+        val plan = chosenPlan(found, receivedAt = 100_000, chosen = chosen, previous = null, travelSec = 0, marginSec = 60)
+        assertEquals(TrainPlan(880_000, 940_000, "마천", trainNo = "5301", liveNo = "05301"), plan)
     }
 
-    @Test fun chosenPlanMatchesTrainNumberIgnoringLeadingZeros() {
-        val plan = chosenPlan(listOf(TrainDto("마천", 840, trainNo = "05301")), 100_000, chosen, 0, 0)
-        assertEquals(940_000L, plan.trainArrivalAt)
-    }
-
-    @Test fun chosenPlanMatchesTrainNumberIgnoringLetters() {
-        // 운행표에는 노선에 따라 글자가 붙고(1·4호선 K, 9호선 C·E, 3호선 끝의 K) 실시간에는 숫자만 온다(2026-12-22).
-        val pairs = listOf("E9730" to "9730", "K142" to "0142", "S95" to "0095", "3157K" to "3157", "A2181" to "A2181")
-        pairs.forEach { (scheduled, live) ->
-            val plan = chosenPlan(listOf(TrainDto("개화", 840, trainNo = live)), 100_000, ChosenTrain(scheduled, 900_000L), 0, 0)
-            assertEquals(scheduled, 940_000L, plan.trainArrivalAt)
-            assertEquals(scheduled, plan.trainNo)
+    @Test fun chosenPlanUsesTheChosenTimeWhenTheTrainIsNotSeen() {
+        listOf(FollowedTrainDto("scheduled"), null).forEach { answer -> // null: 이 답을 모르는 예전 서버
+            val plan = chosenPlan(answer, 100_000, chosen, previous = null, travelSec = 120, marginSec = 60)
+            assertEquals(TrainPlan(720_000, 900_000, null, trainNo = "5301"), plan)
         }
     }
 
-    @Test fun numbersWithoutDigitsNeverMatch() {
-        val plan = chosenPlan(listOf(TrainDto("개화", 840, trainNo = "K")), 100_000, ChosenTrain("E", 900_000L), 0, 0)
-        assertEquals(900_000L, plan.trainArrivalAt)
-    }
-
-    @Test fun chosenWithoutRealtimeUsesScheduledTime() {
-        val plan = chosenPlan(listOf(TrainDto("마천", 300, trainNo = "5299")), 100_000, chosen, 120, 60)
-        assertEquals(900_000L, plan.trainArrivalAt)
-        assertEquals(720_000L, plan.alertAt)
+    @Test fun chosenPlanKeepsTheLastTimeOfATrainThatLeft() {
+        val previous = TrainPlan(810_000, 870_000, "성수", trainNo = "5301", liveNo = "05301")
+        assertEquals(previous, chosenPlan(FollowedTrainDto("left"), 880_000, chosen, previous, 0, 60))
     }
 }

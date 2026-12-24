@@ -26,7 +26,7 @@ class WaitingPoller(
             when (val result = fetch(waiting)) {
                 is ApiResult.Ok -> {
                     val trains = pickGroup(result.value.groups, waiting.target)?.trains ?: emptyList()
-                    dispatch(SessionEvent.ArrivalsUpdated(trains, clock()))
+                    dispatch(SessionEvent.ArrivalsUpdated(trains, clock(), result.value.chosen))
                 }
                 is ApiResult.Err -> dispatch(SessionEvent.ArrivalsFailed)
             }

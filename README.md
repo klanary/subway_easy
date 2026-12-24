@@ -93,7 +93,7 @@ flowchart LR
 **아직 모자란 점**
 - 2호선과 9호선은 위치 계산이 문구 어림보다 낫지 않아 켜지 않았습니다.
 - 몇십 분 뒤의 열차는 위치 계산보다 시간표가 더 잘 맞아 시간표를 씁니다.
-- 경로의 도착 시각을 실제와 견준 것은 신분당선뿐입니다. 다른 노선은 아직 재지 않았습니다.
+- 경로의 도착 시각을 실제와 견준 것은 신분당선뿐입니다. 다른 노선은 밤마다 채점하는 [정확도 표](docs/ml/accuracy.md)를 만들었고, 아직 쌓인 점수가 없습니다.
 
 자세한 표: [열차 위치 계산 평가](docs/ml/2026-11-22-position-eval.md), [신분당선 운행표](docs/ml/2026-12-shinbundang-trips.md)
 
@@ -198,6 +198,7 @@ stateDiagram-v2
 | `GET /v1/stations/{id}/arrivals` | 방향별 다음 열차(실시간, 없으면 시간표·실측으로 대체) |
 | `GET /v1/stations/{id}/timetable` | 역 시간표(시각 지정 가능). 경로 검색과 같은 운행표에서 읽음 |
 | `GET /v1/routes` | 역 → (경유역) → 역 경로, 구간마다 후보 열차 포함 |
+| `GET /v1/accuracy` | 운행표로 안내한 도착이 실제와 얼마나 맞았나(노선별, 최근 28일) |
 | `GET /v1/metrics` | 지표. `METRICS_TOKEN`을 정해 두고 `X-Metrics-Token` 헤더를 보내야 보임(아니면 404) |
 
 자세한 요청·응답 형식은 서버를 띄운 뒤 `/docs`(FastAPI 자동 문서)나 [설계 스펙](docs/superpowers/specs/2026-11-02-jigeumchulbal-mvp-design.md)을 봅니다.

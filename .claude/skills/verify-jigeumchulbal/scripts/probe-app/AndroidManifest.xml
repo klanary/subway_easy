@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 점검용 빌드의 debug 매니페스트. app/src/debug의 것을 대신하므로 평문 HTTP 허용도 여기 있다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true">
+        <service
+            android:name="verify.ProbeKeyboard"
+            android:exported="true"
+            android:label="점검용 입력기"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/probe_keyboard" />
+        </service>
+    </application>
+</manifest>

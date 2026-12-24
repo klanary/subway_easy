@@ -1,7 +1,11 @@
 ---
 name: verify-app
 description: Use when 지금출발(subway_easy)의 서버나 앱이 정말 동작하는지 확인할 때 - "잘 되는지 봐 줘", "망가뜨려 봐", 배포·릴리스 전, 도착·경로·알림 코드를 바꾼 뒤, 시험은 통과하는데 실제 화면이 의심스러울 때
+disable-model-invocation: true
+user-invocable: false
 ---
+
+> **비활성화됨(2026-12-24).** [verify-jigeumchulbal](../verify-jigeumchulbal/SKILL.md)을 쓴다. 다시 켜려면 위의 `disable-model-invocation`과 `user-invocable` 두 줄을 지운다.
 
 # 지금출발 점검
 

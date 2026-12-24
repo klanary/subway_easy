@@ -67,7 +67,7 @@ flowchart LR
 
 - 열차 시각은 서울시 공개 데이터와 직접 모은 운행 기록으로 만든 **참고용**입니다. 실제 운행과 다를 수 있습니다.
 - 인천 1·2호선, 에버라인, 의정부경전철, 김포골드라인은 서울시가 실시간 정보를 주지 않아 "실시간 정보를 제공하지 않는 노선"으로 표시하고, 경로 검색에서도 뺍니다.
-- 로그인이 없고, 루틴·자주 가는 경로·알림 상태는 휴대폰에만 저장됩니다. 서버가 모으는 것은 열차 위치 같은 공개 운행 데이터이고, 서버 접근 로그에는 요청 주소의 좌표 같은 쿼리를 남기지 않습니다.
+- 로그인이 없고, 루틴·자주 가는 경로·알림 상태는 서버로 보내지 않고 휴대폰에 저장합니다. 안드로이드의 자동 백업을 켜 두었다면 본인의 구글 계정 백업에 들어갈 수 있습니다. 서버가 모으는 것은 열차 위치 같은 공개 운행 데이터이고, 서버 접근 로그에는 요청 주소의 좌표 같은 쿼리를 남기지 않습니다.
 
 ---
 
@@ -249,6 +249,7 @@ subway_easy/
 │  ├─ data/                 역 기준 데이터(stations.sqlite), 노선도 원본
 │  └─ tests/                서버·수집 파이프라인 테스트
 ├─ docs/
+│  ├─ principles/           제품·디자인·보안 원칙
 │  ├─ superpowers/specs/    설계 스펙
 │  ├─ superpowers/plans/    구현 계획
 │  ├─ ml/                   수집기·시간표 변경 감지 운영 안내, 예측 설계
@@ -266,6 +267,7 @@ subway_easy/
 
 | 궁금한 것 | 볼 문서 |
 |---|---|
+| 무엇을 기준으로 정하나 | [제품 원칙](docs/principles/product.md), [디자인 원칙](docs/principles/design.md), [보안 원칙](docs/principles/security.md) |
 | 무엇을 왜 만드나(처음 설계) | [1차(MVP) 설계 스펙](docs/superpowers/specs/2026-11-02-jigeumchulbal-mvp-design.md), [간단한 지하철 앱으로 다시 설계](docs/superpowers/specs/2026-11-12-simple-subway-redesign.md) |
 | 경로는 어떻게 계산하나 | [경로 직접 계산 설계](docs/superpowers/specs/2026-11-18-own-routing-design.md), [열차 고르기 설계](docs/superpowers/specs/2026-11-18-train-picker-design.md) |
 | 실측 시간표는 어떻게 만들고 앱에 오나 | [열차 도착 예측·수집 설계](docs/ml/2026-11-13-train-eta-model-plan.md), [실측 시간표 연결 설계](docs/superpowers/specs/2026-11-17-measured-timetable-serving-design.md), [수집기 운영](docs/ml/collector.md), [시간표 변경 감지 운영](docs/ml/timetable-changes.md) |

@@ -1,0 +1,43 @@
+{
+  "path": "/v1/stations/시청/arrivals",
+  "query": {},
+  "status": 200,
+  "body": {
+    "stationId": "시청",
+    "updatedAt": "2026-11-03T08:00:00+09:00",
+    "stale": false,
+    "groups": [
+      {
+        "line": "1호선",
+        "direction": "상행",
+        "towards": "종각",
+        "trains": [
+          {
+            "destination": "광운대",
+            "remainingSec": 120,
+            "message": "2분 5초 후",
+            "isLast": false,
+            "isExpress": false,
+            "trainNo": "0145",
+            "currentStation": "서울",
+            "basis": "realtime"
+          },
+          {
+            "destination": "광운대",
+            "remainingSec": 660,
+            "message": "11분 5초 후",
+            "isLast": false,
+            "isExpress": false,
+            "trainNo": "0147",
+            "currentStation": "서울",
+            "basis": "realtime"
+          }
+        ],
+        "source": "realtime",
+        "prevStation": "서울역",
+        "nextStation": "종각"
+      }
+    ],
+    "chosen": null
+  }
+}

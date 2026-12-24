@@ -1,0 +1,32 @@
+{
+  "path": "/v1/stations/마포/timetable",
+  "query": {
+    "line": "5호선",
+    "direction": "하행",
+    "from": "2026-11-03T08:00:00+09:00",
+    "count": "2"
+  },
+  "status": 200,
+  "body": {
+    "stationId": "마포",
+    "line": "5호선",
+    "direction": "하행",
+    "trains": [
+      {
+        "departsAt": "2026-11-03T08:05:00+09:00",
+        "destination": "마천",
+        "isExpress": false,
+        "trainNo": "5301",
+        "source": "official"
+      },
+      {
+        "departsAt": "2026-11-03T08:15:00+09:00",
+        "destination": "마천",
+        "isExpress": false,
+        "trainNo": "5303",
+        "source": "official"
+      }
+    ],
+    "source": "official"
+  }
+}

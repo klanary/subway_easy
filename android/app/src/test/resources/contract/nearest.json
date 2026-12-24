@@ -1,0 +1,15 @@
+{
+  "path": "/v1/stations/nearest",
+  "query": {
+    "lat": "37.5665",
+    "lng": "126.978"
+  },
+  "status": 200,
+  "body": {
+    "station": {
+      "id": "시청",
+      "name": "시청",
+      "distanceM": 257
+    }
+  }
+}

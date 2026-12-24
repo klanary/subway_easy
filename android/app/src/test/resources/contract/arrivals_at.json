@@ -1,0 +1,66 @@
+{
+  "path": "/v1/stations/마포/arrivals",
+  "query": {
+    "line": "5호선",
+    "at": "2026-11-03T08:04:00+09:00"
+  },
+  "status": 200,
+  "body": {
+    "stationId": "마포",
+    "updatedAt": "2026-11-03T08:00:00+09:00",
+    "stale": false,
+    "groups": [
+      {
+        "line": "5호선",
+        "direction": "하행",
+        "towards": null,
+        "trains": [
+          {
+            "destination": "마천",
+            "remainingSec": 300,
+            "message": "08:05 출발",
+            "isLast": false,
+            "isExpress": false,
+            "trainNo": "5301",
+            "currentStation": null,
+            "basis": "timetable"
+          },
+          {
+            "destination": "마천",
+            "remainingSec": 900,
+            "message": "08:15 출발",
+            "isLast": false,
+            "isExpress": false,
+            "trainNo": "5303",
+            "currentStation": null,
+            "basis": "timetable"
+          },
+          {
+            "destination": "마천",
+            "remainingSec": 86700,
+            "message": "08:05 출발",
+            "isLast": false,
+            "isExpress": false,
+            "trainNo": "5301",
+            "currentStation": null,
+            "basis": "timetable"
+          },
+          {
+            "destination": "마천",
+            "remainingSec": 87300,
+            "message": "08:15 출발",
+            "isLast": false,
+            "isExpress": false,
+            "trainNo": "5303",
+            "currentStation": null,
+            "basis": "timetable"
+          }
+        ],
+        "source": "timetable",
+        "prevStation": "여의나루",
+        "nextStation": "공덕"
+      }
+    ],
+    "chosen": null
+  }
+}

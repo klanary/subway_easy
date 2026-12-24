@@ -1,11 +1,11 @@
 name: server
 on:
   push:
-    paths: ["server/**", ".github/workflows/server.yml"]
+    paths: ["server/**", "android/app/src/test/resources/contract/**", ".github/workflows/server.yml"]
   workflow_dispatch:
   workflow_call: # deploy.yml이 배포 전에 부른다
   pull_request:
-    paths: ["server/**", ".github/workflows/server.yml"]
+    paths: ["server/**", "android/app/src/test/resources/contract/**", ".github/workflows/server.yml"]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

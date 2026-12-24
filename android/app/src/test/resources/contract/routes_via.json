@@ -1,0 +1,180 @@
+{
+  "path": "/v1/routes",
+  "query": {
+    "from": "마포",
+    "to": "노량진",
+    "via": "여의도"
+  },
+  "status": 200,
+  "body": {
+    "updatedAt": "2026-11-03T08:00:00+09:00",
+    "stale": false,
+    "routes": [
+      {
+        "id": "r_52228a81",
+        "type": "SUBWAY",
+        "totalSec": 540,
+        "distanceM": 4629,
+        "transfers": 1,
+        "fare": null,
+        "legs": [
+          {
+            "steps": [
+              {
+                "mode": "SUBWAY",
+                "durationSec": 240,
+                "distanceM": 2772,
+                "guidance": "5호선 (마포 > 여의도)",
+                "path": [
+                  [
+                    37.539574,
+                    126.945932
+                  ],
+                  [
+                    37.527098,
+                    126.932901
+                  ],
+                  [
+                    37.521754,
+                    126.924194
+                  ]
+                ],
+                "lineName": "5호선",
+                "routeName": null,
+                "stops": [
+                  "마포",
+                  "여의나루",
+                  "여의도"
+                ],
+                "boardStationId": "마포",
+                "alightStationId": "여의도",
+                "boardAfter": null,
+                "transferTrains": null,
+                "departsAt": "2026-11-03T08:05:00+09:00",
+                "arrivesAt": "2026-11-03T08:09:00+09:00",
+                "trainNo": "5301",
+                "isExpress": false,
+                "destination": "마천",
+                "source": "official",
+                "estimated": false,
+                "candidates": [
+                  {
+                    "trainNo": "5301",
+                    "departsAt": "2026-11-03T08:05:00+09:00",
+                    "arrivesAt": "2026-11-03T08:09:00+09:00",
+                    "isExpress": false,
+                    "destination": "마천",
+                    "source": "official",
+                    "estimated": false
+                  },
+                  {
+                    "trainNo": "5303",
+                    "departsAt": "2026-11-03T08:15:00+09:00",
+                    "arrivesAt": "2026-11-03T08:19:00+09:00",
+                    "isExpress": false,
+                    "destination": "마천",
+                    "source": "official",
+                    "estimated": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "steps": [
+              {
+                "mode": "SUBWAY",
+                "durationSec": 240,
+                "distanceM": 1857,
+                "guidance": "9호선 (여의도 > 노량진)",
+                "path": [
+                  [
+                    37.521754,
+                    126.924194
+                  ],
+                  [
+                    37.517185,
+                    126.928911
+                  ],
+                  [
+                    37.513841,
+                    126.941857
+                  ]
+                ],
+                "lineName": "9호선",
+                "routeName": null,
+                "stops": [
+                  "여의도",
+                  "샛강",
+                  "노량진"
+                ],
+                "boardStationId": "여의도",
+                "alightStationId": "노량진",
+                "boardAfter": null,
+                "transferTrains": null,
+                "departsAt": "2026-11-03T08:10:00+09:00",
+                "arrivesAt": "2026-11-03T08:14:00+09:00",
+                "trainNo": "9101",
+                "isExpress": false,
+                "destination": "중앙보훈병원",
+                "source": "official",
+                "estimated": false,
+                "candidates": [
+                  {
+                    "trainNo": "9101",
+                    "departsAt": "2026-11-03T08:10:00+09:00",
+                    "arrivesAt": "2026-11-03T08:14:00+09:00",
+                    "isExpress": false,
+                    "destination": "중앙보훈병원",
+                    "source": "official",
+                    "estimated": false
+                  },
+                  {
+                    "trainNo": "9103",
+                    "departsAt": "2026-11-03T08:20:00+09:00",
+                    "arrivesAt": "2026-11-03T08:24:00+09:00",
+                    "isExpress": false,
+                    "destination": "중앙보훈병원",
+                    "source": "official",
+                    "estimated": false
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "firstBoarding": {
+          "stationId": "마포",
+          "lineName": "5호선",
+          "towards": "여의나루",
+          "secToBoarding": 0,
+          "allWalkBeforeBoarding": true,
+          "nextTrains": [
+            {
+              "destination": "마천",
+              "remainingSec": 300,
+              "message": "08:05 출발",
+              "isLast": false,
+              "isExpress": false,
+              "trainNo": "5301",
+              "currentStation": null,
+              "basis": "realtime"
+            },
+            {
+              "destination": "마천",
+              "remainingSec": 900,
+              "message": "08:15 출발",
+              "isLast": false,
+              "isExpress": false,
+              "trainNo": "5303",
+              "currentStation": null,
+              "basis": "realtime"
+            }
+          ]
+        },
+        "departAt": "2026-11-03T08:05:00+09:00",
+        "arriveAt": "2026-11-03T08:14:00+09:00"
+      }
+    ]
+  }
+}

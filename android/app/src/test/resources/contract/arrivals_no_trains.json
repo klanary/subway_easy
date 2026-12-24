@@ -1,0 +1,24 @@
+{
+  "path": "/v1/stations/계양/arrivals",
+  "query": {
+    "line": "인천1호선"
+  },
+  "status": 200,
+  "body": {
+    "stationId": "계양",
+    "updatedAt": "2026-11-03T08:00:00+09:00",
+    "stale": false,
+    "groups": [
+      {
+        "line": "인천1호선",
+        "direction": null,
+        "towards": null,
+        "trains": [],
+        "source": "none",
+        "prevStation": null,
+        "nextStation": null
+      }
+    ],
+    "chosen": null
+  }
+}

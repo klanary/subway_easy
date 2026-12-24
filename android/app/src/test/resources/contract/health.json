@@ -1,0 +1,9 @@
+{
+  "path": "/health",
+  "query": {},
+  "status": 200,
+  "body": {
+    "status": "ok",
+    "commit": "abc123"
+  }
+}

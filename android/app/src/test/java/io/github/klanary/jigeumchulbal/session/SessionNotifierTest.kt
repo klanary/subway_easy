@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.session
 
+import io.github.klanary.jigeumchulbal.ui.common.formatClock
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -25,7 +26,7 @@ class SessionNotifierTest {
     private val waiting = SessionState.Waiting(
         WaitTarget("홍대입구", "홍대입구", "2호선", "합정", null), WaitMode.DEPARTURE_TIMING, null,
         420, 60, 180, 120, startedAt = 0, deadlineAt = 1_800_000,
-        plan = TrainPlan(420_000, 900_000, "성수"), nextTrainSec = 240, updatedAt = 0,
+        plan = TrainPlan(420_000, 900_000, "성수"), updatedAt = 0,
     )
     private val riding = SessionState.Riding(
         listOf(AlightPoint("홍대입구", false, PointKind.FINAL, alightAt = 300_000, alertAt = 180_000, stopsToGo = 2)),
@@ -51,8 +52,8 @@ class SessionNotifierTest {
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertEquals("홍대입구 2호선 합정 방면", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        assertEquals("다음 열차 4분 · 7분 뒤 출발", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals(listOf("탑승했어요", "종료"), n.actions.map { it.title.toString() })
+        assertEquals("7분 뒤 출발 · ${formatClock(900_000)} 성수행 열차", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf("탑승했어요", "알림 끄기"), n.actions.map { it.title.toString() })
         val sent = n.actions.map { shadowOf(it.actionIntent) }
         assertTrue(sent.all { it.isBroadcast })
         assertEquals(listOf(4001, 4002), sent.map { it.requestCode })
@@ -65,7 +66,7 @@ class SessionNotifierTest {
         assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertEquals(300_000L, n.`when`)
-        assertEquals(listOf("종료"), n.actions.map { it.title.toString() })
+        assertEquals(listOf("알림 끄기"), n.actions.map { it.title.toString() })
     }
 
     @Test fun inexactAlarmsAddAWarning() {

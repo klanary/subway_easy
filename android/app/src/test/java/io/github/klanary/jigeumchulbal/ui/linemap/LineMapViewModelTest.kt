@@ -2,7 +2,6 @@ package io.github.klanary.jigeumchulbal.ui.linemap
 
 import io.github.klanary.jigeumchulbal.MainDispatcherRule
 import io.github.klanary.jigeumchulbal.data.model.GeoPoint
-import io.github.klanary.jigeumchulbal.data.model.StationRef
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.remote.NearestStationDto
 import io.github.klanary.jigeumchulbal.fakes.FakeLocationProvider
@@ -33,15 +32,15 @@ class LineMapViewModelTest {
         assertEquals(data, vm.state.value.map)
     }
 
-    @Test fun locateFocusesNearestStationOnMap() = runTest {
+    @Test fun locateOpensTheNearestStation() = runTest {
         stations.nearestResult = ApiResult.Ok(NearestStationDto("시청", "시청", 90))
         val vm = vm()
         advanceUntilIdle()
         vm.locate()
         advanceUntilIdle()
-        assertEquals(MapStation("시청", 10f, 20f), vm.state.value.focus)
-        vm.consumeFocus()
-        assertNull(vm.state.value.focus)
+        assertEquals("시청", vm.state.value.selected)
+        vm.closeSheet()
+        assertNull(vm.state.value.selected)
     }
 
     @Test fun noStationNearbyShowsMessage() = runTest {
@@ -50,49 +49,18 @@ class LineMapViewModelTest {
         advanceUntilIdle()
         vm.locate()
         advanceUntilIdle()
-        assertNull(vm.state.value.focus)
+        assertNull(vm.state.value.selected)
         assertEquals(Copy.NO_STATION_NEARBY, vm.state.value.message)
     }
 
-    @Test fun stationNotOnMapShowsMessage() = runTest {
+    /** 노선도에 없어도 열차 시각은 볼 수 있다. */
+    @Test fun stationMissingFromTheMapStillOpens() = runTest {
         stations.nearestResult = ApiResult.Ok(NearestStationDto("원곡", "원곡", 300))
         val vm = vm()
         advanceUntilIdle()
         vm.locate()
         advanceUntilIdle()
-        assertEquals(Copy.STATION_NOT_ON_MAP, vm.state.value.message)
-    }
-
-    @Test fun pickingStationsBuildsTrip() = runTest {
-        val vm = vm()
-        advanceUntilIdle()
-        vm.selectStation("마포")
-        assertEquals("마포", vm.state.value.selected)
-        vm.setRole(TripRole.FROM, StationRef("마포", "마포"))
-        assertNull(vm.state.value.selected)
-        assertNull(vm.state.value.readyTrip)
-        vm.setRole(TripRole.TO, StationRef("공덕", "공덕"))
-        assertEquals(TripDraft(StationRef("마포", "마포"), null, StationRef("공덕", "공덕")), vm.state.value.readyTrip)
-        vm.consumeReadyTrip()
-        assertNull(vm.state.value.readyTrip)
-        // 결과를 본 뒤 돌아오면 같은 출발·도착이 남아 경유를 더할 수 있다.
-        assertEquals("마포", vm.state.value.draft.from?.id)
-    }
-
-    @Test fun sameStationCannotBeBothEnds() = runTest {
-        val vm = vm()
-        advanceUntilIdle()
-        vm.setRole(TripRole.FROM, StationRef("마포", "마포"))
-        vm.setRole(TripRole.TO, StationRef("마포", "마포"))
-        assertNull(vm.state.value.draft.to)
-    }
-
-    @Test fun cancelClearsTrip() = runTest {
-        val vm = vm()
-        advanceUntilIdle()
-        vm.setRole(TripRole.FROM, StationRef("마포", "마포"))
-        vm.cancelTrip()
-        assertEquals(TripDraft(), vm.state.value.draft)
+        assertEquals("원곡", vm.state.value.selected)
     }
 
     @Test fun mapPositionSurvivesReturningHome() = runTest { // 리뷰 사소한 문제 5

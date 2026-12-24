@@ -123,6 +123,6 @@ class AppContainer(context: Context) {
 
     val routineRunner = RoutineRunner(sessionController, routineRepository, sessionNotifier, settingsStore.settings, json)
 
-    /** 경로 상세의 [루틴으로 만들기]가 루틴 편집 화면에 넘기는 경로(재설계 스펙 4.6). */
+    /** 경로 시트의 [루틴으로 만들기]가 루틴 편집 화면에 넘기는 경로(재설계 스펙 4.6). */
     var pendingRoutine: RoutineDraft? = null
 }

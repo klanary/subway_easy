@@ -9,15 +9,15 @@
 
 <table>
   <tr>
-    <td align="center"><img src="android/app/src/test/screenshots/linemap_home_panel_routines_light.png" alt="홈: 노선도와 자주 가는 길" width="200"></td>
+    <td align="center"><img src="android/app/src/test/screenshots/linemap_home_panel_daily_light.png" alt="홈: 노선도와 자주 가는 길" width="200"></td>
     <td align="center"><img src="android/app/src/test/screenshots/sheet_realtime_light.png" alt="역 화면: 시청역의 방향별 다음 열차와 열차 위치" width="200"></td>
-    <td align="center"><img src="android/app/src/test/screenshots/detail_light.png" alt="경로 상세: 구간마다 앞뒤 열차와 급행을 고른다" width="200"></td>
+    <td align="center"><img src="android/app/src/test/screenshots/linemap_route_light.png" alt="경로: 노선도에 그린 길과 다음 열차, 알림 버튼" width="200"></td>
     <td align="center"><img src="android/app/src/test/screenshots/routine_edit_light.png" alt="루틴: 요일, 시각, 역까지 걷는 시간" width="200"></td>
   </tr>
   <tr>
     <td align="center">노선도 홈</td>
     <td align="center">역의 다음 열차</td>
-    <td align="center">구간마다 열차 고르기</td>
+    <td align="center">경로와 출발 알림</td>
     <td align="center">매일 타는 길 알림</td>
   </tr>
 </table>
@@ -33,17 +33,18 @@
 - **역을 고르면 다음 열차를 큰 글씨로.** 호선·방향별로 다음 열차 두 대가 몇 분 뒤에 오는지, 어디행인지, 막차·급행인지 보여 줍니다. 역 이름이나 초성(`ㅅㅊ` → 시청)으로 찾습니다.
 - **가는 길 찾기.** 출발역과 도착역(원하면 경유역)을 고르면, 실제 열차 시각표를 따라 가장 빨리 도착하는 경로를 환승 횟수별로 보여 줍니다. 구간마다 앞뒤 열차나 급행·일반을 골라 볼 수도 있습니다.
 - **매일 타는 길은 루틴으로.** 요일과 시각을 정해 두면 그 시각부터 열차를 지켜보다가 "지금 출발하세요"라고 알려 줍니다. 놓치면 놓쳤다고 알려 줍니다.
-- **노선도에서 바로 고르기.** 앱을 열면 확대·이동되는 노선도가 보이고, 역을 눌러 열차를 확인합니다.
+- **노선도 위에서 끝까지.** 노선도에서 역을 누르고, 경로를 보고, 알림을 켜는 일이 아래 시트 한 장에서 이어집니다. 자주 가는 경로는 앱을 열자마자 다음 열차가 보입니다.
 
 앱 안에서는 이렇게 이어집니다.
 
 ```mermaid
 flowchart LR
-    H["노선도 홈<br/>역을 누른다"] --> S["역 시트<br/>다음 열차 두 대"]
-    S -->|"출발로 · 도착로"| R["경로 결과<br/>환승 횟수별 빠른 순"]
-    R --> D["경로 상세<br/>구간마다 열차 고르기"]
-    D -->|"루틴으로 만들기"| T["루틴<br/>요일·시각 지정"]
-    T --> A["'지금 출발하세요' 알림"]
+    H["노선도 홈<br/>자주 가는 경로의 다음 열차"] -->|"역을 누른다"| S["역<br/>다음 열차 두 대"]
+    S -->|"출발로 · 도착로"| R["경로<br/>노선도에 그린 길, 열차 고르기"]
+    H -->|"한 번에"| A["'지금 출발하세요' 알림"]
+    R --> A
+    R -->|"루틴으로 만들기"| T["루틴<br/>요일·시각 지정"]
+    T --> A
 ```
 
 ### 직접 써 보기
@@ -302,7 +303,7 @@ subway_easy/
 - 서버: https://jigeumchulbal-server.onrender.com (Render 무료 요금제, `render.yaml` 블루프린트, `develop` 브랜치, 2026-11-12). 공개 저장소 주소로 연결해 자동 배포는 꺼져 있다. 새 커밋은 GitHub의 `deploy` 작업(`gh workflow run deploy --ref develop`)으로 올린다. 서버 시험을 통과해야 배포되고, `/health`의 `commit`으로 새 코드가 떴는지 확인한다.
 - 키 `SEOUL_REALTIME_API_KEY`는 대시보드 환경 변수에만 있다. `SEOUL_OPENAPI_KEY`는 시간표를 운행표에서 읽으면서(2026-12-24) 서버가 쓰지 않는다. 카카오 키는 경로를 직접 계산하면서(2026-11-18) 쓰지 않는다.
 - 경로: VM이 매일 03:30에 올리는 열차 운행표(릴리스 `measured-timetable`의 `trips-…`)로 서버가 RAPTOR 검색을 한다. 역 시간표도 같은 운행표에서 읽는다(2026-12-24). 받기 전에는 저장소에 든 사본을 쓰고, 사본도 못 읽으면 경로 요청이 503("경로 정보를 준비 중이에요")이다.
-- 열차 고르기: 경로 응답의 지하철 단계마다 후보 열차(고른 열차 30분 전~2시간 뒤, 최대 40대)가 붙는다. 경로 상세에서 구간마다 [이전]/[다음]·급행/일반을 고르면 앱이 바로 다시 계산한다. 바꾼 구간만 고정하고, 뒤 구간은 앞 열차가 내린 뒤 탈 수 있는 첫 열차로 맞추며, 고정한 구간끼리 어긋나면 경고한다. [지금 출발 알림]은 고른 첫 열차에 맞추고, 놓치면 "고른 열차를 놓쳤어요"로 끝난다. 루틴은 고른 열차를 저장하지 않는다.
+- 열차 고르기: 경로 응답의 지하철 단계마다 후보 열차(고른 열차 30분 전~2시간 뒤, 최대 40대)가 붙는다. 경로 시트에서 구간마다 [이전]/[다음]·급행/일반을 고르면 앱이 바로 다시 계산한다. 바꾼 구간만 고정하고, 뒤 구간은 앞 열차가 내린 뒤 탈 수 있는 첫 열차로 맞추며, 고정한 구간끼리 어긋나면 경고한다. [출발할 때 알려 주기]은 고른 첫 열차에 맞추고, 놓치면 "고른 열차를 놓쳤어요"로 끝난다. 루틴은 고른 열차를 저장하지 않는다.
 - 실측 시간표: 서버는 `MEASURED_BASE_URL`(기본: 이 저장소 릴리스 `measured-timetable`)에서 VM 결과물을 6시간마다 받는다. 비우면 실측을 쓰지 않는다(2026-11-18).
 - 지표(`/v1/metrics`)는 대시보드 환경 변수 `METRICS_TOKEN`을 정해 두고, 같은 값을 `X-Metrics-Token` 헤더로 보내야 보인다. 정하지 않으면 404다(2026-11-17).
 - 2026-11-12 배포 직후 확인: `/health`, 역 검색, 영등포구청 실시간 도착, 마포→공덕 경로, 영등포구청 5호선 시간표 모두 정상.

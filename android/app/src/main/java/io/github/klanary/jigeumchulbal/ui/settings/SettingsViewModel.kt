@@ -10,10 +10,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// 알림 시점 선택지(스펙 8.6). 기본값은 각각 60초, 120초, 180초, 30분이다.
+// 알림 시점 선택지(스펙 8.6). 기본값은 각각 60초, 120초, 30분이다.
 val DEPART_MARGIN_OPTIONS = listOf(0, 30, 60, 90, 120)
 val ALIGHT_LEAD_OPTIONS = listOf(60, 120, 180, 240)
-val STATION_LEAD_OPTIONS = listOf(60, 120, 180, 300)
 val MAX_WAIT_OPTIONS = listOf(15, 30, 45, 60)
 
 data class SettingsUiState(val settings: AppSettings = AppSettings())
@@ -26,8 +25,6 @@ class SettingsViewModel(private val store: SettingsStore) : ViewModel() {
     fun setDepartMargin(sec: Int) = update(sec, DEPART_MARGIN_OPTIONS) { it.copy(departMarginSec = sec) }
 
     fun setAlightLead(sec: Int) = update(sec, ALIGHT_LEAD_OPTIONS) { it.copy(alightLeadSec = sec) }
-
-    fun setStationLead(sec: Int) = update(sec, STATION_LEAD_OPTIONS) { it.copy(stationLeadSec = sec) }
 
     fun setMaxWait(min: Int) = update(min, MAX_WAIT_OPTIONS) { it.copy(maxWaitMin = min) }
 

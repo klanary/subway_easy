@@ -64,7 +64,7 @@ interface RoutineDao {
     suspend fun delete(id: Long)
 }
 
-/** 경로 상세에서 [루틴으로 만들기]를 누를 때의 출발·경유·도착과 고른 경로(좌표를 뺀 JSON). */
+/** 경로 시트에서 [루틴으로 만들기]를 누를 때의 출발·경유·도착과 고른 경로(좌표를 뺀 JSON). */
 data class RoutineDraft(
     val from: StationRef,
     val via: StationRef?,

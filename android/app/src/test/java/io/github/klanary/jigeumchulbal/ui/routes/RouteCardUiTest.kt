@@ -5,7 +5,6 @@ import io.github.klanary.jigeumchulbal.data.remote.LegDto
 import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
 import io.github.klanary.jigeumchulbal.fixtures.specRoute
-import io.github.klanary.jigeumchulbal.ui.common.WALK_COLOR
 import io.github.klanary.jigeumchulbal.ui.common.lineColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -24,13 +23,6 @@ class RouteCardUiTest {
 
     /** 경로 카드에 탈 호선을 순서대로(Task 6 합의). 도보는 빼고, 같은 호선이 이어지면 한 번만. */
     @Test fun ridesInOrder() = assertEquals(listOf("2호선"), route.toCardUi(0, 0).lines)
-
-    @Test fun segmentWeightsAndColors() {
-        val s = route.toCardUi(0, 0).segments
-        assertEquals(0.41f, s[0].weight, 0.01f)
-        assertEquals(0.59f, s[1].weight, 0.01f)
-        assertEquals(listOf(WALK_COLOR, lineColor("2호선")), s.map { it.color })
-    }
 
     @Test fun nextTrainCountsDownFromReceivedAt() =
         assertEquals("2호선 홍대입구 승차 · 다음 열차 2분", route.toCardUi(receivedAt = 0, now = 60_000).boardingText)
@@ -108,5 +100,21 @@ class RouteCardUiTest {
         )
         assertEquals("5호선 51분 + 환승 4분 + 1호선 19분", r.toCardUi(0, 0).breakdownText)
         assertEquals("1시간 14분", r.toCardUi(0, 0).totalText)
+    }
+
+    /** 경유역을 같은 열차로 지나면 환승이 아니고, 거기 서 있는 시간도 그 호선을 타는 시간이다. 다른 열차를 고르면 환승이다. */
+    @Test fun ridingThroughTheViaStationIsNotATransfer() {
+        fun t(clock: String) = "2026-12-25T$clock+09:00"
+        fun ride(no: String?, from: String, to: String, sec: Int) =
+            s(StepMode.SUBWAY, sec, "1호선").copy(trainNo = no, departsAt = t(from), arrivesAt = t(to))
+        fun via(second: StepDto) = route.copy(
+            totalSec = 360, transfers = 1, legs = listOf(LegDto(listOf(ride("K802", "05:23:00", "05:27:00", 240))), LegDto(listOf(second))),
+        ).toCardUi(0, 0)
+
+        val same = via(ride("K802", "05:27:30", "05:29:00", 90))
+        assertEquals(listOf("환승 없음", "6분", "1호선 6분"), listOf(same.transfersText, same.totalText, same.breakdownText))
+        val other = via(ride("S904", "05:30:00", "05:31:30", 90))
+        assertEquals(listOf("환승 1회", "1호선 4분 + 환승 3분 + 1호선 2분"), listOf(other.transfersText, other.breakdownText))
+        assertEquals("환승 1회", via(ride(null, "05:27:30", "05:29:00", 90)).transfersText)
     }
 }

@@ -8,6 +8,12 @@ class AlertTextTest {
 
     @Test fun leaveNowWithoutDestination() = assertEquals("8분 뒤 열차", alertText(AlertContent.LeaveNow(8, null)).second)
 
+    /** 예측이 당겨져 열차가 이미 들어오는 때. "0분 뒤"라고 하지 않는다. */
+    @Test fun trainArrivingNow() {
+        assertEquals("지금 출발하세요" to "곧 도착하는 광운대행 열차", alertText(AlertContent.LeaveNow(0, "광운대")))
+        assertEquals("곧 도착하는 열차", alertText(AlertContent.TrainSoon(0, null)).second)
+    }
+
     @Test fun trainSoon() = assertEquals("열차가 곧 도착해요" to "3분 뒤 성수행 열차", alertText(AlertContent.TrainSoon(3, "성수")))
 
     @Test fun transferAlight() = assertEquals(

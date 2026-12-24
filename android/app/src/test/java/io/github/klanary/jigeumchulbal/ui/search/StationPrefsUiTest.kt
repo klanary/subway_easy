@@ -60,7 +60,7 @@ class StationPrefsUiTest {
                 SearchContent(SearchUiState(recentRoutes = listOf(route)), onPickRoute = { opened = it })
             }
         }
-        rule.onNodeWithText(Copy.RECENT_ROUTES, useUnmergedTree = true).performClick() // 왼쪽 아래 탭(버튼 안 글자)
+        rule.onNodeWithText(Copy.RECENT_ROUTES).performClick()
         rule.onNodeWithText("방이 → 소사").performClick()
         assertEquals(route, opened)
     }

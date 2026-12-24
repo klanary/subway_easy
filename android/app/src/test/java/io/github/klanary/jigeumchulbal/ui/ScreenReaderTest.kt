@@ -26,8 +26,6 @@ import io.github.klanary.jigeumchulbal.ui.common.SwitchRow
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditContent
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditUi
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineListContent
-import io.github.klanary.jigeumchulbal.ui.search.SearchContent
-import io.github.klanary.jigeumchulbal.ui.search.SearchUiState
 import io.github.klanary.jigeumchulbal.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -73,12 +71,6 @@ class ScreenReaderTest {
         val row = rule.onNode(isToggleable() and hasText(Copy.VIBRATION_ALERTS))
         row.assertIsOff().performClick()
         row.assertIsOn()
-    }
-
-    @Test fun recentRoutesButtonHasAName() {
-        show { SearchContent(SearchUiState()) }
-        rule.onNodeWithContentDescription(Copy.RECENT_ROUTES).performClick()
-        rule.onNodeWithContentDescription(Copy.FIND_STATION).assertExists()
     }
 
     @Test fun walkSliderReadsMinutes() {

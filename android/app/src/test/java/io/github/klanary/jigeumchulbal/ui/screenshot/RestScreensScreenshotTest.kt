@@ -1,5 +1,9 @@
 package io.github.klanary.jigeumchulbal.ui.screenshot
 
+import io.github.klanary.jigeumchulbal.ui.common.SheetLayout
+import io.github.klanary.jigeumchulbal.ui.routedetail.SessionButtons
+import io.github.klanary.jigeumchulbal.ui.routedetail.RouteSheet
+import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -22,10 +26,7 @@ import io.github.klanary.jigeumchulbal.session.WaitMode
 import io.github.klanary.jigeumchulbal.session.WaitTarget
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
-import io.github.klanary.jigeumchulbal.ui.routedetail.RouteDetailContent
-import io.github.klanary.jigeumchulbal.ui.routeedit.RouteEditContent
 import io.github.klanary.jigeumchulbal.ui.routeedit.RouteFlowState
-import io.github.klanary.jigeumchulbal.ui.routes.RoutesContent
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditContent
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditUi
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineListContent
@@ -93,22 +94,19 @@ class RestScreensScreenshotTest {
     )
     private val route2 = route.copy(id = "r2", totalSec = 1260, transfers = 0, legs = listOf(LegDto(listOf(subway("5호선", "마포", "노량진", five[1], five)))))
 
-    private val trip = RouteFlowState(origin = StationRef("마포", "마포"), dest = StationRef("노량진", "노량진"))
-
-    @Test fun editEmpty() = rule.snapBothThemes("edit_empty") { RouteEditContent(RouteFlowState()) }
-    @Test fun editFilled() = rule.snapBothThemes("edit_filled") { RouteEditContent(trip) }
-    @Test fun editVia() = rule.snapBothThemes("edit_via") { RouteEditContent(trip.copy(viaVisible = true)) }
+    private val ends = TripDraft(StationRef("마포", "마포"), null, StationRef("노량진", "노량진"))
+    private val trip = RouteFlowState(trip = ends)
+    private fun routeSheet(name: String, state: RouteFlowState) = rule.snapBothThemes(name) {
+        Surface { RouteSheet(state.trip, state, now) { route, picks -> SessionButtons(route, picks) {} } }
+    }
 
     private val found = UiState.Content(RoutesDto(t("08:00"), routes = listOf(route, route2)))
-    @Test fun routesLoading() = rule.snapBothThemes("routes_loading") { RoutesContent(trip.copy(results = UiState.Loading), now) }
-    @Test fun routesFound() = rule.snapBothThemes("routes_found") { RoutesContent(trip.copy(results = found, receivedAt = now), now) }
-    @Test fun routesNone() = rule.snapBothThemes("routes_none") { RoutesContent(trip.copy(results = UiState.Empty), now) }
-    @Test fun routesError() = rule.snapBothThemes("routes_error") { RoutesContent(trip.copy(results = UiState.Error(Copy.SERVER_PROBLEM)), now) }
-
-    @Test fun detail() = rule.snapBothThemes("detail") {
-        RouteDetailContent(trip.copy(results = found, selectedRouteId = "r1"), now = now)
-    }
-    @Test fun detailGone() = rule.snapBothThemes("detail_gone") { RouteDetailContent(trip, now = now) }
+    @Test fun routesLoading() = routeSheet("routes_loading", trip.copy(results = UiState.Loading))
+    @Test fun routesFound() = routeSheet("routes_found", trip.copy(results = found, receivedAt = now, selectedRouteId = "r1"))
+    @Test fun routesVia() = routeSheet("routes_via", trip.copy(trip = ends.copy(via = StationRef("여의도", "여의도")), results = found, receivedAt = now, selectedRouteId = "r1"))
+    @Test fun routesNone() = routeSheet("routes_none", trip.copy(results = UiState.Empty))
+    @Test fun routesError() = routeSheet("routes_error", trip.copy(results = UiState.Error(Copy.SERVER_PROBLEM)))
+    @Test fun routesOffline() = routeSheet("routes_offline", trip.copy(results = UiState.Offline))
 
     // --- 루틴
     private fun routine(id: Long, minute: Int, enabled: Boolean) = RoutineEntity(
@@ -129,25 +127,29 @@ class RestScreensScreenshotTest {
     private val target = WaitTarget("마포", "마포", "5호선", "여의도", "하행")
     private fun waiting(plan: TrainPlan?, failures: Int = 0, updatedAt: Long? = now) = SessionState.Waiting(
         target, WaitMode.DEPARTURE_TIMING, null, 420, 60, 180, 120, startedAt = now, deadlineAt = now + 1_800_000,
-        plan = plan, failures = failures, nextTrainSec = 240, updatedAt = updatedAt,
+        plan = plan, failures = failures, updatedAt = updatedAt,
     )
 
-    @Test fun sessionIdle() = rule.snapBothThemes("session_idle") { SessionContent(SessionState.Idle, now, inAppOnly = false, exactAlarms = true) }
     @Test fun sessionWaiting() = rule.snapBothThemes("session_waiting") {
-        SessionContent(waiting(TrainPlan(now + 420_000, now + 900_000, "방화")), now, inAppOnly = false, exactAlarms = true)
+        Surface { SheetLayout { SessionContent(waiting(TrainPlan(now + 420_000, now + 900_000, "방화")), now, inAppOnly = false, exactAlarms = true) } }
     }
     @Test fun sessionLoading() = rule.snapBothThemes("session_loading") {
-        SessionContent(waiting(null, updatedAt = null), now, inAppOnly = true, exactAlarms = true)
+        Surface { SheetLayout { SessionContent(waiting(null, updatedAt = null), now, inAppOnly = true, exactAlarms = true) } }
     }
     @Test fun sessionDisconnected() = rule.snapBothThemes("session_disconnected") {
-        SessionContent(waiting(TrainPlan(now + 420_000, now + 900_000, null), failures = 3), now, inAppOnly = false, exactAlarms = false)
+        Surface { SheetLayout { SessionContent(waiting(TrainPlan(now + 420_000, now + 900_000, null), failures = 3), now, inAppOnly = false, exactAlarms = false) } }
     }
+    private val stops = listOf(
+        AlightPoint("여의도", false, PointKind.TRANSFER, alightAt = now + 540_000, alertAt = now + 420_000, stopsToGo = 3, nextLine = "9호선", line = "5호선"),
+        AlightPoint("노량진", false, PointKind.FINAL, alightAt = now + 840_000, alertAt = now + 720_000, stopsToGo = 2, line = "9호선"),
+    )
+
     @Test fun sessionRiding() = rule.snapBothThemes("session_riding") {
-        val points = listOf(
-            AlightPoint("여의도", false, PointKind.TRANSFER, alightAt = now + 540_000, alertAt = now + 420_000, stopsToGo = 3, nextLine = "9호선"),
-            AlightPoint("노량진", false, PointKind.FINAL, alightAt = now + 840_000, alertAt = now + 720_000, stopsToGo = 2),
-        )
-        SessionContent(SessionState.Riding(points, nextIndex = 1), now, inAppOnly = false, exactAlarms = true)
+        Surface { SheetLayout { SessionContent(SessionState.Riding(stops), now, inAppOnly = false, exactAlarms = true) } }
+    }
+
+    @Test fun sessionRidingAfterTransfer() = rule.snapBothThemes("session_riding_last") {
+        Surface { SheetLayout { SessionContent(SessionState.Riding(stops, nextIndex = 1), now + 600_000, inAppOnly = false, exactAlarms = true) } }
     }
 
     // --- 설정

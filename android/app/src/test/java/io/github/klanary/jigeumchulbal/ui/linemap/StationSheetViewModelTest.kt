@@ -58,8 +58,19 @@ class StationSheetViewModelTest {
         advanceUntilIdle()
         val ui = content(vm)
         assertEquals(listOf("2호선", "5호선"), ui.lines)
-        assertEquals(listOf("방화행 3분 · 그다음 11분", "방화행 1분"), ui.groups.map { it.text() })
+        assertEquals(listOf("방화행 3분 · 그다음 방화행 11분", "방화행 1분"), ui.groups.map { it.text() })
         assertEquals(listOf<String?>(null, null), ui.groups.map { it.basis })
+    }
+
+    /** 갈라지는 방향은 서버가 셋 이상을 준다: 모두 보인다(2026-12-25). */
+    @Test fun everyTrainTheServerPicksIsShown() = runTest {
+        val trains = listOf(TrainDto("하남검단산", 180), TrainDto("하남검단산", 600), TrainDto("마천", 900))
+        stations.arrivalsResult = ApiResult.Ok(
+            ArrivalsDto("군자", "2026-11-13T19:00:00+09:00", groups = listOf(ArrivalGroupDto("5호선", "하행", null, trains))),
+        )
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(listOf("하남검단산", "하남검단산", "마천"), content(vm).groups.single().trains.map { it.destination })
     }
 
     @Test fun plusOneHourUsesTimetable() = runTest {

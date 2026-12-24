@@ -36,3 +36,37 @@ fun hitStation(stations: List<MapStation>, mapX: Float, mapY: Float, radiusMap: 
         .filter { it.second <= radiusMap }
         .minByOrNull { it.second }
         ?.first
+
+/** [points]가 모두 보이는 가운데 위치와 배율. 가장자리에 [margin]px을 남기고 [maxScale]보다 키우지 않는다. */
+fun fitPoints(points: List<MapStation>, viewW: Float, viewH: Float, margin: Float, maxScale: Float): MapTransform? {
+    if (points.isEmpty() || viewW <= 2 * margin || viewH <= 2 * margin) return null
+    val left = points.minOf { it.x }
+    val right = points.maxOf { it.x }
+    val top = points.minOf { it.y }
+    val bottom = points.maxOf { it.y }
+    val scale = minOf(maxScale, (viewW - 2 * margin) / maxOf(right - left, 1f), (viewH - 2 * margin) / maxOf(bottom - top, 1f))
+    return MapTransform(scale, 0f, 0f).centerOn((left + right) / 2, (top + bottom) / 2, viewW, viewH)
+}
+
+/** 두 위치 사이([t] 0~1). 역을 고르면 노선도가 어디로 옮겨 가는지 보이게 한다. */
+fun between(from: MapTransform, to: MapTransform, t: Float) = MapTransform(
+    from.scale + (to.scale - from.scale) * t,
+    from.offsetX + (to.offsetX - from.offsetX) * t,
+    from.offsetY + (to.offsetY - from.offsetY) * t,
+)
+
+/** 제자리에서 얼마나 옮기고 줄여 그리나(위쪽 가운데가 기준). */
+data class PanelPose(val x: Float, val y: Float, val scale: Float)
+
+private const val PANEL_SEED_SCALE = 0.12f
+
+/**
+ * 화면 아래에 놓인 높이 [panelHeight]의 패널이 역([station], 화면 좌표)에서 나온 정도 [progress](0 = 역, 1 = 제자리)의 모습.
+ * 역이 화면 밖이거나 모르면 아래에서 올라온다. 1을 넘으면 조금 더 내려갔다 돌아오되 커지지는 않는다.
+ */
+fun panelFrom(station: Pair<Float, Float>?, width: Float, height: Float, panelHeight: Float, progress: Float): PanelPose {
+    val left = 1f - progress
+    val seen = station?.takeIf { (x, y) -> x in 0f..width && y in 0f..height } ?: return PanelPose(0f, panelHeight * left.coerceAtLeast(0f), 1f)
+    val scale = (PANEL_SEED_SCALE + (1f - PANEL_SEED_SCALE) * progress).coerceAtMost(1f)
+    return PanelPose((seen.first - width / 2) * left, (seen.second - (height - panelHeight)) * left, scale)
+}

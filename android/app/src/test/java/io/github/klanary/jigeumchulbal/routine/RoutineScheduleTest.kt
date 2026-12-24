@@ -31,5 +31,6 @@ class RoutineScheduleTest {
         assertEquals(64, dayBit(DayOfWeek.SUNDAY))
         assertEquals("월 수 금", daysLabel(dayBit(DayOfWeek.MONDAY) or dayBit(DayOfWeek.WEDNESDAY) or fri))
         assertEquals("매일", daysLabel(ALL_DAYS))
+        assertEquals(listOf("월~금", "주말"), listOf(daysLabel(WEEKDAYS), daysLabel(ALL_DAYS - WEEKDAYS)))
     }
 }

@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.ui.linemap
 
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,5 +44,25 @@ class LineMapGeometryTest {
 
     @Test fun fitScaleShowsWholeMap() {
         assertEquals(0.1f, fitScale(mapW = 4000f, mapH = 6000f, viewW = 400f, viewH = 800f), 0.0001f)
+    }
+
+    /** 1000×2000 화면, 높이 1200 패널: 제자리의 위쪽 가운데는 (500, 800). */
+    @Test fun panelStartsAtTheTappedStationAndLandsInPlace() {
+        assertEquals(PanelPose(-300f, -400f, 0.12f), panelFrom(200f to 400f, 1000f, 2000f, 1200f, 0f))
+        val landed = panelFrom(200f to 400f, 1000f, 2000f, 1200f, 1f)
+        assertEquals(0f, landed.x, 0.01f)
+        assertEquals(0f, landed.y, 0.01f)
+        assertEquals(1f, landed.scale)
+    }
+
+    @Test fun panelOvershootsDownWithoutGrowing() {
+        val pose = panelFrom(500f to 400f, 1000f, 2000f, 1200f, 1.05f)
+        assertTrue(pose.y > 0f)
+        assertEquals(1f, pose.scale)
+    }
+
+    @Test fun panelRisesFromTheBottomWhenTheStationIsOffScreen() {
+        assertEquals(PanelPose(0f, 1200f, 1f), panelFrom(-50f to 400f, 1000f, 2000f, 1200f, 0f))
+        assertEquals(PanelPose(0f, 1200f, 1f), panelFrom(null, 1000f, 2000f, 1200f, 0f))
     }
 }

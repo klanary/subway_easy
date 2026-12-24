@@ -19,8 +19,7 @@ import io.github.klanary.jigeumchulbal.fakes.FakeRecentRouteRepository
 import io.github.klanary.jigeumchulbal.fakes.FakeRouteRepository
 import io.github.klanary.jigeumchulbal.fakes.FakeStationRepository
 import io.github.klanary.jigeumchulbal.location.LocationProvider
-import io.github.klanary.jigeumchulbal.ui.PickResult
-import io.github.klanary.jigeumchulbal.ui.Slot
+import io.github.klanary.jigeumchulbal.ui.linemap.TripRole
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
 import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
@@ -51,50 +50,84 @@ class RouteFlowViewModelTest {
     private fun vm(location: LocationProvider) = RouteFlowViewModel(routes, stations, location, favorites) { 1_000L }
 
     private suspend fun RouteFlowViewModel.withEnds() {
-        apply(PickResult(Slot.ORIGIN, hongdae))
-        apply(PickResult(Slot.DEST, gangnam))
+        put(TripRole.FROM, hongdae)
+        put(TripRole.TO, gangnam)
     }
 
-    @Test fun originDefaultsToNearestStationWhenPermitted() = runTest {
+    @Test fun currentLocationFillsTheOriginAndSearches() = runTest {
         val vm = vm(FakeLocationProvider(true, here))
-        vm.init()
+        vm.put(TripRole.TO, gangnam)
+        assertNull(vm.state.value.results)
+        vm.useCurrentLocation()
         advanceUntilIdle()
-        assertEquals(hongdae, vm.state.value.origin)
-        assertEquals(listOf(here.lat to here.lng), stations.nearestCalls)
+        assertEquals(TripDraft(hongdae, null, gangnam), vm.state.value.trip)
+        assertTrue(vm.state.value.results is UiState.Content)
     }
 
-    @Test fun originEmptyWhenPermissionMissing() = runTest {
-        val vm = vm(FakeLocationProvider(false, here))
-        vm.init()
+    @Test fun currentLocationSaysWhyItFailed() = runTest {
+        val denied = vm(FakeLocationProvider(false, here))
+        denied.useCurrentLocation()
         advanceUntilIdle()
-        assertNull(vm.state.value.origin)
-        assertEquals(Copy.ORIGIN_HINT, vm.state.value.originHint)
-    }
-
-    @Test fun originEmptyWhenNoStationNearby() = runTest {
+        assertEquals(Copy.LOCATION_UNAVAILABLE, denied.state.value.originHint)
         stations.nearestResult = ApiResult.Ok(null)
-        val vm = vm(FakeLocationProvider(true, here))
-        vm.init()
+        val far = vm(FakeLocationProvider(true, here))
+        far.useCurrentLocation()
         advanceUntilIdle()
-        assertNull(vm.state.value.origin)
-        assertEquals(Copy.NO_STATION_NEARBY, vm.state.value.originHint)
+        assertEquals(Copy.NO_STATION_NEARBY, far.state.value.originHint)
+        assertNull(far.state.value.trip.from)
+    }
+
+    /** 결과를 보려고 한 번 더 누르지 않는다. */
+    @Test fun choosingBothEndsSearchesAndSelectsTheFirstRoute() = runTest {
+        val vm = vm(FakeLocationProvider(false, null))
+        vm.withEnds()
+        advanceUntilIdle()
+        assertEquals(1, routes.calls.size)
+        assertEquals("r_3f9a", vm.state.value.selectedRoute!!.id)
+    }
+
+    @Test fun theRouteThatArrivesFirstIsSelected() = runTest {
+        // 서버는 환승이 적은 순서로 준다. 먼저 온 것이 17분 늦게 도착할 수 있다(마포 → 강남, 2026-12-24).
+        val direct = pickRoute.copy(id = "direct", arriveAt = t("08:43"))
+        val quick = pickRoute.copy(id = "quick", arriveAt = t("08:26"))
+        routes.result = ApiResult.Ok(RoutesDto(updatedAt = t("08:00"), routes = listOf(direct, quick, quick.copy(id = "same"))))
+        val vm = vm(FakeLocationProvider(false, null))
+        vm.withEnds()
+        advanceUntilIdle()
+        assertEquals("quick", vm.state.value.selectedRouteId)
+    }
+
+    @Test fun backUndoesOneChoiceAtATime() = runTest {
+        val vm = vm(FakeLocationProvider(false, null))
+        vm.withEnds()
+        advanceUntilIdle()
+        vm.back()
+        assertEquals(TripDraft(from = hongdae), vm.state.value.trip)
+        assertNull(vm.state.value.results)
+        vm.back()
+        assertEquals(RouteFlowState(), vm.state.value)
+    }
+
+    @Test fun backFromAFavoriteGoesStraightToTheStart() = runTest {
+        val vm = vm(FakeLocationProvider(false, null))
+        vm.setTrip(TripDraft(hongdae, null, gangnam))
+        vm.back()
+        assertEquals(RouteFlowState(), vm.state.value)
+    }
+
+    @Test fun lateAnswerDoesNotComeBackAfterClear() = runTest {
+        val vm = vm(FakeLocationProvider(false, null))
+        vm.withEnds()
+        vm.clear()
+        advanceUntilIdle()
+        assertEquals(RouteFlowState(), vm.state.value)
     }
 
     @Test fun swapExchangesEnds() = runTest {
         val vm = vm(FakeLocationProvider(false, null))
         vm.withEnds()
         vm.swap()
-        assertEquals(gangnam to hongdae, vm.state.value.origin to vm.state.value.dest)
-    }
-
-    @Test fun sameStationCannotBeSearched() = runTest {
-        val vm = vm(FakeLocationProvider(false, null))
-        vm.apply(PickResult(Slot.ORIGIN, hongdae))
-        vm.apply(PickResult(Slot.DEST, hongdae))
-        assertFalse(vm.state.value.canSearch)
-        vm.apply(PickResult(Slot.DEST, gangnam))
-        vm.apply(PickResult(Slot.VIA, gangnam))
-        assertFalse(vm.state.value.canSearch)
+        assertEquals(gangnam to hongdae, vm.state.value.trip.from to vm.state.value.trip.to)
     }
 
     @Test fun searchShowsServerMessage() = runTest {
@@ -104,14 +137,6 @@ class RouteFlowViewModelTest {
         vm.search()
         advanceUntilIdle()
         assertEquals(UiState.Error("지하철로 갈 수 있는 경로가 없어요."), vm.state.value.results)
-    }
-
-    @Test fun autoOpenSearchOnlyOnce() = runTest {
-        val vm = vm(FakeLocationProvider(true, here))
-        vm.init()
-        advanceUntilIdle()
-        assertTrue(vm.consumeAutoOpenSearch())
-        assertFalse(vm.consumeAutoOpenSearch())
     }
 
     @Test fun successfulSearchKeepsReceiveTimeAndSelectsRoute() = runTest {
@@ -124,16 +149,15 @@ class RouteFlowViewModelTest {
         assertEquals("r_3f9a", vm.state.value.selectedRoute!!.id)
     }
 
-    @Test fun searchSendsViaAndHidingClearsIt() = runTest {
+    @Test fun viaIsSentAndCanBeRemoved() = runTest {
         val vm = vm(FakeLocationProvider(false, null))
         vm.withEnds()
-        assertFalse(vm.state.value.viaVisible)
-        vm.apply(PickResult(Slot.VIA, cityHall))
-        vm.search()
+        vm.put(TripRole.VIA, cityHall)
         advanceUntilIdle()
         assertEquals(cityHall, routes.lastVia)
-        vm.toggleVia()
-        assertNull(vm.state.value.via)
+        vm.removeVia()
+        advanceUntilIdle()
+        assertNull(routes.lastVia)
     }
 
     @Test fun departAtIsSentAndCleared() = runTest {
@@ -178,39 +202,6 @@ class RouteFlowViewModelTest {
         advanceUntilIdle()
         assertFalse(vm.state.value.isFavorite)
         assertTrue(favorites.routes.value.isEmpty())
-    }
-
-    @Test fun initFromFavoriteFillsStationsAndSearches() = runTest {
-        favorites.add(hongdae, cityHall, gangnam)
-        val vm = vm(FakeLocationProvider(false, null))
-        vm.init(favoriteRouteId = 1)
-        advanceUntilIdle()
-        val s = vm.state.value
-        assertEquals(listOf(hongdae, cityHall, gangnam), listOf(s.origin, s.via, s.dest))
-        assertTrue(s.viaVisible)
-        assertEquals(1, routes.calls.size)
-        assertTrue(s.results is UiState.Content)
-        // 결과에서 뒤로 와 편집 화면이 다시 그려져도 결과로 또 보내지 않는다.
-        assertTrue(vm.consumeOpenResults())
-        assertFalse(vm.consumeOpenResults())
-    }
-
-    @Test fun plainEntryNeverOpensResults() = runTest {
-        val vm = vm(FakeLocationProvider(true, here))
-        vm.init()
-        advanceUntilIdle()
-        assertFalse(vm.consumeOpenResults())
-    }
-
-    @Test fun initFromTripSearchesAndOpensResults() = runTest {
-        val vm = vm(FakeLocationProvider(true, here))
-        vm.init(trip = TripDraft(hongdae, cityHall, gangnam))
-        advanceUntilIdle()
-        assertEquals(listOf(hongdae, cityHall, gangnam), vm.state.value.let { listOf(it.origin, it.via, it.dest) })
-        assertEquals(1, routes.calls.size)
-        assertTrue(stations.nearestCalls.isEmpty()) // 출발을 현재 위치로 덮어쓰지 않는다
-        assertTrue(vm.consumeOpenResults())
-        assertFalse(vm.consumeAutoOpenSearch())
     }
 
     // ── 구간별 열차 고르기(열차 고르기 설계 2026-11-18 §5.2) ──
@@ -335,8 +326,8 @@ class RouteFlowViewModelTest {
     @Test fun searchRecordsRecentRoute() = runTest { // 최근 경로(수동 검토 2026-11-22)
         val recent = FakeRecentRouteRepository()
         val vm = RouteFlowViewModel(routes, stations, FakeLocationProvider(false, null), favorites, recent) { 1_000L }
-        vm.apply(PickResult(Slot.ORIGIN, StationRef("마포", "마포")))
-        vm.apply(PickResult(Slot.DEST, StationRef("홍대입구", "홍대입구")))
+        vm.put(TripRole.FROM, StationRef("마포", "마포"))
+        vm.put(TripRole.TO, StationRef("홍대입구", "홍대입구"))
         vm.search()
         advanceUntilIdle()
         assertEquals(listOf(Triple("마포", null, "홍대입구")), recent.recorded)
@@ -349,7 +340,7 @@ class RouteFlowViewModelTest {
         val saved = SavedStateHandle()
         val before = vm(saved)
         before.withEnds()
-        before.apply(PickResult(Slot.VIA, cityHall))
+        before.put(TripRole.VIA, cityHall)
         before.setDepartAt(Instant.ofEpochSecond(1_800_000_000))
         advanceUntilIdle()
 
@@ -361,18 +352,13 @@ class RouteFlowViewModelTest {
         assertEquals(routes.calls[0], routes.calls[1])
     }
 
-    @Test fun restoredEditScreenKeepsStationsAndStaysPut() = runTest {
+    @Test fun restoredHalfTripKeepsTheStation() = runTest {
         val saved = SavedStateHandle()
-        vm(saved).withEnds()
+        vm(saved).put(TripRole.FROM, cityHall)
         advanceUntilIdle()
-
         val after = vm(saved)
-        after.init(trip = TripDraft(from = cityHall, to = gangnam)) // 처음 들어올 때의 인자가 다시 온다
         advanceUntilIdle()
-        assertEquals(hongdae to gangnam, after.state.value.origin to after.state.value.dest)
-        assertNull(after.state.value.results)
-        assertFalse(after.consumeOpenResults())
-        assertFalse(after.consumeAutoOpenSearch())
+        assertEquals(TripDraft(from = cityHall), after.state.value.trip)
         assertEquals(0, routes.calls.size)
     }
 }

@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.session
 
+import io.github.klanary.jigeumchulbal.data.remote.continues
 import io.github.klanary.jigeumchulbal.data.remote.ArrivalGroupDto
 import io.github.klanary.jigeumchulbal.data.remote.FollowedTrainDto
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
@@ -96,6 +97,7 @@ private fun List<TrainDto>.withRemaining(): List<Pair<TrainDto, Int>> =
 
 /**
  * 하차·환승 지점(⑤). 탑승 시각부터 단계 소요 시간을 차례로 더해(사이의 도보 포함) 대중교통 단계마다 내릴 시각을 구한다.
+ * 같은 열차로 지나가는 경유역은 내리지 않으므로 지점이 아니다.
  * 알림은 내리기 [leadSec] 전이지만, 소요 시간이 그보다 짧은 구간(한 정거장 등)은 탑승 즉시 알린다.
  */
 fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int): List<AlightPoint> {
@@ -115,6 +117,7 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
     }
 
     var elapsedMs = 0L
+    var passedStops = 0 // 지점으로 치지 않고 지나온 정거장. 그 열차에서 내릴 지점에 더한다.
     val points = mutableListOf<AlightPoint>()
     // 운행표 경로(2026-11-18)는 구간마다 실제 열차 시각이 있다. 첫 열차 출발부터 그 구간 도착까지로 재야
     // 환승역에서 기다리는 시간이 들어간다(최종 리뷰 #4). 시각이 없는 옛 경로는 단계 소요를 더한다.
@@ -123,6 +126,13 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
         val step = indexed.step
         elapsedMs += step.durationSec * SECOND_MS
         if (!step.isTransit()) return@forEach
+        val next = transit.getOrNull(transit.indexOf(indexed) + 1)?.step
+        val stops = passedStops + ((step.stops?.size ?: 1) - 1).coerceAtLeast(0)
+        if (next?.continues(step) == true) {
+            passedStops = stops
+            return@forEach
+        }
+        passedStops = 0
         val arrives = step.arrivesAt?.let(::epochMs)
         val alightAt = if (firstDepart != null && arrives != null) boardedAt + (arrives - firstDepart) else boardedAt + elapsedMs
         val kind = when {
@@ -130,7 +140,6 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
             indexed === viaStep -> PointKind.VIA
             else -> PointKind.TRANSFER
         }
-        val next = transit.getOrNull(transit.indexOf(indexed) + 1)?.step
         val subway = step.mode == StepMode.SUBWAY
         points += AlightPoint(
             name = step.stops?.lastOrNull() ?: step.lineName ?: step.routeName.orEmpty(),
@@ -138,7 +147,7 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
             kind = kind,
             alightAt = alightAt,
             alertAt = maxOf(boardedAt, alightAt - leadSec * SECOND_MS),
-            stopsToGo = ((step.stops?.size ?: 1) - 1).coerceAtLeast(0),
+            stopsToGo = stops,
             nextLine = if (kind == PointKind.TRANSFER) next?.let { it.lineName ?: it.routeName } else null,
             // 탄 열차를 따라가는 데 쓰는 값(위치 결합 스펙 7.2). 버스 단계는 따라가지 않는다.
             line = if (subway) step.lineName else null,
@@ -158,11 +167,20 @@ private fun StepDto.isTransit() = mode == StepMode.SUBWAY || mode == StepMode.BU
 /** 하차 알림을 걸 대중교통 단계가 있는지. 도보만인 경로는 알릴 지점이 없다. */
 fun RouteDto.hasTransit(): Boolean = legs.any { leg -> leg.steps.any { it.isTransit() } }
 
-/** 진행 중 알림과 세션 화면이 보일 지점: 다음 지점, 다 지났으면 마지막 지점. */
+/** 진행 중 알림과 통학 알림 시트가 보일 지점: 다음 지점, 다 지났으면 마지막 지점. */
 fun SessionState.Riding.currentPoint(): AlightPoint? = points.getOrNull(nextIndex) ?: points.lastOrNull()
+
+/**
+ * 화면에 보일 지점의 자리: 아직 도착하지 않은 첫 지점, 다 지났으면 마지막 지점.
+ * [SessionState.Riding.nextIndex]는 미리 알릴 때 넘어가므로, 그것을 쓰면 내리기 직전에 다음 역이 보인다.
+ */
+fun SessionState.Riding.indexAt(now: Long): Int = points.indexOfFirst { it.alightAt > now }.takeIf { it >= 0 } ?: points.lastIndex
 
 /** 남은 시간을 분으로 올린다(1초만 남아도 1분). */
 fun ceilMinutes(ms: Long): Long = (ms + MINUTE_MS - 1) / MINUTE_MS
+
+/** [at]까지 남은 초(내림). 지났으면 음수다. */
+fun secondsUntil(at: Long, now: Long): Int = (at - now).floorDiv(SECOND_MS).toInt()
 
 private fun StepDto.isStartOf(from: StartFrom) = when (from) {
     StartFrom.FIRST_SUBWAY -> mode == StepMode.SUBWAY

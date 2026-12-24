@@ -1,5 +1,9 @@
 package io.github.klanary.jigeumchulbal.ui.settings
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ListItemDefaults
 import io.github.klanary.jigeumchulbal.ui.common.appBarColors
 import androidx.compose.foundation.clickable
 import io.github.klanary.jigeumchulbal.ui.theme.ButtonShape
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,13 +28,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,8 +61,6 @@ fun SettingsScreen(
         onPauseOrDispose {}
     }
 
-
-
     SettingsContent(
         state = state,
         permissions = permissions,
@@ -69,7 +68,6 @@ fun SettingsScreen(
         onOpenPermission = { row -> context.startActivity(permissionSettingsIntent(context, row)) },
         onDepartMargin = viewModel::setDepartMargin,
         onAlightLead = viewModel::setAlightLead,
-        onStationLead = viewModel::setStationLead,
         onMaxWait = viewModel::setMaxWait,
     )
 }
@@ -84,7 +82,6 @@ internal fun SettingsContent(
     onOpenPermission: (PermissionRow) -> Unit = {},
     onDepartMargin: (Int) -> Unit = {},
     onAlightLead: (Int) -> Unit = {},
-    onStationLead: (Int) -> Unit = {},
     onMaxWait: (Int) -> Unit = {},
 ) {
     Scaffold(
@@ -101,18 +98,18 @@ internal fun SettingsContent(
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { SectionTitle(Copy.ALERT_TIMING) }
+            item { SectionTitle(Copy.ALERT_TIMING, first = true) }
             item {
-                OptionRow(Copy.DEPART_MARGIN, DEPART_MARGIN_OPTIONS, state.settings.departMarginSec, ::secondsText, onDepartMargin)
+                OptionRow(
+                    Copy.DEPART_MARGIN, Copy.DEPART_MARGIN_HELP, DEPART_MARGIN_OPTIONS, state.settings.departMarginSec,
+                    { if (it == 0) Copy.NO_MARGIN else secondsText(it) }, onDepartMargin,
+                )
             }
             item {
-                OptionRow(Copy.ALIGHT_LEAD, ALIGHT_LEAD_OPTIONS, state.settings.alightLeadSec, { "${secondsText(it)} 전" }, onAlightLead)
+                OptionRow(Copy.ALIGHT_LEAD, Copy.ALIGHT_LEAD_HELP, ALIGHT_LEAD_OPTIONS, state.settings.alightLeadSec, { "${secondsText(it)} 전" }, onAlightLead)
             }
             item {
-                OptionRow(Copy.STATION_LEAD, STATION_LEAD_OPTIONS, state.settings.stationLeadSec, { "${secondsText(it)} 전" }, onStationLead)
-            }
-            item {
-                OptionRow(Copy.MAX_WAIT, MAX_WAIT_OPTIONS, state.settings.maxWaitMin, { "${it}분" }, onMaxWait)
+                OptionRow(Copy.MAX_WAIT, Copy.MAX_WAIT_HELP, MAX_WAIT_OPTIONS, state.settings.maxWaitMin, { "${it}분" }, onMaxWait)
             }
 
             item { SectionTitle(Copy.PERMISSIONS) }
@@ -120,8 +117,9 @@ internal fun SettingsContent(
                 ListItem(
                     // 허용된 권한도 줄을 누르면 설정이 열린다(끄러 갈 길, 2차 다듬기 Task 4).
                     modifier = Modifier.clickable { onOpenPermission(row) },
-                    headlineContent = { Text(row.title) },
-                    supportingContent = { Text(if (row.granted) Copy.GRANTED else Copy.NOT_GRANTED) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(row.title, style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text(listOfNotNull(Copy.NOT_GRANTED.takeIf { !row.granted }?.let { "$it." }, whyPermission(row.title)).joinToString(" ")) },
                     // 허용된 권한은 ✓만, 허용 안 된 권한만 [설정 열기](Task 10 합의).
                     trailingContent = {
                         if (row.granted) {
@@ -148,14 +146,13 @@ internal fun SettingsContent(
 
 
 @Composable
-private fun SectionTitle(title: String) {
+private fun SectionTitle(title: String, first: Boolean = false) {
     Column {
-        HorizontalDivider()
+        if (!first) HorizontalDivider(Modifier.padding(top = 12.dp))
         Text(
             title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
         )
     }
 }
@@ -163,9 +160,10 @@ private fun SectionTitle(title: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OptionRow(title: String, options: List<Int>, selected: Int, text: (Int) -> String, onSelect: (Int) -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+private fun OptionRow(title: String, help: String, options: List<Int>, selected: Int, text: (Int) -> String, onSelect: (Int) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(help, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { option ->
                 FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(text(option)) })

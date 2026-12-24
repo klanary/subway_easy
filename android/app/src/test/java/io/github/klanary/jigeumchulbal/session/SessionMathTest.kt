@@ -85,6 +85,20 @@ class SessionMathTest {
         assertEquals(listOf(PointKind.VIA, PointKind.FINAL), alightPoints(r, 0, StartFrom.FIRST_TRANSIT, 120).map { it.kind })
     }
 
+    /** 같은 열차로 지나가는 경유역에서는 내리지 않으므로 알리지 않는다. 다른 열차로 갈아타면 알린다. */
+    @Test fun ridingThroughTheViaIsNotAPoint() {
+        fun ride(no: String?, dep: String, arr: String, stops: Int) = step(StepMode.SUBWAY, 240, "1호선", stops).copy(
+            trainNo = no, departsAt = "2026-12-25T$dep+09:00", arrivesAt = "2026-12-25T$arr+09:00",
+        )
+        val first = ride("K802", "05:23:00", "05:27:00", 3)
+        fun points(second: StepDto) = alightPoints(route(listOf(first), listOf(second)), 0, StartFrom.FIRST_SUBWAY, 120)
+
+        val only = points(ride("K802", "05:27:30", "05:29:00", 2)).single()
+        assertEquals(PointKind.FINAL, only.kind)
+        assertEquals(listOf(360_000L, 240_000L, 3L), listOf(only.alightAt, only.alertAt, only.stopsToGo.toLong()))
+        assertEquals(listOf(PointKind.VIA, PointKind.FINAL), points(ride("S904", "05:30:00", "05:31:30", 2)).map { it.kind })
+    }
+
     @Test fun alightUsesTrainArrivalTimesIncludingTransferWait() {
         // 운행표 경로(2026-11-18): 08:00→08:10 탄 뒤 환승역에서 10분 기다려 08:20→08:30.
         // 단계 소요만 더하면 둘째 하차가 08:20으로 10분 일찍 울린다(최종 리뷰 #4).

@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** 호선 이름을 호선 색 알약으로(역 시트·검색·경로 카드·경로 상세가 함께 쓴다). */
+/** 호선 이름을 호선 색 알약으로(역 시트·검색·경로 카드·경로 시트가 함께 쓴다). */
 @Composable
 fun LineBadge(line: String, modifier: Modifier = Modifier) {
     Text(

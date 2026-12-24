@@ -1,23 +1,20 @@
 package io.github.klanary.jigeumchulbal.ui.routes
 
+import io.github.klanary.jigeumchulbal.data.remote.continues
+import java.time.OffsetDateTime
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
 import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
-import io.github.klanary.jigeumchulbal.ui.common.color
 import io.github.klanary.jigeumchulbal.ui.common.formatDuration
 import io.github.klanary.jigeumchulbal.ui.common.formatRemaining
 import io.github.klanary.jigeumchulbal.ui.routedetail.sourceLabel
 import io.github.klanary.jigeumchulbal.ui.routedetail.subwaySteps
 import io.github.klanary.jigeumchulbal.ui.routedetail.transfers
 
-/** 구간 막대의 한 칸. [weight]는 전체 단계 소요 시간에서 이 단계가 차지하는 비율이다. */
-data class Segment(val weight: Float, val color: Long, val label: String?)
-
 data class RouteCardUi(
     val id: String,
     val totalText: String,
     val transfersText: String,
-    val segments: List<Segment>,
     /** "5호선 마포 승차 · 다음 열차 3분", 출발 시각을 골랐으면 "08:14 출발 · 도착 약 08:46 · 시간표"(재설계 스펙 4.4). */
     val boardingText: String?,
     /** 첫 환승역에서 도착 뒤 출발하는 열차 두 대: "을지로3가 환승 08:18 · 그다음 08:21". */
@@ -26,6 +23,8 @@ data class RouteCardUi(
     val lines: List<String> = emptyList(),
     /** "도보 2분 + 2호선 10분 + 환승 4분 + 5호선 15분". 합이 [totalText]다(수동 검토 2026-11-22). */
     val breakdownText: String? = null,
+    /** [breakdownText]의 한 조각씩: (이름, 분). */
+    val parts: List<Pair<String, Int>> = emptyList(),
 )
 
 /**
@@ -34,9 +33,11 @@ data class RouteCardUi(
  */
 fun RouteDto.toCardUi(receivedAt: Long, now: Long): RouteCardUi {
     val steps = legs.flatMap { it.steps }
-    val stepsTotal = steps.sumOf { it.durationSec }.coerceAtLeast(1)
     val elapsedSec = ((now - receivedAt) / 1000).toInt()
-    val parts = breakdownParts(steps)
+    val rides = steps.joinSameTrain()
+    val parts = breakdownParts(rides)
+    // 서버가 센 횟수는 처음 고른 열차 기준이다. 경유역에서 같은 열차를 계속 타는지는 지금 고른 열차로 다시 본다.
+    val changes = if (legs.size > 1) rides.count { it.mode != StepMode.WALK } - 1 else transfers
     val partsMin = parts.sumOf { it.second }
     // 서버 총 시간이 나눈 시간의 합보다 길면 그 차이는 열차를 기다리는 시간이다.
     val totalMin = maxOf(partsMin, (totalSec + 30) / 60)
@@ -44,15 +45,25 @@ fun RouteDto.toCardUi(receivedAt: Long, now: Long): RouteCardUi {
     return RouteCardUi(
         id = id,
         totalText = formatDuration(totalMin * 60),
-        transfersText = if (transfers == 0) "환승 없음" else "환승 ${transfers}회",
-        segments = steps.map { step ->
-            Segment(step.durationSec.toFloat() / stepsTotal, step.color(), step.lineName ?: step.routeName)
-        },
+        transfersText = if (changes <= 0) "환승 없음" else "환승 ${changes}회",
         boardingText = boardingLine(elapsedSec),
         transferText = transferSummary(),
         lines = steps.mapNotNull { it.lineName ?: it.routeName }.fold(emptyList()) { acc, l -> if (acc.lastOrNull() == l) acc else acc + l },
         breakdownText = shown.takeIf { it.isNotEmpty() }?.joinToString(" + ") { (label, min) -> "$label ${min}분" },
+        parts = shown,
     )
+}
+
+/** 처음 골라 둘 경로: 가장 먼저 도착하는 것, 같으면 앞의 것(서버는 환승이 적은 순서로 준다). 시각을 모르면 걸리는 시간으로 고른다. */
+fun List<RouteDto>.fastest(): RouteDto? =
+    if (all { it.arriveAt != null }) minByOrNull { OffsetDateTime.parse(it.arriveAt).toInstant() } else minByOrNull { it.totalSec }
+
+/** 같은 열차로 이어지는 구간을 한 번 탄 것으로 합친다. 경유역에 서 있는 시간도 타는 시간이다. */
+private fun List<StepDto>.joinSameTrain(): List<StepDto> = fold(emptyList()) { out, step ->
+    val before = out.lastOrNull()
+    if (before == null || !step.continues(before)) return@fold out + step
+    val stopped = secondsBetween(before.arrivesAt, step.departsAt)?.coerceAtLeast(0) ?: 0
+    out.dropLast(1) + before.copy(durationSec = before.durationSec + stopped + step.durationSec, arrivesAt = step.arrivesAt)
 }
 
 /** 단계를 (이름, 분)으로: 처음·끝 걷기는 "도보", 사이 걷기는 "환승", 이어지는 같은 이름은 합친다. */
@@ -104,10 +115,9 @@ private fun RouteDto.transferSummary(): String? {
 }
 
 /** 두 ISO 시각 사이 분(반올림). 하나라도 없거나 읽지 못하면 null. */
-private fun gapMinutes(fromIso: String?, toIso: String?): Int? {
+private fun gapMinutes(fromIso: String?, toIso: String?): Int? = secondsBetween(fromIso, toIso)?.let { (it + 30) / 60 }
+
+private fun secondsBetween(fromIso: String?, toIso: String?): Int? {
     if (fromIso == null || toIso == null) return null
-    return runCatching {
-        val sec = java.time.Duration.between(java.time.OffsetDateTime.parse(fromIso), java.time.OffsetDateTime.parse(toIso)).seconds
-        ((sec + 30) / 60).toInt()
-    }.getOrNull()
+    return runCatching { java.time.Duration.between(OffsetDateTime.parse(fromIso), OffsetDateTime.parse(toIso)).seconds.toInt() }.getOrNull()
 }

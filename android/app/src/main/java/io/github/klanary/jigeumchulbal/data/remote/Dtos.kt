@@ -123,6 +123,10 @@ data class StepDto(
     val candidates: List<CandidateDto>? = null,
 )
 
+/** [before]에서 타고 온 열차를 그대로 타고 가는 구간인지(경유역을 지나는 열차). 번호를 모르는 노선은 갈아타는 것으로 본다. */
+fun StepDto.continues(before: StepDto): Boolean =
+    mode == StepMode.SUBWAY && before.mode == StepMode.SUBWAY && trainNo != null && trainNo == before.trainNo && lineName == before.lineName
+
 /** 구간에서 탈 수 있는 열차 하나: 탈 역 출발, 내릴 역 도착(ISO). */
 @Serializable
 data class CandidateDto(

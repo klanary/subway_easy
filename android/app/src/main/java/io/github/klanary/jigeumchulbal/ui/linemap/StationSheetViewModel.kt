@@ -65,9 +65,9 @@ data class DirectionTrains(
     val progress: Float? = null,
     val farAway: String? = null,
 ) {
-    /** 글로 쓴 줄: "방화행 3분 · 그다음 11분" / "20:01 방화행, 20:05 방화행". */
+    /** 글로 쓴 줄: "방화행 3분 · 그다음 마천행 11분" / "20:01 방화행, 20:05 방화행". */
     fun text(): String = if (trains.firstOrNull()?.clock == true) trains.joinToString(", ") { it.text() }
-    else trains.mapIndexed { i, t -> if (i == 0) t.text() else "그다음 ${t.time}" }.joinToString(" · ")
+    else trains.mapIndexed { i, t -> if (i == 0) t.text() else "그다음 ${t.text()}" }.joinToString(" · ")
 }
 
 data class StationSheetUi(
@@ -90,7 +90,7 @@ private fun directionsOf(line: String) = if (line == "2호선") listOf("내선",
 
 /**
  * 역 시트(재설계 스펙 4.2): 지금은 방향별 다음 열차 2대(실시간, 없으면 시간표), +1시간·+2시간·시각 선택은
- * 그 시각 이후 시간표 열차를 방향별 4대.
+ * 그 시각 이후 시간표 열차를 방향별 4대. 갈라지는 방향은 빠진 행선지의 첫 열차가 더 온다(2026-12-25).
  */
 class StationSheetViewModel(
     private val stationId: String,
@@ -208,7 +208,7 @@ class StationSheetViewModel(
         val now = Instant.ofEpochMilli(clock())
         val unsupported = dto.groups.filter { it.source == "none" }.map { it.line } + lineNames.filter { it in NON_SEOUL_LINES }
         val groups = dto.groups.filter { it.source != "none" && it.trains.isNotEmpty() }.map { g ->
-            val trains = g.trains.take(TIMETABLE_COUNT).map { t ->
+            val trains = g.trains.map { t ->
                 val time = t.remainingSec?.let { CLOCK.format(now.plusSeconds(it.toLong()).atZone(SEOUL)) } ?: "?"
                 TrainLine(t.destination, time, clock = true, isLast = t.isLast, isExpress = t.isExpress, basis = trainBasis(t.basis))
             }
@@ -257,7 +257,7 @@ class StationSheetViewModel(
         line = line,
         direction = direction,
         towards = towards,
-        trains = trains.take(2).map { train ->
+        trains = trains.map { train -> // 몇 대를 보일지는 서버가 정한다(갈라지는 방향은 셋 이상)
             val at = train.remainingSec?.let { CLOCK.format(Instant.ofEpochMilli(clock()).plusSeconds(it.toLong()).atZone(SEOUL)) }
             TrainLine(train.destination, formatRemaining(train.remainingSec), isLast = train.isLast, isExpress = train.isExpress, arriveAt = at, basis = trainBasis(train.basis))
         },

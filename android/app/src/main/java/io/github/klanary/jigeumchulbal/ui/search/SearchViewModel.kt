@@ -12,8 +12,6 @@ import io.github.klanary.jigeumchulbal.data.model.StationRef
 import io.github.klanary.jigeumchulbal.data.remote.StationDto
 import io.github.klanary.jigeumchulbal.data.repository.RecentSearchRepository
 import io.github.klanary.jigeumchulbal.data.repository.StationRepository
-import io.github.klanary.jigeumchulbal.ui.PickResult
-import io.github.klanary.jigeumchulbal.ui.Slot
 import io.github.klanary.jigeumchulbal.ui.common.UiState
 import io.github.klanary.jigeumchulbal.ui.common.toUiState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,7 +47,6 @@ data class SearchUiState(
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(
-    private val slot: Slot?,
     private val stations: StationRepository,
     private val recents: RecentSearchRepository,
     private val favoriteStations: FavoriteStationRepository? = null,
@@ -103,10 +100,9 @@ class SearchViewModel(
         retries.tryEmit(query.value.trim())
     }
 
-    /** 고른 역을 최근 검색에 남기고 이전 화면에 돌려줄 결과를 만든다. */
-    suspend fun select(station: StationRef): PickResult {
-        recents.record(station)
-        return PickResult(slot, station)
+    /** 고른 역을 최근 검색에 남긴다. */
+    fun record(station: StationRef) {
+        viewModelScope.launch { recents.record(station) }
     }
 
     private companion object {

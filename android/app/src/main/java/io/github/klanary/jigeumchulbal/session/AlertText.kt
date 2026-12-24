@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.session
 
+import io.github.klanary.jigeumchulbal.ui.common.formatMinutes
 /** 출발·하차 알림의 제목과 본문(스펙 8.2, 8.3, 8.7). 앱 안 모드의 대화상자도 같은 문구를 쓴다. */
 fun alertText(content: AlertContent): Pair<String, String> = when (content) {
     is AlertContent.LeaveNow -> "지금 출발하세요" to trainText(content.minutes, content.destination)
@@ -16,8 +17,11 @@ fun alertText(content: AlertContent): Pair<String, String> = when (content) {
     AlertContent.TapToStart -> "통학 알림을 시작하려면 누르세요" to "앱을 열면 열차 정보를 받아 출발할 때를 알려 드려요"
 }
 
-private fun trainText(minutes: Int, destination: String?): String =
-    if (destination == null) "${minutes}분 뒤 열차" else "${minutes}분 뒤 ${destination}행 열차"
+/** 0분은 열차가 이미 들어오는 때다(예측이 당겨졌거나 알림이 늦었다). */
+private fun trainText(minutes: Int, destination: String?): String {
+    val whenText = if (minutes < 1) "곧 도착하는" else "${formatMinutes(minutes.toLong())} 뒤"
+    return listOfNotNull(whenText, destination?.let { "${it}행" }, "열차").joinToString(" ")
+}
 
 private fun alightText(point: AlightPoint): String = when (point.kind) {
     PointKind.TRANSFER -> point.nextLine?.let { "$it 환승 준비를 하세요" } ?: "환승 준비를 하세요"

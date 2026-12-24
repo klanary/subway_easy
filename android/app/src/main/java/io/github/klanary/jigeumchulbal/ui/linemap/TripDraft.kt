@@ -27,25 +27,16 @@ data class TripDraft(val from: StationRef? = null, val via: StationRef? = null, 
         return others.none { it?.id == station.id }
     }
 
-    fun set(role: TripRole, station: StationRef): TripDraft = when (role) {
-        TripRole.FROM -> copy(from = station)
-        TripRole.VIA -> copy(via = station)
-        TripRole.TO -> copy(to = station)
-    }
-
-    /**
-     * 노선도 위 띠: 할 일을 말한다. "마포에서 출발 · 도착역을 눌러 주세요", 다 고르면 "마포 → 홍대입구 → 공덕".
-     * 아무것도 고르지 않았으면 null.
-     */
-    fun banner(): String? {
-        val from = from
-        val to = to
-        return when {
-            from != null && to != null -> listOfNotNull(from.name, via?.name, to.name).joinToString(" → ")
-            from != null -> "${from.name}에서 출발 · 도착역을 눌러 주세요"
-            to != null -> "${to.name}까지 · 출발역을 눌러 주세요"
-            via != null -> "${via.name} 경유 · 출발역을 눌러 주세요"
-            else -> null
+    /** 역을 칸에 넣는다. 같은 역이 다른 칸에 있었으면 그 칸은 비운다(셋은 늘 서로 다르다). */
+    fun put(role: TripRole, station: StationRef): TripDraft {
+        fun StationRef?.unlessSame() = takeIf { it?.id != station.id }
+        val rest = TripDraft(from.unlessSame(), via.unlessSame(), to.unlessSame())
+        return when (role) {
+            TripRole.FROM -> rest.copy(from = station)
+            TripRole.VIA -> rest.copy(via = station)
+            TripRole.TO -> rest.copy(to = station)
         }
     }
+
+    fun swapped(): TripDraft = copy(from = to, to = from)
 }

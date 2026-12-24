@@ -1,5 +1,9 @@
 package io.github.klanary.jigeumchulbal.ui.common
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.Composable
 import java.time.Instant
 import java.time.ZonedDateTime
 
@@ -11,4 +15,16 @@ fun pickedTime(hour: Int, minute: Int, now: ZonedDateTime = ZonedDateTime.now(ja
     val today = now.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
     val nowMinute = now.withSecond(0).withNano(0)
     return (if (today.isBefore(nowMinute)) today.plusDays(1) else today).toInstant()
+}
+
+/** 지금 시각. "N분 뒤 출발"이 줄어들도록 화면에 있는 동안 10초마다 바뀐다. */
+@Composable
+fun rememberNow(): Long {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(10_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    return now
 }

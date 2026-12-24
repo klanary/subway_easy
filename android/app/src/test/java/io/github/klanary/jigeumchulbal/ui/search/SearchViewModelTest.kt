@@ -7,8 +7,6 @@ import io.github.klanary.jigeumchulbal.data.remote.ApiError
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.fakes.FakeRecentSearchRepository
 import io.github.klanary.jigeumchulbal.fakes.FakeStationRepository
-import io.github.klanary.jigeumchulbal.ui.PickResult
-import io.github.klanary.jigeumchulbal.ui.Slot
 import io.github.klanary.jigeumchulbal.ui.common.UiState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -27,7 +25,7 @@ class SearchViewModelTest {
         listOf(RecentSearchEntity(1, "합정", "합정", 1), RecentSearchEntity(2, "홍대입구", "홍대입구", 2)),
     )
 
-    private fun vm() = SearchViewModel(Slot.DEST, stations, recents)
+    private fun vm() = SearchViewModel(stations, recents)
 
     @Test fun blankQueryDoesNotCallServer() = runTest {
         val vm = vm()
@@ -67,9 +65,10 @@ class SearchViewModelTest {
         assertEquals(listOf("홍대입구"), vm.state.value.recents.map { it.stationId })
     }
 
-    @Test fun selectingRecordsRecentAndReturnsPick() = runTest {
+    @Test fun pickedStationIsRecorded() = runTest {
         val station = StationRef("홍대입구", "홍대입구")
-        assertEquals(PickResult(Slot.DEST, station), vm().select(station))
+        vm().record(station)
+        advanceUntilIdle()
         assertEquals(listOf(station), recents.recorded)
     }
 }

@@ -1,8 +1,9 @@
 package io.github.klanary.jigeumchulbal.ui.home
 
+import io.github.klanary.jigeumchulbal.data.model.StationRef
+import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.dayBit
-import io.github.klanary.jigeumchulbal.ui.RouteFlowGraph
 import java.time.DayOfWeek
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -27,7 +28,7 @@ class TodayRoutinesTest {
     @Test fun limitsToTwo() = assertEquals(2, todayRoutines((1L..5L).map { r(it, 600 + it.toInt()) }, 0, mon).size)
 
     @Test fun routineWithViaOpensRouteWithVia() = assertEquals(
-        RouteFlowGraph(fromId = "마포", fromName = "마포", viaId = "홍대입구", viaName = "홍대입구", toId = "공덕", toName = "공덕"),
-        r(1, 600, viaId = "홍대입구").toRouteGraph(),
+        TripDraft(StationRef("마포", "마포"), StationRef("홍대입구", "홍대입구"), StationRef("공덕", "공덕")),
+        r(1, 600, viaId = "홍대입구").toTrip(),
     )
 }

@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.ui.routine
 
+import io.github.klanary.jigeumchulbal.routine.WEEKDAYS
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.klanary.jigeumchulbal.data.model.StationRef
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-private val WEEKDAYS = DayOfWeek.entries.take(5).sumOf { dayBit(it) }
 private const val DEFAULT_MINUTE = 8 * 60
 private const val PREVIEW_DEBOUNCE_MS = 300L
 
@@ -43,7 +43,7 @@ data class RoutineEditUi(
     val alightAlerts: Boolean = false,
     /** 꺼 둔 루틴은 고쳐 저장해도 꺼진 채로 둔다. */
     val enabled: Boolean = true,
-    /** "이 시각에 타게 될 열차: 08:14, 08:22"의 시각들. */
+    /** "탈 수 있는 열차 08:14, 08:22"의 시각들. */
     val preview: List<String> = emptyList(),
     val message: String? = null,
     val saved: Boolean = false,
@@ -53,7 +53,7 @@ data class RoutineEditUi(
 }
 
 /**
- * 루틴 등록·편집(재설계 스펙 4.6). 새 루틴은 경로 상세의 [루틴으로 만들기]가 넘긴 경로로 시작한다.
+ * 루틴 등록·편집(재설계 스펙 4.6). 새 루틴은 경로 시트의 [루틴으로 만들기]가 넘긴 경로로 시작한다.
  * 시각·걷는 시간이 바뀌면 그 시각에 타게 될 열차를 서버 시간표로 미리 보인다.
  */
 class RoutineEditViewModel(
@@ -105,6 +105,13 @@ class RoutineEditViewModel(
     }
 
     fun setAlightAlerts(on: Boolean) = _state.update { it.copy(alightAlerts = on) }
+
+    fun delete() {
+        viewModelScope.launch {
+            routines.delete(_state.value.id)
+            _state.update { it.copy(saved = true) }
+        }
+    }
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
 

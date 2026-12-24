@@ -1,12 +1,30 @@
 package io.github.klanary.jigeumchulbal.ui.routine
 
+import io.github.klanary.jigeumchulbal.routine.ownName
+import io.github.klanary.jigeumchulbal.ui.theme.Spacing
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import io.github.klanary.jigeumchulbal.ui.common.appBarColors
 import io.github.klanary.jigeumchulbal.ui.RoutineEditDest
 import io.github.klanary.jigeumchulbal.ui.theme.ButtonShape
 import io.github.klanary.jigeumchulbal.ui.common.StateSize
 import io.github.klanary.jigeumchulbal.ui.common.StateMessage
 import io.github.klanary.jigeumchulbal.ui.common.StateKind
-import androidx.compose.ui.draw.alpha
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -35,12 +53,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -161,6 +177,7 @@ fun RoutineEditScreen(routineId: Long?, navController: NavController) {
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val askPermission = rememberRoutinePermission { granted -> viewModel.save(granted) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.saved, state.message) {
         if (state.saved && state.message == null) navController.popBackStack()
     }
@@ -188,7 +205,9 @@ fun RoutineEditScreen(routineId: Long?, navController: NavController) {
         onWalk = viewModel::setWalk,
         onAlightAlerts = viewModel::setAlightAlerts,
         onSave = askPermission,
+        onDelete = { deleting = true },
     )
+    if (deleting) DeleteRoutineDialog(onDismiss = { deleting = false }) { deleting = false; viewModel.delete() }
 }
 
 /** 루틴 편집을 그린다(상태만 받는다). */
@@ -203,12 +222,14 @@ internal fun RoutineEditContent(
     onWalk: (Int) -> Unit = {},
     onAlightAlerts: (Boolean) -> Unit = {},
     onSave: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
                 colors = appBarColors(),
-                title = { Text(Copy.ROUTINE_TITLE) },
+                title = { Text(if (state.id == 0L) Copy.ROUTINE_NEW else Copy.ROUTINE_EDIT) },
+                actions = { if (state.id != 0L) TextButton(onClick = onDelete) { Text(Copy.DELETE) } },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Copy.BACK)
@@ -216,12 +237,68 @@ internal fun RoutineEditContent(
                 },
             )
         },
+        // 저장은 늘 보인다. 눌리지 않을 때는 왜인지 말한다.
+        bottomBar = {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                if (state.days == 0) Text(Copy.PICK_A_DAY, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onSave, shape = ButtonShape, enabled = state.canSave, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(Copy.ROUTINE_SAVE)
+                }
+            }
+        },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Text(listOfNotNull(state.from?.name, state.via?.name, state.to?.name).joinToString(" → "), style = MaterialTheme.typography.titleLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(listOfNotNull(state.from?.name, state.via?.name, state.to?.name).joinToString(" → "), style = MaterialTheme.typography.headlineSmall)
+                Help(Copy.ROUTINE_ABOUT)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Text(Copy.ROUTINE_DAYS, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    DayOfWeek.entries.forEachIndexed { i, day -> DayToggle(DAY_LABELS[i], state.days and dayBit(day) != 0, Modifier.weight(1f)) { onDay(day) } }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Column(Modifier.weight(1f)) {
+                    Text(Copy.ROUTINE_TIME, style = MaterialTheme.typography.titleMedium)
+                    Help(Copy.ROUTINE_TIME_HELP)
+                }
+                OutlinedButton(onClick = onPickTime, shape = ButtonShape) { Text(minuteLabel(state.minuteOfDay), style = MaterialTheme.typography.titleLarge) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(Copy.ROUTINE_WALK, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    WalkStep("−", Copy.ROUTINE_WALK_LESS, state.walkMin > 0) { onWalk(state.walkMin - 1) }
+                    Text(
+                        "${state.walkMin}분",
+                        Modifier.widthIn(min = 56.dp).semantics {
+                            contentDescription = Copy.ROUTINE_WALK
+                            stateDescription = "${state.walkMin}분"
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                        textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
+                    )
+                    WalkStep("+", Copy.ROUTINE_WALK_MORE, state.walkMin < RoutineEntity.MAX_WALK_MIN) { onWalk(state.walkMin + 1) }
+                }
+                // 자주 쓰는 값은 바로 고른다(수동 검토 2026-11-22)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    WALK_CHOICES.forEach { min ->
+                        FilterChip(state.walkMin == min, { onWalk(min) }, { Text("${min}분") })
+                    }
+                }
+            }
+            if (state.preview.isNotEmpty()) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        Text(Copy.ROUTINE_PREVIEW, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(state.preview.joinToString(", "), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+            SwitchRow(Copy.VIBRATION_ALERTS, state.alightAlerts, onAlightAlerts, help = Copy.VIBRATION_HELP)
             // 입력은 이 칸이 바로 들고 있는다: 상태가 한 박자 늦게 돌아와 덮으면 한국어 조합이 깨진다(수동 검토 2026-11-22).
             var name by remember { mutableStateOf(state.name) }
             val sent = remember { mutableSetOf(state.name) } // 이 칸이 보낸 값들(늦게 돌아와도 무시)
@@ -230,43 +307,43 @@ internal fun RoutineEditContent(
                 sent += state.name
             }
             OutlinedTextField(name, { name = it; sent += it; onName(it) }, label = { Text(Copy.ROUTINE_NAME) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DayOfWeek.entries.forEachIndexed { i, day ->
-                    FilterChip(state.days and dayBit(day) != 0, { onDay(day) }, { Text(DAY_LABELS[i]) })
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Copy.ROUTINE_TIME, Modifier.weight(1f))
-                OutlinedButton(onClick = onPickTime, shape = ButtonShape) { Text(minuteLabel(state.minuteOfDay)) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${Copy.ROUTINE_WALK} ${state.walkMin}분")
-                // 자주 쓰는 값은 바로 고르고, 그 밖은 막대로(수동 검토 2026-11-22)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WALK_CHOICES.forEach { min ->
-                        FilterChip(state.walkMin == min, { onWalk(min) }, { Text("${min}분") })
-                    }
-                }
-                Slider(
-                    value = state.walkMin.toFloat(),
-                    onValueChange = { onWalk(it.toInt()) },
-                    valueRange = 0f..RoutineEntity.MAX_WALK_MIN.toFloat(),
-                    steps = RoutineEntity.MAX_WALK_MIN - 1,
-                    modifier = Modifier.semantics {
-                        contentDescription = Copy.ROUTINE_WALK
-                        stateDescription = "${state.walkMin}분"
-                    },
-                )
-            }
-            SwitchRow(Copy.VIBRATION_ALERTS, state.alightAlerts, onAlightAlerts)
-            if (state.preview.isNotEmpty()) {
-                Text("${Copy.ROUTINE_PREVIEW}: ${state.preview.joinToString(", ")}", style = MaterialTheme.typography.bodyLarge)
-            }
-            Button(onClick = onSave, shape = ButtonShape, enabled = state.canSave, modifier = Modifier.fillMaxWidth()) {
-                Text(Copy.ROUTINE_SAVE)
-            }
         }
     }
+}
+
+@Composable
+private fun Help(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** 요일 하나. 일곱 개가 한 줄에 들어가게 폭을 나눠 쓴다. */
+@Composable
+private fun DayToggle(label: String, on: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.heightIn(min = 48.dp).clip(ButtonShape)
+            .background(if (on) colors.primary else Color.Transparent)
+            .border(1.dp, if (on) colors.primary else colors.outline, ButtonShape)
+            .toggleable(on, role = Role.Checkbox) { onToggle() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, color = if (on) colors.onPrimary else colors.onSurface)
+    }
+}
+
+@Composable
+private fun WalkStep(sign: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalIconButton(onClick = onClick, enabled = enabled, shape = ButtonShape, modifier = Modifier.size(48.dp).semantics { contentDescription = description }) {
+        Text(sign, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+private fun DeleteRoutineDialog(onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(Copy.DELETE_ROUTINE_ASK) },
+        confirmButton = { TextButton(onClick = onDelete) { Text(Copy.DELETE) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Copy.CANCEL) } },
+    )
 }
 
 /** 루틴 목록 화면(2차 다듬기 스펙 4.2): 전체 루틴 관리. 홈 패널의 [루틴 전체 보기]로 연다. */
@@ -321,7 +398,6 @@ class RoutineListViewModel(private val routines: RoutineRepository) : ViewModel(
  * 노선도 아래 패널의 [루틴] 탭(재설계 스펙 4.6): 알람 앱처럼 시각, 요일, "마포 → 공덕", 켜기·끄기. 길게 누르면 삭제.
  * 정확한 알람 권한이 없으면 위에 그 권한이 필요하다는 안내와 [설정 열기].
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RoutineList(onEdit: (Long) -> Unit) {
     val context = LocalContext.current
@@ -365,22 +441,14 @@ fun RoutineList(onEdit: (Long) -> Unit) {
         )
     }
     deleting?.let { routine ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            text = { Text(Copy.DELETE_ROUTINE_ASK) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.delete(routine.id)
-                    deleting = null
-                }) { Text(Copy.DELETE) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(Copy.CANCEL) } },
-        )
+        DeleteRoutineDialog(onDismiss = { deleting = null }) {
+            viewModel.delete(routine.id)
+            deleting = null
+        }
     }
 }
 
 /** 루틴 목록을 그린다(상태만 받는다). */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RoutineListContent(
     routines: List<RoutineEntity>,
@@ -393,7 +461,7 @@ internal fun RoutineListContent(
     Column {
         if (!exactAlarm) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 16.dp, top = Spacing.s, bottom = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                     Text(Copy.ROUTINE_EXACT_OFF, Modifier.weight(1f))
                     TextButton(onClick = onOpenExactSettings) { Text(Copy.OPEN_SETTINGS) }
                 }
@@ -403,28 +471,38 @@ internal fun RoutineListContent(
             StateMessage(StateKind.Empty, Copy.NO_ROUTINES_HINT, StateSize.Inline, null, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
         routines.forEach { routine ->
-            ListItem(
-                // 꺼진 루틴은 흐리게(Task 8 합의)
-                headlineContent = {
-                    Text(minuteLabel(routine.minuteOfDay), style = MaterialTheme.typography.titleLarge, modifier = Modifier.alpha(if (routine.enabled) 1f else 0.4f))
-                },
-                supportingContent = {
-                    Text("${daysLabel(routine.days)} · ${routine.title}", modifier = Modifier.alpha(if (routine.enabled) 1f else 0.4f))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = routine.enabled,
-                        onCheckedChange = { on -> onEnabled(routine, on) },
-                        modifier = Modifier.semantics { contentDescription = "${minuteLabel(routine.minuteOfDay)} ${routine.title}" },
-                    )
-                },
-                modifier = Modifier.combinedClickable(
-                    onClick = { onEdit(routine.id) },
-                    onLongClickLabel = Copy.DELETE,
-                    onLongClick = { onDelete(routine) },
-                ),
-            )
+            RoutineRow(routine, { onEdit(routine.id) }, { onDelete(routine) }) { on -> onEnabled(routine, on) }
+            HorizontalDivider(Modifier.padding(horizontal = Spacing.l))
         }
+        if (routines.isNotEmpty()) Box(Modifier.padding(Spacing.l)) { Help(Copy.ROUTINE_LIST_HELP) }
+    }
+}
+
+/** 언제(시각·요일), 어떤 루틴인지, 어디로 가는지 차례로. 꺼진 루틴은 옅은 글씨와 "꺼짐"으로 알린다. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RoutineRow(routine: RoutineEntity, onEdit: () -> Unit, onDelete: () -> Unit, onEnabled: (Boolean) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val main = if (routine.enabled) MaterialTheme.colorScheme.onSurface else muted
+    Row(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onEdit, onLongClickLabel = Copy.DELETE, onLongClick = onDelete)
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(minuteLabel(routine.minuteOfDay), style = MaterialTheme.typography.headlineSmall, color = main)
+                Text(daysLabel(routine.days), style = MaterialTheme.typography.titleMedium, color = main)
+                if (!routine.enabled) Text(Copy.ROUTINE_OFF, style = MaterialTheme.typography.titleMedium, color = muted)
+            }
+            Text(routine.title, style = MaterialTheme.typography.bodyLarge, color = main)
+            routine.ownName?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
+        }
+        Switch(
+            checked = routine.enabled,
+            onCheckedChange = onEnabled,
+            modifier = Modifier.semantics { contentDescription = "${minuteLabel(routine.minuteOfDay)} ${routine.title}" },
+        )
     }
 }
 
@@ -435,4 +513,4 @@ fun nextRoutineLine(routines: List<RoutineEntity>, nowMinute: Int, today: DayOfW
         ?.let { "${minuteLabel(it.minuteOfDay)} ${it.title}" }
 
 /** 역까지 걷는 시간에서 바로 고르는 값(분). */
-private val WALK_CHOICES = listOf(0, 3, 5, 7, 10, 15, 20)
+private val WALK_CHOICES = listOf(0, 3, 5, 10, 15)

@@ -13,6 +13,14 @@ import io.github.klanary.jigeumchulbal.ui.common.Copy
 
 data class PermissionRow(val title: String, val granted: Boolean)
 
+/** 그 권한을 무엇에 쓰는지. */
+fun whyPermission(title: String): String? = when (title) {
+    Copy.PERMISSION_LOCATION -> Copy.WHY_LOCATION
+    Copy.PERMISSION_NOTIFICATIONS -> Copy.WHY_NOTIFICATIONS
+    Copy.PERMISSION_EXACT_ALARM -> Copy.WHY_EXACT_ALARM
+    else -> null
+}
+
 /** 권한 상태 행. null은 그 기기에 해당 없음(알림은 Android 13 미만, 정확한 알람은 12 미만)이라 행을 뺀다. */
 fun permissionRows(location: Boolean, notifications: Boolean?, exactAlarm: Boolean?): List<PermissionRow> = buildList {
     add(PermissionRow(Copy.PERMISSION_LOCATION, location))

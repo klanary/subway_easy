@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.session
 
+import io.github.klanary.jigeumchulbal.ui.common.formatClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,7 +16,7 @@ class OngoingContentTest {
         target: WaitTarget = this.target,
     ) = SessionState.Waiting(
         target, mode, null, 420, 60, 180, 120, startedAt = 0, deadlineAt = 1_800_000,
-        plan = plan, failures = failures, nextTrainSec = 240, updatedAt = updatedAt,
+        plan = plan, failures = failures, updatedAt = updatedAt,
     )
 
     private fun point(name: String, alightAt: Long, stops: Int = 2) =
@@ -23,7 +24,7 @@ class OngoingContentTest {
 
     @Test fun waitingDepartureText() {
         val c = ongoingContent(waiting(TrainPlan(420_000, 900_000, "성수")), now = 0, exactAlarms = true)!!
-        assertEquals("홍대입구 2호선 합정 방면" to "다음 열차 4분 · 7분 뒤 출발", c.title to c.text)
+        assertEquals("홍대입구 2호선 합정 방면" to "7분 뒤 출발 · ${formatClock(900_000)} 성수행 열차", c.title to c.text)
         assertEquals(listOf(SessionAction.BOARDED, SessionAction.CANCEL), c.actions)
         assertNull(c.subText)
         assertNull(c.countdownTo)
@@ -39,13 +40,20 @@ class OngoingContentTest {
 
     @Test fun departureTimePassedSaysLeaveNow() =
         assertEquals(
-            "다음 열차 4분 · 지금 출발하세요",
-            ongoingContent(waiting(TrainPlan(420_000, 900_000, "성수")), now = 420_000, exactAlarms = true)!!.text,
+            "지금 출발하세요 · ${formatClock(900_000)} 성수행 열차",
+            ongoingContent(waiting(TrainPlan(420_000, 900_000, "성수"), updatedAt = 420_000), now = 420_000, exactAlarms = true)!!.text,
+        )
+
+    /** 조회와 조회 사이에도 줄어든다. */
+    @Test fun countsDownBetweenUpdates() =
+        assertEquals(
+            "6분 뒤 출발 · ${formatClock(900_000)} 열차",
+            ongoingContent(waiting(TrainPlan(420_000, 900_000, null)), now = 60_000, exactAlarms = true)!!.text,
         )
 
     @Test fun minutesBeforeText() =
         assertEquals(
-            "다음 열차 4분 · 3분 전에 알려드려요",
+            "${formatClock(240_000)} 성수행 열차 · 3분 전에 알려드려요",
             ongoingContent(waiting(TrainPlan(60_000, 240_000, "성수"), mode = WaitMode.MINUTES_BEFORE), 0, true)!!.text,
         )
 

@@ -22,6 +22,9 @@ class FormatTest {
         assertEquals("곧 도착", formatRemaining(45))
         assertEquals("3분", formatRemaining(180))
         assertEquals("1분", formatRemaining(119))
+        assertEquals("59분", formatRemaining(3_599))
+        assertEquals("1시간", formatRemaining(3_600))
+        assertEquals("4시간 5분", formatRemaining(245 * 60))
     }
 
     @Test fun distanceAndAgo() {

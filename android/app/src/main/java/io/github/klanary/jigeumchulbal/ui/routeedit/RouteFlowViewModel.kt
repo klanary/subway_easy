@@ -1,5 +1,8 @@
 package io.github.klanary.jigeumchulbal.ui.routeedit
 
+import io.github.klanary.jigeumchulbal.ui.routes.fastest
+import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
+import io.github.klanary.jigeumchulbal.ui.linemap.TripRole
 import io.github.klanary.jigeumchulbal.data.repository.RecentRouteRepository
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -16,12 +19,9 @@ import io.github.klanary.jigeumchulbal.data.repository.from
 import io.github.klanary.jigeumchulbal.data.repository.to
 import io.github.klanary.jigeumchulbal.data.repository.via
 import io.github.klanary.jigeumchulbal.location.LocationProvider
-import io.github.klanary.jigeumchulbal.ui.PickResult
-import io.github.klanary.jigeumchulbal.ui.Slot
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
 import io.github.klanary.jigeumchulbal.ui.common.toUiState
-import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
 import io.github.klanary.jigeumchulbal.ui.routedetail.ExpressFilter
 import io.github.klanary.jigeumchulbal.ui.routedetail.PickedSegment
 import io.github.klanary.jigeumchulbal.ui.routedetail.SegmentChoice
@@ -37,18 +37,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** 경로 편집 → 경로 결과 → 경로 상세가 함께 쓰는 상태. [results]가 null이면 아직 검색하지 않았다. */
+/** 고르는 여정과 그 경로. [results]가 null이면 아직 출발·도착이 다 정해지지 않았다. */
 data class RouteFlowState(
-    val origin: StationRef? = null,
-    val via: StationRef? = null,
-    val dest: StationRef? = null,
-    val viaVisible: Boolean = false,
+    val trip: TripDraft = TripDraft(),
+    /** [현재 위치에서]로 출발역을 못 찾은 까닭. */
     val originHint: String? = null,
     /** null이면 지금 출발(재설계 스펙 4.4). */
     val departAt: Instant? = null,
@@ -56,7 +53,7 @@ data class RouteFlowState(
     val receivedAt: Long? = null,
     val selectedRouteId: String? = null,
     val isFavorite: Boolean = false,
-    /** 경로 상세에서 구간마다 고른 열차(열차 고르기 설계 2026-11-18). 경로를 고르거나 다시 찾으면 비운다. */
+    /** 경로 시트에서 구간마다 고른 열차(열차 고르기 설계 2026-11-18). 경로를 고르거나 다시 찾으면 비운다. */
     val choices: List<SegmentChoice> = emptyList(),
     /** "더 늦은 열차 불러오기" 중. */
     val loadingMore: Boolean = false,
@@ -66,13 +63,6 @@ data class RouteFlowState(
     /** 사용자가 열차를 직접 바꿨는지(고정 또는 급행 필터). 아니면 알림은 예전처럼 실시간 첫 열차로(설계 §5.4). */
     val hasPicks: Boolean
         get() = choices.any { it.pinned != null || it.filter != ExpressFilter.ALL }
-
-    /** 출발·도착이 있고, 출발·경유·도착이 모두 다른 역이어야 한다(서버는 같으면 400). */
-    val canSearch: Boolean
-        get() {
-            val ids = listOfNotNull(origin?.id, via?.id, dest?.id)
-            return origin != null && dest != null && ids.toSet().size == ids.size
-        }
 
     val selectedRoute: RouteDto?
         get() = (results as? UiState.Content)?.data?.routes?.find { it.id == selectedRouteId }
@@ -84,7 +74,7 @@ data class RouteFlowState(
     val pickedRoute: RouteDto? by lazy { selectedRoute?.withPicks(picks) }
 }
 
-/** 중첩 그래프 RouteFlowGraph에 하나만 두고 세 화면이 공유한다. */
+/** 여정의 주인. 홈에 하나만 있다. 출발·도착이 정해지는 순간 경로를 찾고 가장 먼저 도착하는 경로를 고른다. */
 class RouteFlowViewModel(
     private val routes: RouteRepository,
     private val stations: StationRepository,
@@ -97,11 +87,10 @@ class RouteFlowViewModel(
     private val _state = MutableStateFlow(RouteFlowState())
     val state: StateFlow<RouteFlowState> = _state.asStateFlow()
 
-    private var initialized = false
-    private var autoOpenConsumed = false
-    private var openResultsPending = false
+    private val history = mutableListOf<TripDraft>()
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+    private var locateJob: Job? = null
 
     init {
         restore()
@@ -111,118 +100,111 @@ class RouteFlowViewModel(
     /** 시스템이 앱을 정리했다가 되살린 화면이면 고른 역을 되돌리고, 결과를 보던 중이었으면 다시 찾는다. */
     private fun restore() {
         val before = saved.get<String>(SAVED_KEY)?.let { Json.decodeFromString<SavedFlow>(it) } ?: return
-        initialized = true
-        autoOpenConsumed = true
-        _state.value = RouteFlowState(
-            origin = before.origin, via = before.via, dest = before.dest, viaVisible = before.viaVisible,
-            departAt = before.departAtSec?.let(Instant::ofEpochSecond),
-        )
-        if (before.searched) search()
+        _state.value = RouteFlowState(trip = before.trip, departAt = before.departAtSec?.let(Instant::ofEpochSecond))
+        search()
     }
 
     private fun save(s: RouteFlowState) {
-        if (s.origin == null && s.via == null && s.dest == null) return // 되살릴 것이 없다. 처음처럼 시작한다
-        saved[SAVED_KEY] = Json.encodeToString(
-            SavedFlow(s.origin, s.via, s.dest, s.viaVisible, s.departAt?.epochSecond, searched = s.results != null),
-        )
+        saved[SAVED_KEY] = Json.encodeToString(SavedFlow(s.trip, s.departAt?.epochSecond))
     }
 
-    /**
-     * [favoriteRouteId]가 있으면 그 자주 가는 경로의 출발·경유·도착을 넣고 바로 검색한다(홈 카드 1탭).
-     * 없으면 현재 위치에서 가장 가까운 역을 출발로 채운다. 한 번만 실행한다.
-     */
-    fun init(favoriteRouteId: Long? = null, trip: TripDraft? = null) {
-        if (initialized) return
-        initialized = true
-        if (trip != null && trip.ready) {
-            // 노선도에서 출발·도착을 골라 들어왔다: 바로 검색하고 결과를 연다.
-            autoOpenConsumed = true
-            openResultsPending = true
-            _state.update { RouteFlowState(origin = trip.from, via = trip.via, dest = trip.to, viaVisible = trip.via != null) }
-            search()
-            return
-        }
-        if (favoriteRouteId != null) {
-            autoOpenConsumed = true
-            openResultsPending = true
-            viewModelScope.launch {
-                val fav = favorites.routes.first().find { it.id == favoriteRouteId } ?: return@launch
-                _state.update { RouteFlowState(origin = fav.from, via = fav.via, dest = fav.to, viaVisible = fav.via != null) }
-                search()
-            }
-            return
-        }
-        viewModelScope.launch { fillOriginFromLocation(overwrite = false) }
+    /** 여정을 바꾼다. 이전 결과는 맞지 않으므로 지우고, 출발·도착이 다 있으면 바로 찾는다. */
+    fun setTrip(trip: TripDraft) {
+        val before = _state.value.trip
+        if (trip == before) return
+        history += before
+        show(trip)
     }
 
-    /** [현재 위치] 칩: 권한을 허용받은 뒤 부른다. 가장 가까운 역이 출발이 된다. */
-    fun useCurrentLocation() {
-        viewModelScope.launch { fillOriginFromLocation(overwrite = true) }
+    /** 뒤로: 바로 앞의 여정으로 돌아간다. 처음까지 왔으면 [clear]와 같다. */
+    fun back() {
+        val before = history.let { if (it.isEmpty()) null else it.removeAt(it.lastIndex) } ?: TripDraft()
+        if (before.isEmpty) clear() else show(before)
     }
 
-    fun apply(pick: PickResult) {
-        _state.update {
-            when (pick.slot) {
-                Slot.ORIGIN -> it.copy(origin = pick.station, originHint = null).withoutResults()
-                Slot.DEST -> it.copy(dest = pick.station).withoutResults()
-                Slot.VIA -> it.copy(via = pick.station, viaVisible = true).withoutResults()
-                null -> it
-            }
-        }
+    private fun show(trip: TripDraft) {
+        cancelJobs()
+        _state.update { RouteFlowState(trip = trip, departAt = it.departAt) }
+        search()
     }
 
-    /** "+ 경유지"를 누를 때만 칸이 펼쳐진다(4.2). 숨기면 경유지도 지운다. */
-    fun toggleVia() {
-        _state.update {
-            if (it.viaVisible) it.copy(via = null, viaVisible = false).withoutResults() else it.copy(viaVisible = true)
-        }
-    }
+    fun put(role: TripRole, station: StationRef) = setTrip(_state.value.trip.put(role, station))
+
+    fun removeVia() = setTrip(_state.value.trip.copy(via = null))
 
     /** 경유지는 그대로 두고 출발과 도착만 바꾼다. */
-    fun swap() {
-        _state.update { it.copy(origin = it.dest, dest = it.origin).withoutResults() }
+    fun swap() = setTrip(_state.value.trip.swapped())
+
+    /** 처음으로: 여정과 출발 시각을 모두 지운다. */
+    fun clear() {
+        cancelJobs()
+        history.clear()
+        _state.value = RouteFlowState()
+    }
+
+    private fun cancelJobs() {
+        searchJob?.cancel()
+        loadJob?.cancel()
+        locateJob?.cancel()
+    }
+
+    /** [현재 위치에서]: 권한을 허용받은 뒤 부른다. 가장 가까운 역이 출발이 된다. */
+    fun useCurrentLocation() {
+        locateJob?.cancel()
+        locateJob = viewModelScope.launch {
+            val point = if (location.hasPermission()) location.current() else null
+            val result = point?.let { stations.nearest(it.lat, it.lng) }
+            val nearest = (result as? ApiResult.Ok)?.value
+            when {
+                nearest != null -> put(TripRole.FROM, StationRef(nearest.id, nearest.name))
+                point == null -> _state.update { it.copy(originHint = Copy.LOCATION_UNAVAILABLE) }
+                result is ApiResult.Err -> _state.update { it.copy(originHint = Copy.NETWORK_ERROR) }
+                else -> _state.update { it.copy(originHint = Copy.NO_STATION_NEARBY) }
+            }
+        }
     }
 
     /** 출발 시각을 바꾸고 다시 검색한다. null이면 지금 출발. */
     fun setDepartAt(at: Instant?) {
         _state.update { it.copy(departAt = at) }
-        if (_state.value.canSearch) search()
+        search()
     }
 
     fun search() {
         val current = _state.value
-        if (!current.canSearch) return
-        val origin = current.origin ?: return
-        val dest = current.dest ?: return
+        if (!current.trip.ready) return
+        val origin = current.trip.from ?: return
+        val dest = current.trip.to ?: return
         searchJob?.cancel()
         loadJob?.cancel()
         _state.update { it.copy(results = UiState.Loading, selectedRouteId = null, choices = emptyList(), exhausted = emptySet()) }
         searchJob = viewModelScope.launch {
-            val result = routes.routes(origin, dest, current.via, current.departAt)
+            val result = routes.routes(origin, dest, current.trip.via, current.departAt)
             val at = clock()
             if (result is ApiResult.Ok) {
-                favorites.recordUsageIfFavorite(origin, current.via, dest, at)
-                recentRoutes?.record(origin, current.via, dest) // 역 검색의 [최근 경로](수동 검토 2026-11-22)
+                favorites.recordUsageIfFavorite(origin, current.trip.via, dest, at)
+                recentRoutes?.record(origin, current.trip.via, dest) // 역 검색의 [최근 경로](수동 검토 2026-11-22)
             }
-            val favorite = favorites.find(origin, current.via, dest) != null
+            val favorite = favorites.find(origin, current.trip.via, dest) != null
             _state.update {
                 it.copy(
                     results = result.toUiState(isEmpty = { dto -> dto.routes.isEmpty() }, isStale = { dto -> dto.stale }),
                     receivedAt = at,
+                    selectedRouteId = (result as? ApiResult.Ok)?.value?.routes?.fastest()?.id,
                     isFavorite = favorite,
                 )
             }
         }
     }
 
-    /** 경로 상세의 [★]. 지금 출발·경유·도착을 자주 가는 경로에 넣거나 뺀다. */
+    /** 경로 시트의 [★]. 지금 출발·경유·도착을 자주 가는 경로에 넣거나 뺀다. */
     fun toggleFavorite() {
         val current = _state.value
-        val origin = current.origin ?: return
-        val dest = current.dest ?: return
+        val origin = current.trip.from ?: return
+        val dest = current.trip.to ?: return
         viewModelScope.launch {
-            val existing = favorites.find(origin, current.via, dest)
-            if (existing != null) favorites.remove(existing.id) else favorites.add(origin, current.via, dest)
+            val existing = favorites.find(origin, current.trip.via, dest)
+            if (existing != null) favorites.remove(existing.id) else favorites.add(origin, current.trip.via, dest)
             _state.update { it.copy(isFavorite = existing == null) }
         }
     }
@@ -250,8 +232,8 @@ class RouteFlowViewModel(
     fun loadLater(segment: Int) {
         val current = _state.value
         val route = current.selectedRoute ?: return
-        val origin = current.origin ?: return
-        val dest = current.dest ?: return
+        val origin = current.trip.from ?: return
+        val dest = current.trip.to ?: return
         if (current.loadingMore) return
         val step = subwaySteps(route).getOrNull(segment) ?: return
         val last = step.candidates?.lastOrNull()?.departsAt ?: step.departsAt ?: return
@@ -265,7 +247,7 @@ class RouteFlowViewModel(
         val at = OffsetDateTime.parse(last).toInstant().plusSeconds(60).minus(offset)
         _state.update { it.copy(loadingMore = true) }
         loadJob = viewModelScope.launch {
-            val result = routes.routes(origin, dest, current.via, at)
+            val result = routes.routes(origin, dest, current.trip.via, at)
             val later = (result as? ApiResult.Ok)?.value?.routes?.firstOrNull { it.segmentKey() == route.segmentKey() }
             _state.update { s ->
                 val content = s.results as? UiState.Content
@@ -281,51 +263,15 @@ class RouteFlowViewModel(
         }
     }
 
-    /** 도착 칸이 비어 있으면 처음 한 번만 true. 검색 화면에서 그냥 돌아와도 다시 열지 않는다. */
-    fun consumeAutoOpenSearch(): Boolean {
-        if (autoOpenConsumed) return false
-        autoOpenConsumed = true
-        return _state.value.dest == null
-    }
-
-    /** 홈 자주 가는 경로 카드로 들어왔으면 처음 한 번만 true. */
-    fun consumeOpenResults(): Boolean {
-        val open = openResultsPending
-        openResultsPending = false
-        return open
-    }
-
-    private suspend fun fillOriginFromLocation(overwrite: Boolean) {
-        val point = if (location.hasPermission()) location.current() else null
-        val nearest = point?.let { (stations.nearest(it.lat, it.lng) as? ApiResult.Ok)?.value }
-        _state.update {
-            when {
-                // 위치를 기다리는 사이 사용자가 출발역을 골랐으면 덮어쓰지 않는다.
-                it.origin != null && !overwrite -> it
-                nearest != null -> it.copy(origin = StationRef(nearest.id, nearest.name), originHint = null).withoutResults()
-                point != null -> it.copy(originHint = Copy.NO_STATION_NEARBY)
-                it.origin == null -> it.copy(originHint = Copy.ORIGIN_HINT)
-                else -> it
-            }
-        }
-    }
-
-    /** 출발·도착이 바뀌면 이전 검색 결과는 맞지 않으므로 지운다. */
-    private fun RouteFlowState.withoutResults() =
-        copy(results = null, receivedAt = null, selectedRouteId = null, isFavorite = false, choices = emptyList())
 }
 
-private const val SAVED_KEY = "route_flow"
+private const val SAVED_KEY = "trip"
 
 /** 앱이 정리돼도 남기는 것. 결과는 크고 금방 낡으므로 남기지 않고 다시 찾는다. */
 @Serializable
 private data class SavedFlow(
-    val origin: StationRef?,
-    val via: StationRef?,
-    val dest: StationRef?,
-    val viaVisible: Boolean,
+    val trip: TripDraft,
     val departAtSec: Long?,
-    val searched: Boolean,
 )
 
 /** 같은 경로인지 비교하는 열: 지하철 구간마다 노선·탄 역·내릴 역. */

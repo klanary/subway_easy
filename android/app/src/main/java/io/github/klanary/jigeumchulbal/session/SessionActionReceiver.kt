@@ -17,7 +17,7 @@ val SessionAction.intentAction: String
 fun sessionActionOf(intentAction: String?): SessionAction? =
     SessionAction.entries.firstOrNull { it.intentAction == intentAction }
 
-/** 진행 중 알림의 [탑승했어요]·[종료] 버튼을 세션 컨트롤러에 넘긴다(스펙 8.5). */
+/** 진행 중 알림의 [탑승했어요]·[알림 끄기] 버튼을 세션 컨트롤러에 넘긴다(스펙 8.5). */
 class SessionActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val event = when (sessionActionOf(intent.action) ?: return) {

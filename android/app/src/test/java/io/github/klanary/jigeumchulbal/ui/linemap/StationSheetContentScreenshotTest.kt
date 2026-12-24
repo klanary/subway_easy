@@ -44,6 +44,18 @@ class StationSheetContentScreenshotTest {
     @Test fun offline() = snap("offline", UiState.Offline)
     @Test fun noTrains() = snap("no_trains", UiState.Error(Copy.NO_TRAIN_INFO))
 
+    /** 같은 방향이라도 행선지와 급행이 갈린다: 이번·다음 열차에 똑같이 붙는다. */
+    private val branches = now.copy(
+        name = "강동",
+        lines = listOf("5호선", "9호선"),
+        groups = listOf(
+            DirectionTrains("5호선", "하행", "길동", listOf(TrainLine("하남검단산", "3분", arriveAt = "23:41"), TrainLine("하남검단산", "9분", arriveAt = "23:47"), TrainLine("마천", "15분", arriveAt = "23:53", isLast = true)), prevStation = "천호", nextStation = "길동", progress = 0.3f),
+            DirectionTrains("9호선", "하행", "봉은사", listOf(TrainLine("중앙보훈병원", "59분", arriveAt = "05:40", basis = Copy.BY_POSITION), TrainLine("중앙보훈병원", "4시간 5분", arriveAt = "08:46", isExpress = true, isLast = true)), prevStation = "선정릉", nextStation = "봉은사", progress = 0f),
+        ),
+    )
+    @Test fun branchingTrains() = snap("branches", UiState.Content(branches), station = "강동")
+    @Test fun branchingTrainsLargeFont() = snap("branches_font200", UiState.Content(branches), station = "강동", fontScale = 2f)
+
     @Test fun mixedBasis() = snap(
         "mixed",
         UiState.Content(

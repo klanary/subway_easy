@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.klanary.jigeumchulbal.MainActivity
 
-/** 알림·알람 시계 아이콘을 누르면 통학 세션 화면을 연다(스펙 8.5). MainActivity가 이 동작을 보고 세션 화면으로 간다. */
+/** 알림·알람 시계 아이콘을 누르면 홈 시트의 통학 알림을 연다(스펙 8.5). MainActivity가 이 동작을 보고 통학 알림 시트로 간다. */
 const val ACTION_OPEN_SESSION = "io.github.klanary.jigeumchulbal.OPEN_SESSION"
 
 fun openSessionPendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(

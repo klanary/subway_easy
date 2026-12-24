@@ -13,8 +13,15 @@ const val ALL_DAYS = 0b111_1111
 private val DAY_NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
 
 /** "월 수 금", 7일 모두면 "매일". */
-fun daysLabel(days: Int): String =
-    if (days and ALL_DAYS == ALL_DAYS) "매일" else DayOfWeek.entries.filter { days and dayBit(it) != 0 }.joinToString(" ") { DAY_NAMES[it.value - 1] }
+fun daysLabel(days: Int): String = when (days and ALL_DAYS) {
+    ALL_DAYS -> "매일"
+    WEEKDAYS -> "월~금"
+    ALL_DAYS - WEEKDAYS -> "주말"
+    else -> DayOfWeek.entries.filter { days and dayBit(it) != 0 }.joinToString(" ") { DAY_NAMES[it.value - 1] }
+}
+
+/** 월~금. */
+val WEEKDAYS: Int = DayOfWeek.entries.take(5).sumOf { dayBit(it) }
 
 /**
  * [after] 이후 처음 오는 실행 시각. 고른 요일의 [minuteOfDay](0~1439분)이다. 같은 분이면 다음 주기다.
@@ -41,3 +48,7 @@ fun List<RoutineEntity>.atSameTime(id: Long, days: Int, minuteOfDay: Int): Routi
 
 /** "08:10" */
 fun minuteLabel(minuteOfDay: Int): String = "%02d:%02d".format(minuteOfDay / 60, minuteOfDay % 60)
+
+/** 사용자가 지은 이름. 비었거나 경로를 그대로 적은 이름은 경로 줄과 겹치므로 null이다. */
+val RoutineEntity.ownName: String?
+    get() = name.takeIf { it.isNotBlank() && it != title && it != "$fromName → $toName" }

@@ -11,23 +11,25 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA)
 fun formatClock(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
     Instant.ofEpochMilli(epochMs).atZone(zone).format(CLOCK)
 
-/** 소요 시간. 분은 올림이고 최소 1분이다(예: 59초 → "1분", 3900초 → "1시간 5분"). */
-fun formatDuration(sec: Int): String {
-    val minutes = maxOf(1, (sec + 59) / 60)
+/** 분을 읽기 쉽게: 60분부터는 시간으로("4시간 5분", "1시간"). */
+fun formatMinutes(minutes: Long): String {
     val hours = minutes / 60
     val rest = minutes % 60
     return when {
-        hours == 0 -> "${rest}분"
-        rest == 0 -> "${hours}시간"
+        hours == 0L -> "${rest}분"
+        rest == 0L -> "${hours}시간"
         else -> "${hours}시간 ${rest}분"
     }
 }
+
+/** 소요 시간. 분은 올림이고 최소 1분이다(예: 59초 → "1분", 3900초 → "1시간 5분"). */
+fun formatDuration(sec: Int): String = formatMinutes(maxOf(1, (sec + 59) / 60).toLong())
 
 /** 열차 도착까지 남은 시간. 1분 미만은 "곧 도착", 분은 내림이다(곧 올 열차를 늦게 보이게 하지 않는다). */
 fun formatRemaining(sec: Int?): String = when {
     sec == null -> Copy.NO_INFO
     sec < 60 -> Copy.ARRIVING
-    else -> "${sec / 60}분"
+    else -> formatMinutes(sec / 60L)
 }
 
 fun formatUpdatedAgo(sec: Long): String =

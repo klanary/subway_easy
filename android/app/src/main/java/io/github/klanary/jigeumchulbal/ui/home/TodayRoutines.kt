@@ -1,8 +1,10 @@
 package io.github.klanary.jigeumchulbal.ui.home
 
+import io.github.klanary.jigeumchulbal.data.local.FavoriteRouteEntity
+import io.github.klanary.jigeumchulbal.data.model.StationRef
+import io.github.klanary.jigeumchulbal.ui.linemap.TripDraft
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.dayBit
-import io.github.klanary.jigeumchulbal.ui.RouteFlowGraph
 import java.time.DayOfWeek
 
 /**
@@ -14,6 +16,7 @@ fun todayRoutines(routines: List<RoutineEntity>, nowMinute: Int, today: DayOfWee
         .sortedBy { it.minuteOfDay }
         .take(limit)
 
-/** 오늘 루틴 줄을 누르면 그 경로의 결과를 바로 연다(사용자 결정, 자주 가는 경로와 같은 동작). */
-fun RoutineEntity.toRouteGraph(): RouteFlowGraph =
-    RouteFlowGraph(fromId = fromId, fromName = fromName, viaId = viaId, viaName = viaName, toId = toId, toName = toName)
+/** 줄을 누르면 시트가 바로 그 경로를 보인다. */
+fun RoutineEntity.toTrip() = TripDraft(StationRef(fromId, fromName), viaId?.let { StationRef(it, viaName ?: it) }, StationRef(toId, toName))
+
+fun FavoriteRouteEntity.toTrip() = TripDraft(StationRef(fromId, fromName), viaId?.let { StationRef(it, viaName ?: it) }, StationRef(toId, toName))

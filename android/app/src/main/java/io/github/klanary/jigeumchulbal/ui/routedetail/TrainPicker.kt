@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.ui.routedetail
 
+import io.github.klanary.jigeumchulbal.data.remote.continues
 import io.github.klanary.jigeumchulbal.data.remote.CandidateDto
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
 import io.github.klanary.jigeumchulbal.data.remote.StepDto
@@ -136,7 +137,7 @@ fun RouteDto.transfers(): List<Transfer?> {
     return steps.mapIndexed { k, step ->
         val before = steps.getOrNull(k - 1) ?: return@mapIndexed null
         val arrives = before.arrivesAt ?: return@mapIndexed null
-        if (step.trainNo != null && step.trainNo == before.trainNo && step.lineName == before.lineName) return@mapIndexed null
+        if (step.continues(before)) return@mapIndexed null
         val from = maxOf(instant(arrives), instant(step.departsAt ?: arrives))
         step.candidates.orEmpty().filter { !instant(it.departsAt).isBefore(from) }.take(2)
             .takeIf { it.isNotEmpty() }?.let { Transfer(arrives, it) }

@@ -34,14 +34,13 @@ sealed interface SessionState {
         /** 출발 알림 뒤 이 시각(그 열차 도착 + 60초)까지는 예약을 바꾸지 않는다. */
         val lockedUntil: Long? = null,
         val failures: Int = 0,
-        val nextTrainSec: Int? = null,
         val updatedAt: Long? = null,
         /**
          * [탑승했어요] 뒤 환승·하차 진동 알림을 이어 갈지(재설계 스펙 D2, 5.4). 사용자가 켰을 때만 true다.
          * 이 칸이 없던 예전 저장분은 false로 읽는다.
          */
         val alightAlerts: Boolean = false,
-        /** 경로 상세에서 고른 첫 열차. 있으면 그 열차에만 맞추고, 놓치면 알린 뒤 끝낸다. 예전 저장분은 null. */
+        /** 경로 시트에서 고른 첫 열차. 있으면 그 열차에만 맞추고, 놓치면 알린 뒤 끝낸다. 예전 저장분은 null. */
         val chosen: ChosenTrain? = null,
         /** 출발(도착 N분 전) 알림을 한 번이라도 울렸는지. 못 울리고 끝나면 그렇다고 알린다. 예전 저장분은 false. */
         val alerted: Boolean = false,
@@ -88,7 +87,7 @@ sealed interface SessionEvent {
         val settings: AppSettings,
         /** [탑승했어요] 뒤 환승·하차 진동 알림을 이어 갈지. 사용자가 켰을 때만 true. */
         val alightAlerts: Boolean = false,
-        /** 경로 상세에서 고른 첫 열차(열차 고르기 설계 §5.4). */
+        /** 경로 시트에서 고른 첫 열차(열차 고르기 설계 §5.4). */
         val chosen: ChosenTrain? = null,
     ) : SessionEvent
 
@@ -266,7 +265,6 @@ class CommuteSession(
     private fun onArrivals(current: SessionState.Waiting, event: SessionEvent.ArrivalsUpdated, now: Long): List<SessionEffect> {
         val refreshed = current.copy(
             failures = 0, // 연속 실패만 세므로 성공하면 0으로 돌린다
-            nextTrainSec = event.trains.mapNotNull { it.remainingSec }.minOrNull(),
             updatedAt = event.receivedAt,
         )
         val locked = current.lockedUntil

@@ -17,7 +17,7 @@ fun waitStartFromRoute(route: RouteDto): WaitStart? {
     val stationId = boarding.stationId ?: return null
     val firstSubway = route.legs.asSequence().flatMap { it.steps }.firstOrNull { it.mode == StepMode.SUBWAY }
     val stationName = firstSubway?.stops?.firstOrNull() ?: stationId
-    // 경로 상세에서 고른 첫 열차(열차 고르기 설계 §5.4). 시각이 없는 옛 경로면 null.
+    // 경로 시트에서 고른 첫 열차(열차 고르기 설계 §5.4). 시각이 없는 옛 경로면 null.
     val chosen = firstSubway?.departsAt?.let { ChosenTrain(firstSubway.trainNo, OffsetDateTime.parse(it).toInstant().toEpochMilli()) }
     val mode = if (boarding.allWalkBeforeBoarding) WaitMode.DEPARTURE_TIMING else WaitMode.MINUTES_BEFORE
     return WaitStart(WaitTarget(stationId, stationName, boarding.lineName, boarding.towards, null), mode, boarding.secToBoarding, chosen)

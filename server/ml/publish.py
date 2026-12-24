@@ -31,7 +31,8 @@ from app.services.measured_store import B1_PREFIX, B2_PREFIX, MANIFEST_FILE, TRI
 from app.services.timetable import OFFICIAL_LINES
 from ml.alerts import run_with_alert
 from ml.b2 import build_b2_by_line
-from ml.trips import build_trips
+from ml.corrections import correct_departures
+from ml.trips import build_trips, station_coords
 
 logger = logging.getLogger("ml.publish")
 
@@ -292,6 +293,7 @@ def _run(args: argparse.Namespace, now: datetime) -> int:
             b2 = json.loads(b2_cache.read_text(encoding="utf-8"))
         # B2를 다 만든 뒤에 B1을 읽는다(둘이 함께 메모리에 오래 있지 않게).
         b1 = load_b1_for_publish(b1_path)
+        correct_departures(b1, b2, station_coords(Path(args.stations_db)))
         cache_dir = Path(args.timetable_cache)
         trips = build_trips(
             cache_dir if cache_dir.is_dir() else None,

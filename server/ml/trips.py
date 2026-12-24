@@ -25,11 +25,10 @@ from pathlib import Path
 from app.services.geo import haversine_m
 from app.services.measured import direction_code, direction_name
 from app.services.timetable import OFFICIAL_LINES, is_express_row, is_stray_row
+from ml.corrections import AVG_SPEED_MPS, DEFAULT_DWELL_SEC
 
 KIND, VERSION = "trips-server", 1
 TRIP_GAP_SEC = 1_800  # 정차 사이가 이만큼 비면 같은 번호라도 다른 운행(역 사이는 길어야 몇 분)
-DEFAULT_DWELL_SEC = 30
-AVG_SPEED_MPS = 12.5  # 종착역 어림용 평균 속도(시속 45km, 정차 포함)
 MIN_HOP_SEC = 60
 # 가장 빠른 주행: 이만큼으로 올렸다가 같은 만큼으로 줄인다. 공식 시간표(1~9호선, 2026-12-23)에서
 # 이보다 빠른 구간은 1호선 1.4%뿐이고 나머지 호선에는 거의 없다. 1.0으로 하면 2호선도 4% 걸린다.
@@ -93,7 +92,7 @@ def _code_map(stations_db: Path) -> dict[str, tuple[str, str]]:
     return {code: (station_id, line) for code, station_id, line in rows}
 
 
-def _coords(stations_db: Path) -> dict[str, tuple[float, float]]:
+def station_coords(stations_db: Path) -> dict[str, tuple[float, float]]:
     con = sqlite3.connect(f"file:{Path(stations_db).as_posix()}?mode=ro", uri=True)
     try:
         return {
@@ -222,6 +221,11 @@ def _measured(
             earliest = min(earliest, dep - MIN_DWELL_SEC)
         return max(arr, earliest, previous.dep)
 
+    def slow_ride_sec(line: str, from_statn: str, to_statn: str) -> float:
+        """서지 않고 멀리 가는 급행(직통 서울 → 인천공항1터미널)을 둘로 나누지 않게 더하는 시간."""
+        a, b = coords.get(our_id(line, from_statn)), coords.get(our_id(line, to_statn))
+        return haversine_m(a[0], a[1], b[0], b[1]) / AVG_SPEED_MPS if a and b else 0
+
     numbered: dict[tuple, list[tuple]] = defaultdict(list)
     slots: dict[tuple, list[tuple]] = defaultdict(list)
     for key, entries in (b1.get("cells") or {}).items():
@@ -279,6 +283,10 @@ def _measured(
         행선지까지 구간이 이어지지 않으면 그대로 둔다(최종 리뷰 #1).
         종점에 닿은 열차는 돌아 나갈 행선지를 미리 단다(우이신설선 신설동의 "북한산우이"행).
         그 역은 다음 역이 아니라 지나온 역이므로 잇지 않고, 마지막 역을 행선지로 적는다.
+        한 역에서만 보인 열차는 바로 다음이 종착역일 때만 잇는다. 더 멀면 그 사이 역에서 보이지
+        않은 까닭이 있다(돌아 나가는 열차의 옛 번호: 우이신설선 북한산우이의 신설동행).
+        급행은 어느 역에 서는지 모르므로 종착역만 더하고, 시간은 급행이 달린 구간이 있으면 그것을
+        쓴다(역을 건너뛴 구간도 있다). 모든 역에 서는 열차의 시간으로는 직통이 15분 늦게 닿는다.
         """
         target = statn_by_name.get((trip.line, trip.dest))
         if target is None or target == last_statn:
@@ -288,8 +296,12 @@ def _measured(
         previous = trip.stops[-1]
         arr = previous.dep - dwell_of(trip.line, last_statn)
         current, added, seen = last_statn, [], {last_statn}
+        reached = {last_statn: arr}  # 지나온 역 → 늦추기 전의 도착
         while current != target:
             step = next_of.get((trip.line, code, current))
+            direct = hops.get(f"{trip.line}|{code}|{current}|{target}|1") if trip.express else None
+            if step is None and direct is not None:
+                step = (target, direct["median"])  # 급행만 다니는 구간(ITX 청량리 → 용산)
             if step is None:
                 # 종착역으로 들어오는 구간은 관측이 거의 없다(종착 도착이 잘 안 찍힘).
                 # 바로 다음이 종착역이면 반대 방향의 같은 구간 시간을 쓴다.
@@ -299,6 +311,8 @@ def _measured(
                         trip.dest = stations[f"{trip.line}|{last_statn}"].get("name")
                         return
                     # 양방향 모두 관측이 없으면(공항철도 종착역) 직선거리 ÷ 평균 속도로 어림한다.
+                    if len(trip.stops) == 1:
+                        return
                     a, b = (
                         coords.get(our_id(trip.line, current)),
                         coords.get(our_id(trip.line, target)),
@@ -313,10 +327,22 @@ def _measured(
                 return
             seen.add(current)
             arr += int(round(took))
+            if trip.express:
+                fast = (
+                    since + int(round(hops[key]["median"]))
+                    for before, since in reached.items()
+                    if (key := f"{trip.line}|{code}|{before}|{current}|1") in hops
+                )
+                arr = min([arr, *fast])
+            reached[current] = arr
             at = arrival(trip.line, previous, station, arr)
             previous = _Stop(station, at, at + dwell_of(trip.line, current))
             added.append(previous)
+        if len(trip.stops) == 1 and len(added) > 1:
+            return
         added[-1].dep = added[-1].arr  # 종착역은 떠나지 않는다
+        if trip.express:
+            added = added[-1:]
         trip.stops.extend(added)
 
     trips: list[_Trip] = []
@@ -326,7 +352,9 @@ def _measured(
         items.sort()
         run: list[tuple] = []
         for item in items:
-            if run and item[0] - run[-1][0] > TRIP_GAP_SEC:
+            if run and item[0] - run[-1][0] > TRIP_GAP_SEC + slow_ride_sec(
+                line, run[-1][1], item[1]
+            ):
                 trips.append(
                     _measured_trip(day_type, line, direction, train_no, run, our_id, dwell_of)
                 )
@@ -412,7 +440,7 @@ def build_trips(
     """
     trips = _official(cache_dir, stations_db) if cache_dir is not None else []
     if b1 is not None:
-        trips += _measured(b1, b2, _coords(stations_db))
+        trips += _measured(b1, b2, station_coords(stations_db))
 
     station_index: dict[str, int] = {}
 

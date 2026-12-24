@@ -267,6 +267,34 @@ def test_wednesday_rebuilds_all(workdir):
     assert (tmp_path / "b2.json").is_file()  # 평일 운행표 만들기에 다시 쓴다
 
 
+@respx.mock
+def test_published_files_have_the_corrected_first_departure(workdir):
+    # 역 시간표(B1)와 경로 검색(운행표)이 같은 시발역 출발을 말해야 한다.
+    tmp_path, base = workdir
+    names = {"P1": "춘천", "P2": "남춘천"}
+    raw = {
+        **RAW_B1, "modes": {"경춘선": "train_no"}, "scopes": {},
+        "stations": {f"경춘선|{k}": {"station_id": n, "name": n} for k, n in names.items()},
+        "cells": {"1|경춘선|0|P1": [entry(43_976, "2018", "남춘천")],
+                  "1|경춘선|0|P2": [entry(47_589, "2018", "남춘천")]},
+    }  # fmt: skip
+    (tmp_path / "b1.json").write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+    env = tmp_path / ".env"
+    env.write_text(f"GITHUB_RELEASE_TOKEN={TOKEN}\n", encoding="utf-8")
+    _, uploads = _mock_release([MANIFEST_FILE])
+    args = [*base, "--env-file", str(env), "--timetable-cache", str(official_cache(tmp_path)),
+            "--b2-cache", str(tmp_path / "b2.json")]  # fmt: skip
+    assert main(args) == 0
+    files = {
+        c.request.url.params["name"].split("-")[0]: json.loads(gzip.decompress(c.request.content))
+        for c in uploads.calls
+        if c.request.url.params["name"].endswith(".gz")
+    }
+    ((leaves, *_),) = files["measured_timetable"]["cells"]["1|경춘선|0|P1"]
+    ((trip,),) = [p["trips"] for p in files["trips"]["day_types"]["1"] if p["line"] == "경춘선"]
+    assert leaves == trip[5][1] > 47_000
+
+
 def official_cache(tmp_path):
     """5호선 마포(2529)→여의나루(2528) 평일 상행 열차 하나뿐인 공식 시간표 캐시."""
     cache = tmp_path / "timetable_cache"

@@ -494,3 +494,69 @@ def test_midnight_typo_does_not_break_a_morning_trip(tmp_path):
     data = build_trips(cache, STATIONS_DB, None, None, built_on=date(2026, 12, 23))
     ((names, trip),) = find(data, "4호선", "K4310")
     assert len(names) == 2 and trip[5] == [27150, 27150, 27270, 27300]
+
+
+def line_of_four(cells, hops=(), express_hops=()):
+    """경의중앙선 공덕(K1) → 서강대(K2) → 홍대입구(K3) → 가좌(K4)."""
+    names = {"K1": "공덕", "K2": "서강대", "K3": "홍대입구", "K4": "가좌"}
+    b1 = {
+        "version": 2, "kind": "b1", "as_of": "2026-12-23", "modes": {"경의중앙선": "train_no"},
+        "stations": {f"경의중앙선|{k}": {"station_id": n, "name": n} for k, n in names.items()},
+        "cells": {f"1|경의중앙선|1|{k}": v for k, v in cells.items()},
+    }  # fmt: skip
+    hop = {"median": 150, "n": 9}
+    b2 = {"hops": {f"경의중앙선|1|{a}|{b}|0": hop for a, b in hops}, "dwell": {}}
+    b2["hops"] |= {f"경의중앙선|1|{a}|{b}|1": {"median": t, "n": 9} for a, b, t in express_hops}
+    return build_trips(None, STATIONS_DB, b1, b2, built_on=date(2026, 12, 24))
+
+
+HOPS = (("K1", "K2"), ("K2", "K3"), ("K3", "K4"))
+
+
+def test_express_is_carried_to_its_terminal_without_new_stops():
+    # 급행이 지나가는 역까지 정차로 이어, 금곡에 서지 않는 ITX를 금곡에서 타라고 했다(2026-12-24).
+    cells = {"K1": [entry(28800, "K7", "가좌", 1)], "K2": [entry(29000, "K7", "가좌", 1)]}
+    ((names, trip),) = find(line_of_four(cells, HOPS), "경의중앙선", "K7")
+    assert names == ["공덕", "서강대", "가좌"]
+    assert trip[5][-2:] == [28970 + 300] * 2  # 지나가는 역까지의 구간 시간은 그대로 쓴다
+
+
+def test_express_reaches_its_terminal_in_express_time():
+    cells = {"K1": [entry(28800, "K7", "가좌", 1)], "K2": [entry(29000, "K7", "가좌", 1)]}
+    data = line_of_four(cells, HOPS, [("K2", "K4", 260)])
+    ((_, trip),) = find(data, "경의중앙선", "K7")
+    assert trip[5][-1] == 28970 + 260
+
+
+def test_express_only_segment_beats_the_distance_guess():
+    # ITX만 다니는 청량리 → 용산은 일반 열차의 구간이 없어 직선거리로 7분 이르게 어림했다.
+    cells = {"K1": [entry(28800, "K7", "가좌", 1)], "K2": [entry(29000, "K7", "가좌", 1)]}
+    ((_, trip),) = find(line_of_four(cells, (), [("K2", "K4", 1061)]), "경의중앙선", "K7")
+    assert trip[5][-1] == 28970 + 1061
+
+
+def test_train_seen_at_one_station_is_not_a_trip():
+    # 북한산우이에서만 보인 신설동행: 돌아 나가는 열차의 옛 번호라 실제 열차와 겹친다.
+    assert find(line_of_four({"K1": [entry(28800, "K7", "가좌")]}, HOPS), "경의중앙선") == []
+
+
+def test_one_station_before_the_terminal_is_still_a_trip():
+    data = line_of_four({"K3": [entry(28800, "K7", "가좌")]}, HOPS)
+    ((names, _),) = find(data, "경의중앙선", "K7")
+    assert names == ["홍대입구", "가좌"]
+
+
+def test_long_ride_without_stops_is_one_trip():
+    # 직통은 서울에서 인천공항1터미널까지 40분 넘게 서지 않는다(직선 47km).
+    b1 = {
+        "version": 2, "kind": "b1", "as_of": "2026-12-23", "modes": {"공항철도": "train_no"},
+        "stations": {f"공항철도|{n}": {"station_id": n, "name": n}
+                     for n in ("서울", "인천공항1터미널", "인천공항2터미널")},
+        "cells": {
+            "1|공항철도|1|서울": [entry(28800, "A1", "인천공항2터미널", 1)],
+            "1|공항철도|1|인천공항1터미널": [entry(28800 + 2700, "A1", "인천공항2터미널", 1)],
+        },
+    }  # fmt: skip
+    data = build_trips(None, STATIONS_DB, b1, None, built_on=date(2026, 12, 24))
+    ((names, _),) = find(data, "공항철도", "A1")
+    assert names == ["서울", "인천공항1터미널", "인천공항2터미널"]

@@ -31,7 +31,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,6 +61,7 @@ import io.github.klanary.jigeumchulbal.ui.RoutineEditDest
 import io.github.klanary.jigeumchulbal.ui.SessionDest
 import kotlinx.serialization.json.Json
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.SwitchRow
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -213,10 +213,7 @@ private fun SessionButtons(route: RouteDto, hasPicks: Boolean, startSession: ((A
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Copy.VIBRATION_ALERTS, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(checked = vibration, onCheckedChange = { vibration = it })
-        }
+        SwitchRow(Copy.VIBRATION_ALERTS, vibration, { vibration = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 shape = ButtonShape,

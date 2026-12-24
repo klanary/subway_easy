@@ -145,7 +145,7 @@ internal fun StationSheetContent(
             }
         }
         if (lines.isNotEmpty()) LineBadges(lines)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onRole(TripRole.FROM) }, shape = ButtonShape, enabled = draft.canSet(TripRole.FROM, station)) {
                 Text(Copy.AS_FROM)
             }

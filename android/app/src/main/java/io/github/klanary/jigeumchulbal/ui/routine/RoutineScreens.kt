@@ -56,6 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -70,6 +73,7 @@ import io.github.klanary.jigeumchulbal.routine.daysLabel
 import io.github.klanary.jigeumchulbal.routine.minuteLabel
 import io.github.klanary.jigeumchulbal.session.AndroidAlarmScheduler
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.SwitchRow
 import io.github.klanary.jigeumchulbal.ui.common.appViewModel
 import io.github.klanary.jigeumchulbal.ui.settings.PermissionRow
 import io.github.klanary.jigeumchulbal.ui.settings.permissionSettingsIntent
@@ -248,12 +252,13 @@ internal fun RoutineEditContent(
                     onValueChange = { onWalk(it.toInt()) },
                     valueRange = 0f..RoutineEntity.MAX_WALK_MIN.toFloat(),
                     steps = RoutineEntity.MAX_WALK_MIN - 1,
+                    modifier = Modifier.semantics {
+                        contentDescription = Copy.ROUTINE_WALK
+                        stateDescription = "${state.walkMin}분"
+                    },
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Copy.VIBRATION_ALERTS, Modifier.weight(1f))
-                Switch(checked = state.alightAlerts, onCheckedChange = onAlightAlerts)
-            }
+            SwitchRow(Copy.VIBRATION_ALERTS, state.alightAlerts, onAlightAlerts)
             if (state.preview.isNotEmpty()) {
                 Text("${Copy.ROUTINE_PREVIEW}: ${state.preview.joinToString(", ")}", style = MaterialTheme.typography.bodyLarge)
             }
@@ -407,9 +412,17 @@ internal fun RoutineListContent(
                     Text("${daysLabel(routine.days)} · ${routine.title}", modifier = Modifier.alpha(if (routine.enabled) 1f else 0.4f))
                 },
                 trailingContent = {
-                    Switch(checked = routine.enabled, onCheckedChange = { on -> onEnabled(routine, on) })
+                    Switch(
+                        checked = routine.enabled,
+                        onCheckedChange = { on -> onEnabled(routine, on) },
+                        modifier = Modifier.semantics { contentDescription = "${minuteLabel(routine.minuteOfDay)} ${routine.title}" },
+                    )
                 },
-                modifier = Modifier.combinedClickable(onClick = { onEdit(routine.id) }, onLongClick = { onDelete(routine) }),
+                modifier = Modifier.combinedClickable(
+                    onClick = { onEdit(routine.id) },
+                    onLongClickLabel = Copy.DELETE,
+                    onLongClick = { onDelete(routine) },
+                ),
             )
         }
     }

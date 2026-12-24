@@ -54,8 +54,8 @@ object Copy {
     const val NO_ROUTES_HINT = "탈 수 있는 경로가 없어요. 출발·도착역을 바꾸거나 시각을 정해 보세요"
     const val NO_ROUTES_AT_TIME = "이 시각에 탈 수 있는 경로가 없어요. 출발 시각을 바꿔 보세요"
     // 구간별 열차 고르기(열차 고르기 설계 2026-11-18)
-    const val PREV_TRAIN = "◀ 이전"
-    const val NEXT_TRAIN = "다음 ▶"
+    const val PREV_TRAIN = "이전 열차"
+    const val NEXT_TRAIN = "다음 열차"
     // 즐겨찾는 역·최근 경로(수동 검토 2026-11-22). FAVORITE_STATIONS는 아래에 있다.
     const val ADD_FAVORITE_STATION = "즐겨찾기에 추가"
     const val REMOVE_FAVORITE_STATION = "즐겨찾기에서 빼기"

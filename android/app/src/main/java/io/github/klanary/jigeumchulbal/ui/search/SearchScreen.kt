@@ -165,10 +165,12 @@ internal fun SearchContent(
             )
         },
         floatingActionButton = {
+            val tabName = if (showRoutes) Copy.FIND_STATION else Copy.RECENT_ROUTES
             ExtendedFloatingActionButton(
                 onClick = { showRoutes = !showRoutes },
-                icon = { Icon(if (showRoutes) Icons.Filled.Search else ClockIcon, contentDescription = null) },
-                text = { Text(if (showRoutes) Copy.FIND_STATION else Copy.RECENT_ROUTES) },
+                // 이 버튼은 글자를 화면 읽기에 넘기지 않아서 그림에 이름을 붙인다.
+                icon = { Icon(if (showRoutes) Icons.Filled.Search else ClockIcon, contentDescription = tabName) },
+                text = { Text(tabName) },
             )
         },
         floatingActionButtonPosition = FabPosition.Start,

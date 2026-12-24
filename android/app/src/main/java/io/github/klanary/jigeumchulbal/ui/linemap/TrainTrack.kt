@@ -23,8 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +75,7 @@ fun TrainTrack(prev: String?, here: String, next: String?, progress: Float?, far
         next?.let { append(", 다음역 $it") }
         farAway?.let { append(". 열차는 지금 $it") }
     }
-    Column(modifier.fillMaxWidth().semantics { contentDescription = description }) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(34.dp)) {
             val span = (maxWidth - EDGE * 2) / 2
             Canvas(Modifier.fillMaxSize()) {

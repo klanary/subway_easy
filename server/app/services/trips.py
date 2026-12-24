@@ -2,8 +2,8 @@
 
 - 패턴 = 같은 정차 순서를 가진 운행 묶음. 운행은 첫 출발 순이고 서로 앞지르지 않으므로,
   어느 정차에서든 출발 시각이 운행 순서대로 커진다(이분 탐색이 된다).
-- 시각은 패턴마다 `array('i')` 하나(운행 × 정차 × [도착, 출발]). 객체를 운행·정차마다 만들지 않는다
-  (작업 1 최종 리뷰: 무료 서버 512MB).
+- 시각은 정차 위치마다 `array('i')` 둘(운행 순 도착, 운행 순 출발). 객체를 운행·정차마다 만들지
+  않고(작업 1 최종 리뷰: 무료 서버 512MB), 이분 탐색도 이 배열에서 바로 한다.
 - 시각은 운행일 0시부터 초(24시 넘으면 86400 이상).
 - `last_board`(있는 패턴만): 이 위치 뒤의 정차에서는 내리기만 한다. 6호선 상행 열차는 응암에서
   번호를 바꿔 순환으로 들어가므로, 순환 안에서 타는 것은 바뀐 번호(하행)의 운행이 맡는다.
@@ -16,6 +16,8 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from heapq import heappop, heappush
+from operator import sub
 
 from app.core.clock import KST
 from app.models.schemas import TimetableTrain
@@ -23,6 +25,7 @@ from app.services.timetable import service_days, week_tag
 
 KIND, VERSION = "trips-server", 1
 _SOURCES = ("official", "measured")
+UNREACHED = 10**9  # 닿지 못하는 자리의 시각(어떤 운행보다 늦다)
 # 역 id는 둘이지만 서로 갈아타는 한 환승역(역 id → 대표 역 id). 실시간 조회·역 화면·이웃 역은 id마다
 # 따로 쓰므로 합치지 않고, 경로 찾기에서만 같은 자리로 본다.
 _SAME_PLACE = {"이수": "총신대입구"}
@@ -43,7 +46,7 @@ class TripMeta:
 
 
 class Pattern:
-    __slots__ = ("line", "direction", "stops", "last_board", "n_trips", "times", "_meta", "_deps")
+    __slots__ = ("line", "direction", "stops", "last_board", "n_trips", "arrs", "deps", "_meta")
 
     def __init__(
         self,
@@ -58,38 +61,36 @@ class Pattern:
         self.stops = stops
         self.last_board = len(stops) - 1 if last_board is None else last_board
         self.n_trips = len(rows)
-        self.times = array("i")
+        times_by_trip = array("i")
         self._meta: list[TripMeta] = []
         for train_no, express, dest, source, estimated, times in rows:
             if len(times) != 2 * len(stops):
                 raise ValueError("운행 시각 수가 정차 수와 맞지 않습니다")
-            self.times.extend(times)
+            times_by_trip.extend(times)
             self._meta.append(
                 TripMeta(train_no, bool(express), dest, _SOURCES[source], bool(estimated))
             )
-        self._deps: dict[int, array] = {}
+        width = 2 * len(stops)
+        self.arrs = [times_by_trip[2 * pos :: width] for pos in range(len(stops))]
+        self.deps = [times_by_trip[2 * pos + 1 :: width] for pos in range(len(stops))]
 
     def arr(self, trip: int, pos: int) -> int:
-        return self.times[(trip * len(self.stops) + pos) * 2]
+        return self.arrs[pos][trip]
 
     def dep(self, trip: int, pos: int) -> int:
-        return self.times[(trip * len(self.stops) + pos) * 2 + 1]
+        return self.deps[pos][trip]
 
     def trip_meta(self, trip: int) -> TripMeta:
         return self._meta[trip]
 
     def earliest_trip(self, pos: int, after: int) -> int | None:
         """`pos` 정차를 `after` 이후(같은 초 포함)에 떠나는 첫 운행. 없으면 None."""
-        deps = self._deps.get(pos)
-        if deps is None:
-            deps = array("i", (self.dep(t, pos) for t in range(self.n_trips)))
-            self._deps[pos] = deps
-        found = bisect_left(deps, after)
+        found = bisect_left(self.deps[pos], after)
         return found if found < self.n_trips else None
 
     def latest_trip(self, pos: int, by: int) -> int | None:
         """`pos` 정차에 `by`까지(같은 초 포함) 닿는 마지막 운행. 없으면 None."""
-        found = bisect_right(range(self.n_trips), by, key=lambda t: self.arr(t, pos)) - 1
+        found = bisect_right(self.arrs[pos], by) - 1
         return found if found >= 0 else None
 
 
@@ -100,12 +101,44 @@ class DayTrips:
         # 정차 번호 → 자리 번호(같은 자리인 역끼리 같다)
         self.places = [self._index.get(place_of(s), i) for i, s in enumerate(stations)]
         self.patterns = patterns
+        # 패턴마다 서는 자리 번호
+        self.place_stops = [tuple(self.places[s] for s in p.stops) for p in patterns]
         # 자리마다 거기서 탈 수 있는 (패턴, 위치)
         by_place: dict[int, list[tuple[int, int]]] = defaultdict(list)
         for p, pattern in enumerate(patterns):
-            for pos, stop in enumerate(pattern.stops[: pattern.last_board + 1]):
-                by_place[self.places[stop]].append((p, pos))
+            for pos, place in enumerate(self.place_stops[p][: pattern.last_board + 1]):
+                by_place[place].append((p, pos))
         self._by_place = dict(by_place)
+        self._inbound = self._fastest_hops()
+
+    def _fastest_hops(self) -> dict[int, list[tuple[int, int]]]:
+        """자리 → 바로 앞 자리들과, 거기서 떠나 여기 닿기까지 가장 짧은 시간(초)."""
+        fastest: dict[tuple[int, int], int] = {}
+        for pattern, places in zip(self.patterns, self.place_stops, strict=True):
+            for pos in range(1, len(places)):
+                hop = (places[pos], places[pos - 1])
+                took = min(map(sub, pattern.arrs[pos], pattern.deps[pos - 1]), default=UNREACHED)
+                # 잘못된 운행표의 음수를 그대로 두면 `least_seconds_to`가 끝나지 않는다
+                fastest[hop] = max(0, min(took, fastest.get(hop, UNREACHED)))
+        inbound: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        for (to, before), took in fastest.items():
+            inbound[to].append((before, took))
+        return dict(inbound)
+
+    def least_seconds_to(self, dest: int) -> list[int]:
+        """자리마다 `dest`까지 아무리 빨라도 걸리는 시간. 열차를 기다리지 않는다고 본다."""
+        least = [UNREACHED] * len(self.places)
+        least[dest] = 0
+        heap = [(0, dest)]
+        while heap:
+            so_far, place = heappop(heap)
+            if so_far > least[place]:
+                continue
+            for before, took in self._inbound.get(place, ()):
+                if so_far + took < least[before]:
+                    least[before] = so_far + took
+                    heappush(heap, (so_far + took, before))
+        return least
 
     def patterns_at(self, stop: int) -> list[tuple[int, int]]:
         """그 정차와 같은 자리에서 탈 수 있는 (패턴 번호, 패턴 안 정차 위치)."""

@@ -71,6 +71,15 @@ def test_direct_trip():
     assert hhmm(ride.departs_at) == "11-18 08:00"
 
 
+def test_arrival_before_departure_in_the_data_does_not_hang():
+    """앞 역을 떠나기 전에 닿는 잘못된 운행표가 와도 끝없이 돌지 않고 답한다."""
+    there = pattern("2호선", ["A", "B"], [trip("1", [(hm(8, 0), hm(8, 5)), (hm(8, 4), hm(8, 4))])])
+    back = pattern("2호선", ["B", "A"], [trip("2", [(hm(8, 0), hm(8, 5)), (hm(8, 4), hm(8, 4))])],
+                   direction="상행")  # fmt: skip
+    found = search(data(DIRECT, there, back, B_TO_C), "A", "C", at("2026-11-18T07:55"))
+    assert found[0].transfers == 0
+
+
 def test_pareto_keeps_faster_transfer_and_direct():
     found = search(data(DIRECT, TO_B, B_TO_C), "A", "C", at("2026-11-18T07:55"))
     assert [(j.transfers, hhmm(j.arrives_at)) for j in found] == [

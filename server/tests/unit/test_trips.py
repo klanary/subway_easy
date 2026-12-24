@@ -74,7 +74,8 @@ def test_trip_meta(day):
 
 
 def test_times_are_compact_arrays(day):
-    assert isinstance(day.patterns[0].times, array) and day.patterns[0].times.typecode == "i"
+    five = day.patterns[0]
+    assert all(isinstance(c, array) and c.typecode == "i" for c in [*five.arrs, *five.deps])
 
 
 def test_missing_day_type_is_empty():

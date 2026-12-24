@@ -8,20 +8,20 @@
 - 운행일: 05시 전이면 전날 운행일도 본다. 그날 못 닿으면 다음 운행일 첫차부터 한 번 더.
 """
 
+from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 
 from app.core.clock import KST
 from app.services.timetable import service_days, week_tag
-from app.services.trips import DayTrips, TripsData, place_of
+from app.services.trips import UNREACHED, DayTrips, TripsData, place_of
 
 MAX_ROUNDS = 5
 MAX_RESULTS = 5
 # 2호선 본선(2xxx)은 성수에서 열차 번호만 바꾸고 같은 차량이 계속 달린다(`_same_train`).
 RENUMBER_LINE, RENUMBER_STATION, RENUMBER_SERIES = "2호선", "성수", "2"
 CONTINUE_SEC = 300  # 성수 도착 → 바뀐 번호로 출발(대개 60초)
-_INF = 10**9
 
 
 @dataclass(frozen=True)
@@ -97,43 +97,51 @@ def _raptor(
     """(도착 초, [(패턴, 운행, 탄 위치, 내린 위치), ...]) 목록. 라운드(열차 수)가 늘어나는 순.
 
     `origin`과 `dest`, 아래의 `stop`은 모두 자리 번호다(`DayTrips.places`).
+
+    직전 라운드에 더 빨라진 자리에서만 새로 탄다. 그 전에 닿은 자리에서 타는 열차는 앞 라운드에서
+    이미 보았고, 운행은 서로 앞지르지 않으므로 다시 보아도 더 빨라지지 않는다.
+    거기서 쉬지 않고 가도 `dest`에 이미 찾은 것보다 늦는 자리는 버린다.
     """
-    places = day.places
-    best: dict[int, int] = {origin: t0}
-    arrivals: dict[int, int] = {origin: t0}  # 직전 라운드까지의 도착
+    least = day.least_seconds_to(dest)
+    best = [UNREACHED] * len(day.places)
+    best[origin] = t0
+    arrivals = best[:]  # 직전 라운드까지의 도착
     parents: dict[int, _Parent] = {}
     by_round: list[dict[int, _Parent]] = [{}]  # 라운드마다 그때까지의 승차 기록(되짚기용)
     marked = {origin}
     found: list[tuple[int, list[tuple[int, int, int, int]]]] = []
     for k in range(1, max_rounds + 1):
+        bound = best[dest]
+        marked = {stop for stop in marked if arrivals[stop] + least[stop] < bound}
         queue: dict[int, int] = {}
         for stop in marked:
             for p, pos in day.patterns_at(stop):
-                if pos < queue.get(p, _INF):
+                if pos < queue.get(p, UNREACHED):
                     queue[p] = pos
-        current = dict(arrivals)
+        current = arrivals[:]
         new_parents = dict(parents)
-        marked = set()
+        boardable, marked = marked, set()
         for p, start in queue.items():
+            # 요청 시간의 대부분을 쓰는 곳이라 `Pattern`의 함수를 부르지 않고 배열을 바로 읽는다.
             pattern = day.patterns[p]
-            trip: int | None = None
+            stops, arrs, deps = day.place_stops[p], pattern.arrs, pattern.deps
+            trip = none = pattern.n_trips  # 아직 타지 않음
             board = -1
-            for pos in range(start, len(pattern.stops)):
-                stop = places[pattern.stops[pos]]
-                if trip is not None:
-                    a = pattern.arr(trip, pos)
-                    if a < best.get(stop, _INF) and a < best.get(dest, _INF):
-                        best[stop] = a
-                        current[stop] = a
+            for pos in range(start, len(stops)):
+                stop = stops[pos]
+                if trip != none:
+                    a = arrs[pos][trip]
+                    if a + least[stop] < bound and a < best[stop]:
+                        best[stop] = current[stop] = a
                         new_parents[stop] = (k, p, trip, board, pos)
                         marked.add(stop)
-                if pos > pattern.last_board:
-                    continue  # 내리기만 하는 역(6호선 응암 순환)
-                prev = arrivals.get(stop)
-                if prev is not None and (trip is None or prev <= pattern.dep(trip, pos)):
-                    earlier = pattern.earliest_trip(pos, prev)
-                    if earlier is not None and (trip is None or earlier < trip):
-                        trip, board = earlier, pos
+                        if stop == dest:
+                            bound = a
+                # `last_board` 뒤는 내리기만 하는 역(6호선 응암 순환)
+                if stop in boardable and pos <= pattern.last_board:
+                    earliest = bisect_left(deps[pos], arrivals[stop], 0, trip)
+                    if earliest < trip:
+                        trip, board = earliest, pos
         arrivals, parents = current, new_parents
         by_round.append(new_parents)
         if dest in marked:

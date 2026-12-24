@@ -96,8 +96,16 @@ fun stepDetail(step: StepDto): String? {
 fun pickTimes(train: CandidateDto): String =
     clockTime(train.departsAt) + train.arrivesAt?.let { " → ${clockTime(it)}" }.orEmpty() + if (train.estimated) " (어림)" else ""
 
-/** 열차 고르기 줄의 작은 글: "9501 · 급행". 없으면 빈 글. */
-fun pickMeta(train: CandidateDto): String = listOfNotNull(train.trainNo, "급행".takeIf { train.isExpress }).joinToString(" · ")
+/** 열차 고르기 줄의 작은 글: "9501 · 급행 · 시간표". 없으면 빈 글. */
+fun pickMeta(train: CandidateDto): String =
+    listOfNotNull(train.trainNo, "급행".takeIf { train.isExpress }, sourceLabel(train.source)).joinToString(" · ")
+
+/** 경로의 열차 시각이 어디서 왔는지(제품 원칙 2). 옛 저장본처럼 모르면 null. */
+fun sourceLabel(source: String?): String? = when (source) {
+    "official" -> Copy.BY_TIMETABLE
+    "measured" -> Copy.BY_MEASURED
+    else -> null
+}
 
 /**
  * 서버 안내 문구를 보일지. 지하철 단계는 새 단계 줄("1호선 · 시청 → 종로3가")과 같은 내용("1호선 (시청 > 종로3가)")이면

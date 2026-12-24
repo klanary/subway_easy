@@ -48,6 +48,16 @@ class RouteCardUiTest {
         assertEquals("08:14 출발 · 도착 약 08:46", scheduled.toCardUi(0, 0).boardingText)
     }
 
+    /** 제품 원칙 2: 어디서 온 시각인지 숨기지 않는다. */
+    @Test fun cardSaysWhereTheTimesComeFrom() {
+        fun text(vararg sources: String?) = route.copy(
+            departAt = "2026-11-13T08:14:00+09:00", arriveAt = "2026-11-13T08:46:30+09:00",
+            legs = listOf(LegDto(sources.map { s(StepMode.SUBWAY, 600, "2호선").copy(source = it) })),
+        ).toCardUi(0, 0).boardingText
+        assertEquals("08:14 출발 · 도착 약 08:46 · 시간표", text("official", "official"))
+        assertEquals("08:14 출발 · 도착 약 08:46 · 시간표 · 운행 기록", text("official", "measured"))
+    }
+
     @Test fun lineColorTable() {
         assertEquals(0xFF00A84D, lineColor("2호선"))
         assertEquals(0xFF888888, lineColor("없는선"))

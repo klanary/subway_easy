@@ -6,6 +6,7 @@ import io.github.klanary.jigeumchulbal.data.remote.RouteDto
 import io.github.klanary.jigeumchulbal.ui.common.color
 import io.github.klanary.jigeumchulbal.ui.common.formatDuration
 import io.github.klanary.jigeumchulbal.ui.common.formatRemaining
+import io.github.klanary.jigeumchulbal.ui.routedetail.sourceLabel
 import io.github.klanary.jigeumchulbal.ui.routedetail.subwaySteps
 import io.github.klanary.jigeumchulbal.ui.routedetail.transfers
 
@@ -17,7 +18,7 @@ data class RouteCardUi(
     val totalText: String,
     val transfersText: String,
     val segments: List<Segment>,
-    /** "5호선 마포 승차 · 다음 열차 3분", 출발 시각을 골랐으면 "08:14 출발 · 도착 약 08:46"(재설계 스펙 4.4). */
+    /** "5호선 마포 승차 · 다음 열차 3분", 출발 시각을 골랐으면 "08:14 출발 · 도착 약 08:46 · 시간표"(재설계 스펙 4.4). */
     val boardingText: String?,
     /** 첫 환승역에서 도착 뒤 출발하는 열차 두 대: "을지로3가 환승 08:18 · 그다음 08:21". */
     val transferText: String? = null,
@@ -82,7 +83,10 @@ private fun clockOf(iso: String): String = iso.substring(11, 16)
 private fun RouteDto.boardingLine(elapsedSec: Int): String? {
     val leave = departAt
     val arrive = arriveAt
-    if (leave != null && arrive != null) return "${clockOf(leave)} 출발 · 도착 약 ${clockOf(arrive)}"
+    if (leave != null && arrive != null) {
+        val sources = subwaySteps(this).mapNotNull { sourceLabel(it.source) }.distinct()
+        return (listOf("${clockOf(leave)} 출발", "도착 약 ${clockOf(arrive)}") + sources).joinToString(" · ")
+    }
     val boarding = firstBoarding ?: return null
     val board = listOfNotNull(boarding.lineName, boarding.stationId).joinToString(" ") + " 승차"
     val next = boarding.nextTrains?.firstOrNull()?.remainingSec?.let { "다음 열차 " + formatRemaining(it - elapsedSec) }

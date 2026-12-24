@@ -151,10 +151,17 @@ async def test_new_state_starts_a_new_time(positions, respx_mock, clock):
 
 
 async def test_held_train_is_not_shown_as_arriving(positions, respx_mock, clock):
-    """5분 넘게 같은 상태면 서 있는 열차다. 처음 본 때로 세면 곧 온다고 잘못 보인다."""
+    """7분 넘게 같은 상태면 서 있는 열차다. 처음 본 때로 세면 곧 온다고 잘못 보인다."""
+    left = {"trainSttus": "2"}
+    looks = [(sec, left) for sec in range(0, 451, 30)]
+    assert await seen_after(positions, respx_mock, "2호선", looks, clock) == 450
+
+
+async def test_long_run_between_stations_is_not_held(positions, respx_mock, clock):
+    """청계산입구 → 판교는 떠난 상태가 5분 반까지 이어진다(2026-12-23 원본 응답)."""
     left = {"trainSttus": "2"}
     looks = [(sec, left) for sec in range(0, 331, 30)]
-    assert await seen_after(positions, respx_mock, "2호선", looks, clock) == 330
+    assert await seen_after(positions, respx_mock, "2호선", looks, clock) == 0
 
 
 async def test_long_unseen_train_is_a_new_sight(positions, respx_mock, clock):
@@ -174,3 +181,67 @@ async def test_change_seen_between_two_looks(positions, respx_mock, clock):
     sinbundang = {"statnNm": "판교", "statnTnm": "광교", "updnLine": "1"}
     looks = [(0, {**sinbundang, "trainSttus": "1"}), (21, {**sinbundang, "trainSttus": "2"})]
     assert await seen_after(positions, respx_mock, "신분당선", looks, clock) == 21
+
+
+class Stop(Exception):
+    """시험에서 지켜보기를 끝낸다."""
+
+
+def sleeper(clock, times):
+    """`times`번 쉬고 나면 끝낸다. 쉰 초를 모은다."""
+    slept = []
+
+    async def sleep(sec):
+        slept.append(sec)
+        if len(slept) == times:
+            raise Stop
+        clock.advance(sec)
+
+    return sleep, slept
+
+
+async def test_watch_knows_when_an_unasked_train_left(positions, respx_mock, clock):
+    """아무도 묻지 않아도 지켜봐서, 처음 묻는 사람에게도 떠난 때부터 센다.
+
+    2026-12-24 정자 하행: 서버가 처음 본 열차의 도착이 2분 24초 늦게 보였다.
+    """
+    left = {"statnNm": "청계산입구", "statnTnm": "광교", "updnLine": "1", "trainSttus": "2"}
+
+    def fresh(request):
+        now = datetime.fromtimestamp(clock(), KST).strftime("%Y-%m-%d %H:%M:%S")
+        body = {
+            "errorMessage": {"status": 200, "code": "INFO-000"},
+            "realtimePositionList": [row(recptnDt=now, **left)],
+        }
+        return httpx.Response(200, json=body)
+
+    respx_mock.get(url__regex=r".*/realtimePosition/.*").mock(side_effect=fresh)
+    sleep, slept = sleeper(clock, 7)
+    with pytest.raises(Stop):
+        await positions.watch(["신분당선"], sleep=sleep)
+    (got,) = await positions.positions("신분당선")
+    age = (datetime.fromtimestamp(clock(), KST) - got.seen_at).total_seconds()
+    assert age == sum(slept[:-1]) + 30
+
+
+async def test_watch_rests_at_night(positions, respx_mock, clock):
+    route = answer(respx_mock, [row()])
+    clock.advance(18 * 3600)  # 08시 → 다음 날 02시
+    sleep, _ = sleeper(clock, 3)
+    with pytest.raises(Stop):
+        await positions.watch(["신분당선"], sleep=sleep)
+    assert route.call_count == 0
+
+
+async def test_watch_survives_errors(positions, monkeypatch, clock):
+    calls = []
+
+    async def broken(line):
+        calls.append(line)
+        raise RuntimeError("뜻밖의 오류")
+
+    monkeypatch.setattr(positions, "positions", broken)
+    sleep, _ = sleeper(clock, 3)
+    with pytest.raises(Stop):
+        await positions.watch(["신분당선"], sleep=sleep)
+    assert len(calls) == 3

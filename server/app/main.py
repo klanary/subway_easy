@@ -30,7 +30,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     services = app.state.services
     # 잠든 서버가 깨어날 때(/health) 실측 결과물 받기를 바로 시작한다(기다리지 않음, 최종 리뷰 #3).
     services.measured.current()
+    watching = None
+    if services.settings.position_watch_lines:
+        watching = asyncio.create_task(
+            services.positions.watch(services.settings.position_watch_lines),
+            name="position-watch",
+        )
     yield
+    if watching is not None:
+        watching.cancel()
+        with suppress(asyncio.CancelledError):
+            await watching
     task = services.measured.refreshing
     if task is not None and not task.done():
         task.cancel()

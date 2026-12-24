@@ -1,5 +1,6 @@
 """[지금]에 열차 위치 계산 합치기(설계 2026-11-22 §7): 켠 노선의 barvlDt 0 열차만 바꾼다."""
 
+import asyncio
 from datetime import datetime, timedelta
 
 import httpx
@@ -195,3 +196,16 @@ async def test_long_same_state_still_uses_position(pos_client, respx_mock, clock
 
 def first_group(body, line, direction):
     return next(g for g in body["groups"] if (g["line"], g["direction"]) == (line, direction))
+
+
+async def test_server_watches_lines_while_running(test_settings, clock, respx_mock):
+    """서버가 떠 있는 동안 켠 노선의 위치를 스스로 받고, 꺼질 때 멈춘다."""
+    route = answer_positions(respx_mock, [position_row()])
+    app = create_app(
+        test_settings.model_copy(update={"position_watch_lines": ["1호선"]}), clock=clock
+    )
+    async with app.router.lifespan_context(app):
+        async with asyncio.timeout(5):
+            while not route.call_count:
+                await asyncio.sleep(0.01)
+    assert not [t for t in asyncio.all_tasks() if t.get_name() == "position-watch"]

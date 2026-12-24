@@ -7,8 +7,9 @@
 - 위치의 `statnTnm`은 종착역이다(도착 API와 뜻이 다르다).
 """
 
+import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -23,8 +24,12 @@ logger = logging.getLogger("app.positions")
 
 POSITIONS_TTL_SEC = 20
 STALE_SEC = 600  # 이보다 오래전에 만든 위치는 쓰지 않는다
+WATCH_SEC = 25  # 지켜보는 노선을 다시 받는 간격(캐시 20초보다 길게)
+_NIGHT_HOURS = range(1, 5)  # 열차가 없는 시간에는 지켜보지 않는다
 MEMORY_GAP_SEC = 120  # 이만큼 안 보다가 다시 본 열차는 처음 보는 것으로 친다
-HELD_SEC = 300  # 이보다 오래 같은 상태면 서 있는 열차라 처음 본 때를 쓰지 않는다
+# 이보다 오래 같은 상태면 서 있는 열차라 처음 본 때를 쓰지 않는다. 신분당선 청계산입구 ↔ 판교는
+# 달리는 데만 330초까지 걸린다
+HELD_SEC = 420
 # 도착·출발 상태의 시각이 늘 새로 찍히는 노선: 처음 볼 때 이미 지나 있던 시간의 중앙값
 # (2026-12-23 08~11시 원본 응답, 도착 31초·출발 28초)
 FIRST_SIGHT_AGE_SEC: dict[str, int] = {"신분당선": 30}
@@ -89,6 +94,25 @@ class PositionService:
             if position is not None:
                 out.append(position)
         return out
+
+    async def watch(
+        self,
+        lines: Sequence[str],
+        *,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        """서버가 떠 있는 동안 `lines`의 위치를 이어서 받아, 상태가 바뀐 때를 기억해 둔다.
+
+        이렇게 해야 처음 묻는 사람에게도 열차가 앞 역을 떠난 때부터 센 도착을 보일 수 있다.
+        """
+        while True:
+            if kst_from_epoch(self._clock()).hour not in _NIGHT_HOURS:
+                for line in lines:
+                    try:
+                        await self.positions(line)
+                    except Exception:  # 한 번의 뜻밖의 오류로 지켜보기가 조용히 멈추지 않게 한다
+                        logger.exception("위치 지켜보기 실패 %s", line)
+            await sleep(WATCH_SEC)
 
     def _parse(self, row: dict, line: str, now: datetime) -> TrainPosition | None:
         try:

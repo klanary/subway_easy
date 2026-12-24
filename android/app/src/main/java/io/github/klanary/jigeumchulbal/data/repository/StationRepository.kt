@@ -44,7 +44,7 @@ interface StationRepository {
         count: Int = 4,
     ): ApiResult<TimetableDto>
 
-    /** 반경 2km 안의 가장 가까운 역. 없으면 Ok(null). */
+    /** 반경 2km 안의 가장 가까운 역. 없으면 Ok(null). 서버에는 약 100m로 줄인 좌표만 보낸다(보안 원칙 2). */
     suspend fun nearest(lat: Double, lng: Double): ApiResult<NearestStationDto?>
 }
 
@@ -78,5 +78,8 @@ class DefaultStationRepository(
     ): ApiResult<TimetableDto> = call { api.timetable(stationId, line, direction, from?.let(::isoKst), count) }
 
     override suspend fun nearest(lat: Double, lng: Double): ApiResult<NearestStationDto?> =
-        call { api.nearestStation(lat, lng).station }
+        call { api.nearestStation(rough(lat), rough(lng)).station }
+
+    /** 소수점 3자리로 줄인 좌표. */
+    private fun rough(degrees: Double): Double = Math.round(degrees * 1000) / 1000.0
 }

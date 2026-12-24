@@ -90,9 +90,10 @@ class RouteRepositoryTest {
         assertEquals(TimetableArgs("영등포구청", "5호선", "상행", "2026-11-13T08:00:00+09:00", 4), api.lastTimetable)
     }
 
-    @Test fun nearestSendsLatLng() = runTest {
-        DefaultStationRepository(api, caller).nearest(37.5665, 126.978)
-        assertEquals(37.5665 to 126.978, api.lastNearest)
+    /** 보안 원칙 2: 정확한 위치는 폰 밖으로 나가지 않는다. 소수점 3자리(약 100m)만 보낸다. */
+    @Test fun nearestSendsOnlyRoughLocation() = runTest {
+        DefaultStationRepository(api, caller).nearest(37.566826, 126.9778123)
+        assertEquals(37.567 to 126.978, api.lastNearest)
     }
 
     @Test fun arrivalsPassesHowFarToReach() = runTest {

@@ -179,5 +179,19 @@ async def test_old_position_not_used_for_now(pos_client, respx_mock):
     assert train["basis"] == "realtime"
 
 
+async def test_long_same_state_still_uses_position(pos_client, respx_mock, clock):
+    """방금 찍힌 위치면, 그 상태가 된 지 2분이 넘었어도 쓴다.
+
+    2026-12-24 정자·판교: 앞 역을 떠난 지 2분이 넘은 신분당선 열차가 문구 어림으로 바뀌었다.
+    """
+    for sec in range(0, 151, 30):
+        answer_arrivals(respx_mock, [arrival()])
+        fresh = {**position_row(), "recptnDt": (NOW + timedelta(seconds=sec)).strftime(STAMP)}
+        answer_positions(respx_mock, [fresh])
+        body = (await pos_client.get("/v1/stations/시청/arrivals")).json()
+        assert first_train(body, "1호선", "상행")["basis"] == "position", sec
+        clock.advance(30)
+
+
 def first_group(body, line, direction):
     return next(g for g in body["groups"] if (g["line"], g["direction"]) == (line, direction))

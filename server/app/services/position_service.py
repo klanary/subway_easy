@@ -9,7 +9,7 @@
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from app.cache.ttl_cache import TtlCache
@@ -38,9 +38,11 @@ class TrainPosition:
     train_no: str
     station_id: str  # 지금 있는(다가가는) 우리 역 id
     status: int  # 0 진입, 1 도착, 2 출발, 3 전역출발
-    seen_at: datetime
+    seen_at: datetime  # 지금 상태가 된 때(같은 상태로 이어서 보이면 처음 본 때)
     dest_name: str | None  # 종착역
     express: bool  # directAt이 0이 아니면(급행·특급·ITX)
+    # 위치가 마지막으로 찍힌 때. 위치가 오래됐는지는 이것으로 본다
+    stamped_at: datetime | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -104,16 +106,17 @@ class PositionService:
         station = self._index.resolve(str(row.get("statnNm") or ""), line)
         if station is None:
             return None
-        seen = self._since((line, code, train_no), station.id, status, seen, now)
+        since = self._since((line, code, train_no), station.id, status, seen, now)
         return TrainPosition(
             line=line,
             direction=direction_name(line, code),
             train_no=train_no,
             station_id=station.id,
             status=status,
-            seen_at=seen,
+            seen_at=since,
             dest_name=str(row.get("statnTnm") or "") or None,
             express=str(row.get("directAt") or "0") != "0",
+            stamped_at=seen,
         )
 
     def _since(

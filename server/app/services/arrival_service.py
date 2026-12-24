@@ -600,7 +600,8 @@ class ArrivalService:
                 pos = None if train.exact else by_no.get(_bare_no(train.train_no))
                 if (
                     pos is not None
-                    and (now - pos.seen_at).total_seconds() > NOW_POSITION_MAX_AGE_SEC
+                    and (now - (pos.stamped_at or pos.seen_at)).total_seconds()
+                    > NOW_POSITION_MAX_AGE_SEC
                 ):
                     pos = None  # 오래된 위치는 "곧 도착"을 너무 이르게 보일 수 있다
                 eta = (

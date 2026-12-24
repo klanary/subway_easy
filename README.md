@@ -208,7 +208,7 @@ stateDiagram-v2
 ```bash
 cd server
 python -m venv .venv
-.venv/Scripts/python -m pip install -c constraints.txt -e ".[dev]"   # macOS·Linux는 .venv/bin/python
+.venv/Scripts/python -m pip install -c requirements.txt -e ".[dev]"   # macOS·Linux는 .venv/bin/python
 cp .env.example .env                              # 키를 채운다(아래)
 .venv/Scripts/python -m pytest -q                 # 테스트: 키 없이 돈다(기록한 응답 사용)
 .venv/Scripts/python -m uvicorn app.main:app --reload

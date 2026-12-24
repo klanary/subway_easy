@@ -1,0 +1,26 @@
+# GitHub는 Gradle 파일에서 라이브러리 목록을 스스로 읽지 못한다. 배포용 앱에 들어가는 목록을 보내
+# 보안 알림(Dependabot)이 앱도 보게 한다. 알림은 main의 목록만 보므로 main에서만 보낸다.
+name: dependencies
+on:
+  push:
+    branches: [main]
+    paths: ["android/**/*.gradle.kts", "android/gradle/**", ".github/workflows/dependencies.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write # 목록을 보내는 API가 이 권한을 요구한다. 그래서 시험을 돌리는 작업과 나눴다
+jobs:
+  submit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/dependency-submission@v4
+        with:
+          build-root-directory: android
+        env:
+          DEPENDENCY_GRAPH_INCLUDE_CONFIGURATIONS: releaseRuntimeClasspath

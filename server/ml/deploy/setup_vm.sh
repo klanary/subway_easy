@@ -42,7 +42,7 @@ echo "== 2/5 가상 환경과 의존성 ($SERVER_DIR)"
 cd "$SERVER_DIR"
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install --quiet --upgrade pip
-.venv/bin/pip install --quiet -c constraints.txt -e .
+.venv/bin/pip install --quiet -c requirements.txt -e .
 
 echo "== 3/5 .env 틀"
 if [ ! -f "$ENV_FILE" ]; then

@@ -23,7 +23,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             server/pyproject.toml
-            server/constraints.txt
-      - run: pip install -c constraints.txt -e ".[dev]"
+            server/requirements.txt
+      - run: pip install -c requirements.txt -e ".[dev]"
       - run: ruff check .
       - run: pytest -q

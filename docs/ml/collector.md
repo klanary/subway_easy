@@ -39,7 +39,7 @@ git clone <저장소 주소> ~/subway_easy
 bash ~/subway_easy/server/ml/deploy/setup_vm.sh
 ```
 
-- 스크립트는 시간대를 KST로 맞추고, 스왑이 없으면 1GB를 만들고, 가상 환경과 의존성(`constraints.txt`에 적힌 버전)을 깔고, `.env` 틀(아래 표의 키 이름 여섯 줄, 값은 비움)을 만들고, `systemd` 서비스와 타이머를 모두 등록한다.
+- 스크립트는 시간대를 KST로 맞추고, 스왑이 없으면 1GB를 만들고, 가상 환경과 의존성(`requirements.txt`에 적힌 버전)을 깔고, `.env` 틀(아래 표의 키 이름 여섯 줄, 값은 비움)을 만들고, `systemd` 서비스와 타이머를 모두 등록한다.
 - 키 확인은 `--once --any-hour`로 하므로 새벽(01:00~05:00)에 돌려도 바로 끝난다. 서비스는 그 시간에는 쉬다가 05:00에 수집을 시작한다.
 - 처음에는 키가 없으므로 "아직 키가 없어 수집기를 시작하지 않았습니다"에서 멈춘다. `nano ~/subway_easy/server/.env`로 `SEOUL_POSITION_API_KEY=` 뒤에 값을 넣고 **같은 스크립트를 다시 실행**하면, 한 바퀴 불러 확인한 뒤 수집기를 시작한다.
 - 스크립트는 키 값을 읽거나 출력하지 않는다(값이 있는 줄이 있는지만 본다). 여러 번 돌려도 된다.
@@ -65,7 +65,7 @@ sudo apt update && sudo apt install -y python3-venv git sqlite3
 git clone <저장소 주소> ~/subway_easy
 cd ~/subway_easy/server
 python3 -m venv .venv
-.venv/bin/pip install -c constraints.txt -e .
+.venv/bin/pip install -c requirements.txt -e .
 ```
 
 키를 넣는다. **값은 직접 입력한다.** 없는 예비 키는 비워 둔다. 이름마다 쓰는 곳은 위 표에 있다. 서버의 실시간 도착 키(`SEOUL_REALTIME_API_KEY`)는 VM에 넣지 않는다.

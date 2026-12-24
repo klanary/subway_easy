@@ -82,6 +82,17 @@ class Towards:
             t for t in found if self._goes_past(trips, station, group, target.id, t.destination)
         ] or found
 
+    def passes(
+        self, station: Station, line: str, direction: str, destination: str, via: str
+    ) -> bool:
+        """이 역에서 탄 `destination`행 열차가 `via` 역을 지나는지. 모르면 아니라고 본다."""
+        trips = self._measured.current_trips()
+        target = self._index.resolve(via, line)
+        if trips is None or target is None:
+            return False
+        group = ArrivalGroup(line=line, direction=direction, towards=None, trains=[])
+        return self._goes_past(trips, station, group, target.id, destination)
+
     def _goes_past(
         self,
         trips: TripsData,

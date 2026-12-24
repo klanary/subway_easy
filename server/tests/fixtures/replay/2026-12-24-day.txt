@@ -25,7 +25,7 @@
 지금 | 가산디지털단지 | 1호선 상행 독산>구로 방면:구로 | realtime | 영등포행 0초 7022 realtime @가산디지털단지 / 청량리행 120초 0462 realtime @독산
 지금 | 가산디지털단지 | 7호선 상행 철산>남구로 방면:남구로 | realtime | 장암행 70초 7228 realtime @철산 / 도봉산행 490초 7230 realtime @천왕
 지금 | 가산디지털단지 | 7호선 하행 남구로>철산 방면:철산 | realtime | 온수행 21초 7233 realtime @가산디지털단지 / 석남행 141초 7235 realtime @대림
-지금 | 가산디지털단지 | 1호선 하행 구로>독산 방면:독산 | realtime | 천안행 168초 0663 position @구로 / 신창행 667초 1933 position @신길
+지금 | 가산디지털단지 | 1호선 하행 구로>독산 방면:독산 | realtime | 천안행 168초 0663 position @구로 / 신창행 667초 1933 position @신길 / 서동탄행 932초 0467 position @노량진 / 광명행 2856초 K7025 timetable
 30분 뒤 | 가산디지털단지 | 1호선 상행 독산>구로 방면:구로 | timetable | 광운대행 2226초 K466 timetable / 광운대행 2706초 K660 timetable / 청량리행 2946초 K1932 timetable 급행 / 영등포행 3426초 K7024 timetable
 30분 뒤 | 가산디지털단지 | 1호선 하행 구로>독산 방면:독산 | timetable | 신창행 1926초 K1935 timetable 급행 / 신창행 2436초 K667 timetable / 광명행 2856초 K7025 timetable / 서동탄행 3246초 K469 timetable
 30분 뒤 | 가산디지털단지 | 7호선 상행 철산>남구로 방면:남구로 | timetable | 장암행 2136초 7240 timetable / 도봉산행 2496초 7242 timetable / 장암행 2856초 7244 timetable / 도봉산행 3216초 7246 timetable
@@ -53,11 +53,11 @@
 지금 | 가정중앙시장 | 인천2호선 None None>None 방면:None | none | 
 30분 뒤 | 가정중앙시장 | 인천2호선 None None>None 방면:None | none | 
 지금 | 가좌 | 경의중앙선 상행 홍대입구>디지털미디어시티 방면:디지털미디어시티 | realtime | 문산행 30초 2508 realtime 급행 @가좌
-지금 | 가좌 | 경의중앙선 하행 디지털미디어시티>홍대입구 방면:홍대입구 | realtime | 덕소행 360초 5095 realtime @한국항공대 / 서울행 600초 2511 realtime 급행 @행신
+지금 | 가좌 | 경의중앙선 하행 디지털미디어시티>None 방면:None | realtime | 덕소행 360초 5095 realtime @한국항공대 / 서울행 600초 2511 realtime 급행 @행신 / 용문행 1320초 5097 realtime @일산
 30분 뒤 | 가좌 | 경의중앙선 상행 홍대입구>디지털미디어시티 방면:디지털미디어시티 | measured | 문산행 1877초 5088 measured / 문산행 2524초 5090 measured / 문산행 3254초 2510 measured 급행 / 문산행 3758초 5092 measured
-30분 뒤 | 가좌 | 경의중앙선 하행 디지털미디어시티>홍대입구 방면:홍대입구 | measured | 팔당행 2338초 5099 measured / 용문행 3005초 5101 measured / 덕소행 3738초 5103 measured / 서울행 4102초 2513 measured 급행
+30분 뒤 | 가좌 | 경의중앙선 하행 디지털미디어시티>None 방면:None | measured | 팔당행 2338초 5099 measured / 용문행 3005초 5101 measured / 덕소행 3738초 5103 measured / 서울행 4102초 2513 measured 급행
 통학 | 가좌 → 디지털미디어시티 | 경의중앙선 상행 홍대입구>디지털미디어시티 방면:디지털미디어시티 | realtime | 문산행 30초 2508 realtime 급행 @가좌 / 문산행 184초 5086 measured / 문산행 1877초 5088 measured
-통학 | 가좌 → 홍대입구 | 경의중앙선 하행 디지털미디어시티>홍대입구 방면:홍대입구 | realtime | 덕소행 360초 5095 realtime @한국항공대 / 서울행 600초 2511 realtime 급행 @행신
+통학 | 가좌 → 홍대입구 | 경의중앙선 하행 디지털미디어시티>None 방면:홍대입구 | realtime | 덕소행 360초 5095 realtime @한국항공대 / 서울행 600초 2511 realtime 급행 @행신
 지금 | 가천대 | 수인분당선 상행 태평>복정 방면:복정 | realtime | 왕십리행 172초 6552 position @모란 / 왕십리행 566초 6126 position @이매
 지금 | 가천대 | 수인분당선 하행 복정>태평 방면:태평 | realtime | 인천행 336초 6567 position @수서 / 죽전행 713초 6143 position @개포동
 30분 뒤 | 가천대 | 수인분당선 상행 태평>복정 방면:복정 | measured | 왕십리행 2050초 6130 measured / 왕십리행 2526초 6132 measured / 청량리행 2954초 6556 measured / 왕십리행 3373초 6134 measured
@@ -113,11 +113,11 @@
 지금 | 강남대 | 에버라인선 None None>None 방면:None | none | 
 30분 뒤 | 강남대 | 에버라인선 None None>None 방면:None | none | 
 지금 | 강동 | 5호선 상행 길동>천호 방면:천호(풍납토성) | realtime | 방화행 70초 5134 realtime @길동 / 방화행 430초 5612 realtime @오금
-지금 | 강동 | 5호선 하행 천호>길동 방면:길동 | realtime | 하남검단산행 140초 5109 realtime @광나루(장신대) / 마천행 620초 5625 realtime @장한평
+지금 | 강동 | 5호선 하행 천호>None 방면:None | realtime | 하남검단산행 140초 5109 realtime @광나루(장신대) / 마천행 620초 5625 realtime @장한평
 30분 뒤 | 강동 | 5호선 상행 길동>천호 방면:천호(풍납토성) | timetable | 방화행 1976초 5616 timetable / 방화행 2366초 5140 timetable / 방화행 2756초 5618 timetable / 방화행 3146초 5142 timetable
-30분 뒤 | 강동 | 5호선 하행 천호>길동 방면:길동 | timetable | 마천행 1916초 5629 timetable / 하남검단산행 2306초 5115 timetable / 마천행 2696초 5631 timetable / 하남검단산행 3086초 5117 timetable
+30분 뒤 | 강동 | 5호선 하행 천호>None 방면:None | timetable | 마천행 1916초 5629 timetable / 하남검단산행 2306초 5115 timetable / 마천행 2696초 5631 timetable / 하남검단산행 3086초 5117 timetable
 통학 | 강동 → 천호 | 5호선 상행 길동>천호 방면:천호(풍납토성) | realtime | 방화행 70초 5134 realtime @길동 / 방화행 430초 5612 realtime @오금 / 방화행 806초 5136 timetable
-통학 | 강동 → 길동 | 5호선 하행 천호>길동 방면:길동 | realtime | 하남검단산행 140초 5109 realtime @광나루(장신대) / 마천행 620초 5625 realtime @장한평
+통학 | 강동 → 길동 | 5호선 하행 천호>None 방면:길동 | realtime | 하남검단산행 140초 5109 realtime @광나루(장신대) / 마천행 620초 5625 realtime @장한평
 지금 | 강동구청 | 8호선 상행 몽촌토성>천호 방면:천호(풍납토성) | realtime | 별내행 421초 8180 position @송파 / 별내행 960초 8182 realtime @복정
 지금 | 강동구청 | 8호선 하행 천호>몽촌토성 방면:몽촌토성(평화의문) | realtime | 모란행 55초 8175 position @천호(풍납토성) / 모란행 533초 8177 position @장자호수공원
 30분 뒤 | 강동구청 | 8호선 상행 몽촌토성>천호 방면:천호(풍납토성) | timetable | 별내행 2266초 8188 timetable / 별내행 2746초 8190 timetable / 별내행 3226초 8192 timetable / 별내행 3676초 8194 timetable
@@ -127,7 +127,7 @@
 지금 | 강매 | 경의중앙선 상행 화전>행신 방면:행신 | realtime | 문산행 153초 5084 position @한국항공대 / 문산행 360초 2508 realtime 급행 @디지털미디어시티
 지금 | 강매 | 경의중앙선 하행 행신>화전 방면:한국항공대 | realtime | 서울행 120초 2511 realtime 급행 @행신 / 용문행 840초 5097 realtime @일산
 30분 뒤 | 강매 | 경의중앙선 상행 화전>행신 방면:행신 | measured | 문산행 2536초 5088 measured / 문산행 3198초 5090 measured / 문산행 4428초 5092 measured / 문산행 4825초 5094 measured
-30분 뒤 | 강매 | 경의중앙선 하행 행신>화전 방면:한국항공대 | measured | 용문행 2344초 5101 measured / 덕소행 3068초 5103 measured / 용문행 4500초 5105 measured / 덕소행 5141초 5107 measured
+30분 뒤 | 강매 | 경의중앙선 하행 행신>화전 방면:한국항공대 | measured | 용문행 2344초 5101 measured / 덕소행 3068초 5103 measured / 용문행 4500초 5105 measured / 덕소행 5141초 5107 measured / 서울행 7387초 2223 measured
 통학 | 강매 → 행신 | 경의중앙선 상행 화전>행신 방면:행신 | realtime | 문산행 153초 5084 position @한국항공대 / 문산행 360초 2508 realtime 급행 @디지털미디어시티 / 문산행 790초 5086 position @홍대입구
 통학 | 강매 → 화전 | 경의중앙선 하행 행신>화전 방면:한국항공대 | realtime | 서울행 120초 2511 realtime 급행 @행신 / 용문행 840초 5097 realtime @일산
 지금 | 강변 | 2호선 외선 잠실나루>구의 방면:구의 | realtime | 성수행 254초 3279 realtime @잠실새내 / 성수행 444초 2281 realtime @삼성
@@ -306,7 +306,7 @@
 지금 | 곡산 | 경의중앙선 상행 대곡>백마 방면:백마 | realtime | 문산행 840초 2508 realtime 급행 @디지털미디어시티 / 문산행 845초 5084 position @한국항공대
 지금 | 곡산 | 경의중앙선 하행 백마>대곡 방면:대곡 | realtime | 용문행 360초 5097 realtime @일산 / 팔당행 840초 5099 realtime @금릉
 30분 뒤 | 곡산 | 경의중앙선 상행 대곡>백마 방면:백마 | measured | 일산행 2570초 7137 measured / 문산행 3240초 5088 measured / 문산행 3867초 5090 measured / 문산행 5135초 5092 measured
-30분 뒤 | 곡산 | 경의중앙선 하행 백마>대곡 방면:대곡 | measured | 덕소행 2381초 5103 measured / 용문행 3836초 5105 measured / 덕소행 4414초 5107 measured / 용문행 4860초 5109 measured
+30분 뒤 | 곡산 | 경의중앙선 하행 백마>대곡 방면:대곡 | measured | 덕소행 2381초 5103 measured / 용문행 3836초 5105 measured / 덕소행 4414초 5107 measured / 용문행 4860초 5109 measured / 서울행 6601초 2223 measured
 통학 | 곡산 → 백마 | 서해선 상행 대곡>백마 방면:백마 | realtime | 일산행 360초 7136 realtime @김포공항 / 일산행 1320초 7138 realtime @시흥시청
 통학 | 곡산 → 백마 | 경의중앙선 상행 대곡>백마 방면:백마 | realtime | 문산행 840초 2508 realtime 급행 @디지털미디어시티 / 문산행 845초 5084 position @한국항공대
 통학 | 곡산 → 대곡 | 경의중앙선 하행 백마>대곡 방면:대곡 | realtime | 용문행 360초 5097 realtime @일산 / 팔당행 840초 5099 realtime @금릉
@@ -398,11 +398,11 @@
 30분 뒤 | 광명사거리 | 7호선 하행 철산>천왕 방면:천왕 | timetable | 석남행 1856초 7243 timetable / 온수행 2216초 7245 timetable / 석남행 2576초 7247 timetable / 온수행 2936초 7249 timetable
 통학 | 광명사거리 → 철산 | 7호선 상행 천왕>철산 방면:철산 | realtime | 도봉산행 190초 7230 realtime @온수 / 장암행 370초 7232 realtime @온수 / 도봉산행 766초 7234 timetable
 통학 | 광명사거리 → 천왕 | 7호선 하행 철산>천왕 방면:천왕 | realtime | 온수행 201초 7233 realtime @가산디지털단지 / 석남행 441초 7235 realtime @대림 / 온수행 776초 7237 timetable
-지금 | 광운대 | 1호선 하행 월계>석계 방면:석계 | realtime | 인천행 356초 0137 position @창동 / 인천행 713초 0139 position @도봉산
+지금 | 광운대 | 1호선 하행 월계>석계 방면:석계 | realtime | 인천행 356초 0137 position @창동 / 인천행 713초 0139 position @도봉산 / 서동탄행 2436초 K473 timetable
 지금 | 광운대 | 1호선 상행 석계>월계 방면:None | timetable | 소요산행 216초 K106 timetable / 의정부행 756초 K108 timetable
 지금 | 광운대 | 경춘선 하행 None>None 방면:None | measured | 춘천행 18076초 8303 measured
 30분 뒤 | 광운대 | 1호선 상행 석계>월계 방면:None | timetable | 연천행 2136초 K112 timetable / 의정부행 3096초 K116 timetable / 소요산행 3576초 K118 timetable / 의정부행 4116초 S120 timetable
-30분 뒤 | 광운대 | 1호선 하행 월계>석계 방면:석계 | timetable | 인천행 1986초 K1615 timetable 급행 / 서동탄행 2436초 K473 timetable / 인천행 2736초 K145 timetable / 인천행 3246초 S147 timetable
+30분 뒤 | 광운대 | 1호선 하행 월계>석계 방면:석계 | timetable | 인천행 1986초 K1615 timetable 급행 / 서동탄행 2436초 K473 timetable / 인천행 2736초 K145 timetable / 인천행 3246초 S147 timetable / 신창행 4476초 K673 timetable
 30분 뒤 | 광운대 | 경춘선 하행 None>None 방면:None | measured | 춘천행 18076초 8303 measured
 통학 | 광운대 → 석계 | 1호선 하행 월계>석계 방면:석계 | realtime | 인천행 356초 0137 position @창동 / 인천행 713초 0139 position @도봉산
 통학 | 광운대 → 월계 | 1호선 상행 석계>월계 방면:None | timetable | 소요산행 216초 K106 timetable / 의정부행 756초 K108 timetable
@@ -435,7 +435,7 @@
 지금 | 구로 | 1호선 상행 구일>신도림 방면:신도림 | realtime | 동묘앞행 114초 0114 position @구일 / 의정부행 328초 0116 position @오류동
 지금 | 구로 | 1호선 하행 신도림>구일 방면:구일 | realtime | 인천행 98초 0127 position @신도림 / 인천행 120초 0123 realtime @개봉
 30분 뒤 | 구로 | 1호선 상행 구일>신도림 방면:신도림 | timetable | 용산행 1896초 K1094 timetable 급행 / 광운대행 1926초 K658 timetable / 양주행 2166초 K124 timetable / 광운대행 2526초 K466 timetable
-30분 뒤 | 구로 | 1호선 하행 신도림>구일 방면:구일 | timetable | 동인천행 1806초 K1091 timetable 급행 / 인천행 2016초 K133 timetable / 신창행 2166초 K667 timetable / 인천행 2466초 K135 timetable
+30분 뒤 | 구로 | 1호선 하행 신도림>None 방면:None | timetable | 동인천행 1806초 K1091 timetable 급행 / 인천행 2016초 K133 timetable / 신창행 2166초 K667 timetable / 인천행 2466초 K135 timetable / 광명행 2586초 K7025 timetable / 서동탄행 2976초 K469 timetable
 통학 | 구로 → 신도림 | 1호선 상행 구일>신도림 방면:신도림 | realtime | 동묘앞행 114초 0114 position @구일 / 의정부행 328초 0116 position @오류동 / 소요산행 486초 K118 timetable / 용산행 756초 K1092 timetable 급행
 통학 | 구로 → 구일 | 1호선 하행 신도림>구일 방면:구일 | realtime | 인천행 98초 0127 position @신도림 / 인천행 120초 0123 realtime @개봉 / 동인천행 563초 1089 position 급행 @노량진 / 인천행 936초 K129 timetable
 지금 | 구로디지털단지 | 2호선 외선 대림>신대방 방면:신대방 | realtime | 성수행 194초 2293 realtime @신도림 / 성수행 384초 2295 realtime @영등포구청
@@ -528,7 +528,7 @@
 통학 | 군자 → 아차산 | 5호선 하행 장한평>아차산 방면:아차산(어린이대공원후문) | realtime | 마천행 140초 5625 realtime @장한평 / 하남검단산행 320초 5111 realtime @마장 / 마천행 626초 5627 timetable
 통학 | 군자 → 어린이대공원 | 7호선 하행 중곡>어린이대공원 방면:어린이대공원(세종대) | realtime | 온수행 81초 7249 realtime @중곡 / 석남행 561초 7251 realtime @상봉 / 온수행 746초 7253 timetable
 지금 | 군포 | 1호선 상행 당정>금정 방면:금정 | realtime | 광운대행 0초 0656 position @군포 / 광운대행 205초 0658 position @의왕
-지금 | 군포 | 1호선 하행 금정>당정 방면:당정 | realtime | 천안행 240초 0661 realtime @명학 / 신창행 1440초 1933 realtime @신길
+지금 | 군포 | 1호선 하행 금정>당정 방면:당정 | realtime | 천안행 240초 0661 realtime @명학 / 신창행 1440초 1933 realtime @신길 / 서동탄행 4596초 K469 timetable
 30분 뒤 | 군포 | 1호선 상행 당정>금정 방면:금정 | timetable | 청량리행 1956초 K1932 timetable 급행 / 청량리행 2316초 K662 timetable / 광운대행 2766초 K468 timetable / 광운대행 3216초 K664 timetable
 30분 뒤 | 군포 | 1호선 하행 금정>당정 방면:당정 | timetable | 서동탄행 2286초 S467 timetable / 신창행 2886초 K1935 timetable 급행 / 천안행 3006초 K665 timetable / 신창행 3786초 K667 timetable
 통학 | 군포 → 금정 | 1호선 상행 당정>금정 방면:금정 | realtime | 광운대행 0초 0656 position @군포 / 광운대행 205초 0658 position @의왕 / 청량리행 360초 1930 realtime 급행 @성균관대 / 광운대행 876초 K466 timetable
@@ -562,12 +562,12 @@
 지금 | 금릉 | 경의중앙선 상행 운정>금촌 방면:금촌 | realtime | 문산행 137초 5080 position @운정 / 문산행 705초 5082 position @풍산
 지금 | 금릉 | 경의중앙선 하행 금촌>운정 방면:운정 | realtime | 팔당행 0초 5099 realtime @금릉 / 용문행 502초 5101 position @파주
 30분 뒤 | 금릉 | 경의중앙선 상행 운정>금촌 방면:금촌 | measured | 문산행 2621초 5086 measured / 문산행 4320초 5088 measured / 문산행 4947초 5090 measured / 문산행 6226초 5092 measured
-30분 뒤 | 금릉 | 경의중앙선 하행 금촌>운정 방면:운정 | measured | 용문행 2733초 5105 measured / 덕소행 3271초 5107 measured / 용문행 3762초 5109 measured / 용문행 4458초 5111 measured
+30분 뒤 | 금릉 | 경의중앙선 하행 금촌>운정 방면:운정 | measured | 용문행 2733초 5105 measured / 덕소행 3271초 5107 measured / 용문행 3762초 5109 measured / 용문행 4458초 5111 measured / 서울행 5502초 2223 measured
 통학 | 금릉 → 금촌 | 경의중앙선 상행 운정>금촌 방면:금촌 | realtime | 문산행 137초 5080 position @운정 / 문산행 705초 5082 position @풍산
 통학 | 금릉 → 운정 | 경의중앙선 하행 금촌>운정 방면:운정 | realtime | 팔당행 0초 5099 realtime @금릉 / 용문행 502초 5101 position @파주 / 덕소행 1266초 5103 measured
 지금 | 금정 | 1호선 상행 군포>명학 방면:명학 | realtime | 광운대행 139초 0656 position @군포 / 광운대행 377초 0658 position @의왕
 지금 | 금정 | 4호선 상행 산본>범계 방면:범계 | realtime | 불암산행 120초 4616 realtime @산본 / 불암산행 706초 4618 position @반월
-지금 | 금정 | 1호선 하행 명학>군포 방면:군포 | realtime | 천안행 120초 0661 realtime @명학 / 신창행 1320초 1933 realtime @신길
+지금 | 금정 | 1호선 하행 명학>군포 방면:군포 | realtime | 천안행 120초 0661 realtime @명학 / 신창행 1320초 1933 realtime @신길 / 서동탄행 4386초 K469 timetable
 지금 | 금정 | 4호선 하행 범계>산본 방면:산본 | realtime | 오이도행 582초 4617 position @인덕원 / 오이도행 1023초 4619 position @대공원
 30분 뒤 | 금정 | 1호선 상행 군포>명학 방면:명학 | timetable | 청량리행 2106초 K1932 timetable 급행 / 청량리행 2526초 K662 timetable / 광운대행 2976초 K468 timetable / 광운대행 3426초 K664 timetable
 30분 뒤 | 금정 | 1호선 하행 명학>군포 방면:군포 | timetable | 서동탄행 2076초 S467 timetable / 천안행 2526초 K665 timetable / 신창행 2766초 K1935 timetable 급행 / 신창행 3576초 K667 timetable
@@ -578,13 +578,13 @@
 통학 | 금정 → 군포 | 1호선 하행 명학>군포 방면:군포 | realtime | 천안행 120초 0661 realtime @명학 / 신창행 1320초 1933 realtime @신길
 통학 | 금정 → 산본 | 4호선 하행 범계>산본 방면:산본 | realtime | 오이도행 582초 4617 position @인덕원 / 오이도행 1023초 4619 position @대공원
 지금 | 금천구청 | 1호선 상행 석수>독산 방면:독산 | realtime | 광운대행 0초 0654 position @금천구청 / 광운대행 237초 0464 position @관악
-지금 | 금천구청 | 1호선 하행 독산>석수 방면:석수 | realtime | 광명행 0초 7023 position @금천구청 / 서동탄행 104초 0465 position @독산
+지금 | 금천구청 | 1호선 하행 독산>None 방면:None | realtime | 광명행 0초 7023 position @금천구청 / 서동탄행 104초 0465 position @독산 / 신창행 720초 1933 realtime @신길
 30분 뒤 | 금천구청 | 1호선 상행 석수>독산 방면:독산 | timetable | 광운대행 1926초 K466 timetable / 광운대행 2406초 K660 timetable / 청량리행 2706초 K1932 timetable 급행 / 영등포행 3126초 K7024 timetable
-30분 뒤 | 금천구청 | 1호선 하행 독산>석수 방면:석수 | timetable | 신창행 2136초 K1935 timetable 급행 / 신창행 2736초 K667 timetable / 광명행 3156초 K7025 timetable / 서동탄행 3546초 K469 timetable
+30분 뒤 | 금천구청 | 1호선 하행 독산>None 방면:None | timetable | 신창행 2136초 K1935 timetable 급행 / 신창행 2736초 K667 timetable / 광명행 3156초 K7025 timetable / 서동탄행 3546초 K469 timetable
 통학 | 금천구청 → 독산 | 1호선 상행 석수>독산 방면:독산 | realtime | 광운대행 0초 0654 position @금천구청 / 광운대행 237초 0464 position @관악 / 광운대행 636초 K656 timetable
-통학 | 금천구청 → 석수 | 1호선 하행 독산>석수 방면:석수 | realtime | 광명행 0초 7023 position @금천구청 / 서동탄행 104초 0465 position @독산 / 천안행 396초 K663 timetable / 신창행 720초 1933 realtime @신길
+통학 | 금천구청 → 석수 | 1호선 하행 독산>None 방면:석수 | realtime | 광명행 0초 7023 position @금천구청 / 서동탄행 104초 0465 position @독산 / 천안행 396초 K663 timetable / 신창행 720초 1933 realtime @신길
 지금 | 금촌 | 경의중앙선 상행 금릉>월롱 방면:월롱 | realtime | 문산행 321초 5080 position @운정 / 문산행 890초 5082 position @풍산
-지금 | 금촌 | 경의중앙선 하행 월롱>금릉 방면:금릉 | realtime | 덕소행 360초 5103 realtime @문산 / 용문행 368초 5101 position @파주
+지금 | 금촌 | 경의중앙선 하행 월롱>금릉 방면:금릉 | realtime | 덕소행 360초 5103 realtime @문산 / 용문행 368초 5101 position @파주 / 서울행 1828초 2513 measured 급행
 30분 뒤 | 금촌 | 경의중앙선 상행 금릉>월롱 방면:월롱 | measured | 문산행 1822초 5084 measured / 문산행 2334초 2508 measured 급행 / 문산행 2825초 5086 measured / 문산행 4512초 5088 measured
 30분 뒤 | 금촌 | 경의중앙선 하행 월롱>금릉 방면:금릉 | measured | 서울행 1828초 2513 measured 급행 / 용문행 2590초 5105 measured / 덕소행 3133초 5107 measured / 용문행 3622초 5109 measured
 통학 | 금촌 → 월롱 | 경의중앙선 상행 금릉>월롱 방면:월롱 | realtime | 문산행 321초 5080 position @운정 / 문산행 890초 5082 position @풍산
@@ -699,7 +699,7 @@
 지금 | 남영 | 1호선 상행 용산>서울역 방면:서울 | realtime | 광운대행 0초 0652 realtime @남영 / 연천행 240초 0112 realtime @노량진
 지금 | 남영 | 1호선 하행 서울역>용산 방면:용산 | realtime | 인천행 0초 0129 position @남영 / 인천행 467초 0131 position @종각
 30분 뒤 | 남영 | 1호선 상행 용산>서울역 방면:서울 | timetable | 광운대행 1836초 S464 timetable / 의정부행 2076초 S120 timetable / 광운대행 2286초 K656 timetable / 청량리행 2496초 K1930 timetable 급행
-30분 뒤 | 남영 | 1호선 하행 서울역>용산 방면:용산 | timetable | 서동탄행 1896초 K469 timetable / 인천행 2256초 K137 timetable / 천안행 2526초 K669 timetable / 인천행 2766초 K139 timetable
+30분 뒤 | 남영 | 1호선 하행 서울역>용산 방면:용산 | timetable | 서동탄행 1896초 K469 timetable / 인천행 2256초 K137 timetable / 천안행 2526초 K669 timetable / 인천행 2766초 K139 timetable / 신창행 4236초 K1939 timetable 급행
 통학 | 남영 → 서울역 | 1호선 상행 용산>서울역 방면:서울 | realtime | 광운대행 0초 0652 realtime @남영 / 연천행 240초 0112 realtime @노량진 / 동묘앞행 516초 S114 timetable / 청량리행 816초 K462 timetable
 통학 | 남영 → 용산 | 1호선 하행 서울역>용산 방면:용산 | realtime | 인천행 0초 0129 position @남영 / 인천행 467초 0131 position @종각 / 신창행 576초 K1935 timetable 급행 / 신창행 1086초 K667 timetable
 지금 | 남위례 | 8호선 상행 산성>복정 방면:복정 | realtime | 별내행 227초 8184 position @남한산성입구(성남법원,검찰청) / 별내행 720초 8186 realtime @모란
@@ -743,7 +743,7 @@
 지금 | 노량진 | 1호선 하행 용산>대방 방면:대방 | realtime | 동인천행 0초 1089 position 급행 @노량진 / 인천행 244초 0129 position @남영
 지금 | 노량진 | 9호선 상행 샛강>노들 방면:노들 | realtime | 중앙보훈병원행 153초 9636 realtime 급행 @여의도 / 중앙보훈병원행 603초 9130 realtime @선유도
 30분 뒤 | 노량진 | 1호선 상행 대방>용산 방면:용산 | timetable | 광운대행 1926초 K656 timetable / 청량리행 2136초 K1930 timetable 급행 / 동두천행 2376초 K122 timetable / 용산행 2586초 K1094 timetable 급행
-30분 뒤 | 노량진 | 1호선 하행 용산>대방 방면:대방 | timetable | 서동탄행 2256초 K469 timetable / 동인천행 2586초 K1095 timetable 급행 / 인천행 2616초 K137 timetable / 천안행 2886초 K669 timetable
+30분 뒤 | 노량진 | 1호선 하행 용산>대방 방면:대방 | timetable | 서동탄행 2256초 K469 timetable / 동인천행 2586초 K1095 timetable 급행 / 인천행 2616초 K137 timetable / 천안행 2886초 K669 timetable / 신창행 4596초 K1939 timetable 급행
 30분 뒤 | 노량진 | 9호선 상행 샛강>노들 방면:노들 | timetable | 중앙보훈병원행 1966초 C9136 timetable / 중앙보훈병원행 2171초 E9642 timetable 급행 / 중앙보훈병원행 2626초 C9138 timetable / 중앙보훈병원행 2821초 E9644 timetable 급행
 30분 뒤 | 노량진 | 9호선 하행 노들>샛강 방면:샛강 | timetable | 김포공항행 2076초 E9627 timetable 급행 / 개화행 2276초 C9135 timetable / 김포공항행 2736초 E9629 timetable 급행 / 개화행 2936초 C9137 timetable
 통학 | 노량진 → 용산 | 1호선 상행 대방>용산 방면:용산 | realtime | 연천행 0초 0112 realtime @노량진 / 용산행 189초 1090 position 급행 @신길 / 청량리행 456초 K462 timetable / 의정부행 696초 K116 timetable
@@ -857,7 +857,7 @@
 통학 | 당산 → 합정 | 2호선 내선 영등포구청>합정 방면:합정 | realtime | 성수행 54초 2264 realtime @영등포구청 / 성수행 234초 3266 realtime @신도림 / 성수행 696초 2270 timetable
 통학 | 당산 → 국회의사당 | 9호선 상행 선유도>국회의사당 방면:국회의사당 | realtime | 중앙보훈병원행 63초 9130 realtime @선유도 / 중앙보훈병원행 423초 9638 realtime 급행 @증미 / 중앙보훈병원행 716초 C9134 timetable
 지금 | 당정 | 1호선 상행 의왕>군포 방면:군포 | realtime | 광운대행 77초 0658 position @의왕 / 청량리행 240초 1930 realtime 급행 @성균관대
-지금 | 당정 | 1호선 하행 군포>의왕 방면:의왕 | realtime | 천안행 360초 0661 realtime @명학 / 신창행 1560초 1933 realtime @신길
+지금 | 당정 | 1호선 하행 군포>의왕 방면:의왕 | realtime | 천안행 360초 0661 realtime @명학 / 신창행 1560초 1933 realtime @신길 / 서동탄행 4716초 K469 timetable
 30분 뒤 | 당정 | 1호선 상행 의왕>군포 방면:군포 | timetable | 청량리행 1866초 K1932 timetable 급행 / 청량리행 2196초 K662 timetable / 광운대행 2646초 K468 timetable / 광운대행 3096초 K664 timetable
 30분 뒤 | 당정 | 1호선 하행 군포>의왕 방면:의왕 | timetable | 천안행 1896초 K663 timetable / 서동탄행 2406초 S467 timetable / 신창행 2976초 K1935 timetable 급행 / 천안행 3126초 K665 timetable
 통학 | 당정 → 군포 | 1호선 상행 의왕>군포 방면:군포 | realtime | 광운대행 77초 0658 position @의왕 / 청량리행 240초 1930 realtime 급행 @성균관대 / 광운대행 738초 0466 position @수원
@@ -913,7 +913,7 @@
 지금 | 대방 | 신림선 하행 샛강>서울지방병무청 방면:서울지방병무청 | realtime | 관악산행 0초 1193 position @샛강
 지금 | 대방 | 1호선 하행 노량진>신길 방면:신길 | realtime | 동인천행 30초 1089 position 급행 @노량진 / 인천행 387초 0129 position @남영
 30분 뒤 | 대방 | 1호선 상행 신길>노량진 방면:노량진 | timetable | 청량리행 1986초 K1930 timetable 급행 / 동두천행 2226초 K122 timetable / 용산행 2436초 K1094 timetable 급행 / 광운대행 2466초 K658 timetable
-30분 뒤 | 대방 | 1호선 하행 노량진>신길 방면:신길 | timetable | 인천행 1896초 K135 timetable / 서동탄행 2406초 K469 timetable / 동인천행 2736초 K1095 timetable 급행 / 인천행 2766초 K137 timetable
+30분 뒤 | 대방 | 1호선 하행 노량진>신길 방면:신길 | timetable | 인천행 1896초 K135 timetable / 서동탄행 2406초 K469 timetable / 동인천행 2736초 K1095 timetable 급행 / 인천행 2766초 K137 timetable / 천안행 3036초 K669 timetable / 신창행 4746초 K1939 timetable 급행
 30분 뒤 | 대방 | 신림선 상행 서울지방병무청>샛강 방면:샛강 | measured | 샛강행 2057초 1198 measured / 샛강행 2482초 1200 measured / 샛강행 2896초 1202 measured / 샛강행 3314초 1204 measured
 30분 뒤 | 대방 | 신림선 하행 샛강>서울지방병무청 방면:서울지방병무청 | measured | 관악산행 2121초 1203 measured / 관악산행 2542초 1205 measured / 관악산행 2961초 1207 measured / 관악산행 3382초 1209 measured
 통학 | 대방 → 샛강 | 신림선 상행 서울지방병무청>샛강 방면:샛강 | realtime | 샛강행 330초 1190 position @보라매병원 / 샛강행 796초 1192 measured
@@ -1041,7 +1041,7 @@
 30분 뒤 | 독바위 | 6호선 하행 불광>연신내 방면:연신내 | timetable | 봉화산행 1976초 6199 timetable / 봉화산행 2456초 6201 timetable / 신내행 2936초 6203 timetable / 봉화산행 3416초 6205 timetable
 통학 | 독바위 → 연신내 | 6호선 하행 불광>연신내 방면:연신내 | realtime | 신내행 203초 6191 realtime @응암(하선-종착) / 봉화산행 503초 6193 realtime @증산(명지대앞) / 봉화산행 1016초 6195 timetable
 지금 | 독산 | 1호선 상행 금천구청>가산디지털단지 방면:가산디지털단지 | realtime | 청량리행 0초 0462 realtime @독산 / 광운대행 81초 0654 position @금천구청
-지금 | 독산 | 1호선 하행 가산디지털단지>금천구청 방면:금천구청 | realtime | 서동탄행 0초 0465 position @독산 / 천안행 333초 0663 position @구로
+지금 | 독산 | 1호선 하행 가산디지털단지>금천구청 방면:금천구청 | realtime | 서동탄행 0초 0465 position @독산 / 천안행 333초 0663 position @구로 / 신창행 600초 1933 realtime @신길 / 광명행 3006초 K7025 timetable
 30분 뒤 | 독산 | 1호선 상행 금천구청>가산디지털단지 방면:가산디지털단지 | timetable | 광운대행 2076초 K466 timetable / 광운대행 2556초 K660 timetable / 청량리행 2796초 K1932 timetable 급행 / 영등포행 3276초 K7024 timetable
 30분 뒤 | 독산 | 1호선 하행 가산디지털단지>금천구청 방면:금천구청 | timetable | 신창행 2046초 K1935 timetable 급행 / 신창행 2586초 K667 timetable / 광명행 3006초 K7025 timetable / 서동탄행 3396초 K469 timetable
 통학 | 독산 → 가산디지털단지 | 1호선 상행 금천구청>가산디지털단지 방면:가산디지털단지 | realtime | 청량리행 0초 0462 realtime @독산 / 광운대행 81초 0654 position @금천구청 / 광운대행 336초 S464 timetable / 광운대행 786초 K656 timetable
@@ -1063,9 +1063,9 @@
 지금 | 동대문 | 1호선 상행 종로5가>동묘앞 방면:동묘앞 | realtime | 의정부행 0초 0108 realtime @동대문 / 광운대행 206초 0650 realtime @종로3가
 지금 | 동대문 | 4호선 상행 동대문역사문화공원>혜화 방면:혜화 | realtime | 불암산행 201초 4606 realtime @충무로 / 진접행 381초 4116 realtime @회현
 지금 | 동대문 | 4호선 하행 혜화>동대문역사문화공원 방면:동대문역사문화공원 | realtime | 사당행 0초 4115 realtime @동대문 / 오이도행 231초 4627 realtime @한성대입구
-지금 | 동대문 | 1호선 하행 동묘앞>종로5가 방면:종로5가 | realtime | 신창행 326초 0667 realtime @제기동 / 인천행 600초 0135 realtime @회기
+지금 | 동대문 | 1호선 하행 동묘앞>종로5가 방면:종로5가 | realtime | 신창행 326초 0667 realtime @제기동 / 인천행 600초 0135 realtime @회기 / 서동탄행 3606초 K473 timetable
 30분 뒤 | 동대문 | 1호선 상행 종로5가>동묘앞 방면:동묘앞 | timetable | 의정부행 1896초 K116 timetable / 광운대행 2106초 K654 timetable / 소요산행 2376초 K118 timetable / 광운대행 2676초 S464 timetable
-30분 뒤 | 동대문 | 1호선 하행 동묘앞>종로5가 방면:종로5가 | timetable | 인천행 1926초 K139 timetable / 천안행 2136초 K1937 timetable 급행 / 인천행 2376초 K141 timetable / 서동탄행 2646초 K471 timetable
+30분 뒤 | 동대문 | 1호선 하행 동묘앞>종로5가 방면:종로5가 | timetable | 인천행 1926초 K139 timetable / 천안행 2136초 K1937 timetable 급행 / 인천행 2376초 K141 timetable / 서동탄행 2646초 K471 timetable / 신창행 3396초 K1939 timetable 급행
 30분 뒤 | 동대문 | 4호선 상행 동대문역사문화공원>혜화 방면:혜화 | timetable | 불암산행 2076초 4614 timetable / 불암산행 2346초 4120 timetable / 불암산행 2646초 K4318 timetable / 진접행 2886초 4122 timetable
 30분 뒤 | 동대문 | 4호선 하행 혜화>동대문역사문화공원 방면:동대문역사문화공원 | timetable | 오이도행 2076초 4633 timetable / 오이도행 2496초 K4635 timetable / 사당행 2916초 4121 timetable / 오이도행 3276초 4637 timetable
 통학 | 동대문 → 동묘앞 | 1호선 상행 종로5가>동묘앞 방면:동묘앞 | realtime | 의정부행 0초 0108 realtime @동대문 / 광운대행 206초 0650 realtime @종로3가 / 동두천행 366초 K110 timetable / 청량리행 476초 1926 realtime 급행 @시청 / 광운대행 636초 K652 timetable
@@ -1112,10 +1112,10 @@
 30분 뒤 | 동막 | 인천1호선 None None>None 방면:None | none | 
 지금 | 동묘앞 | 1호선 상행 동대문>신설동 방면:신설동 | realtime | 의정부행 206초 0108 realtime @동대문 / 광운대행 267초 0650 position @종로3가
 지금 | 동묘앞 | 6호선 상행 창신>신당 방면:신당 | realtime | 응암순환(상선)행 313초 6192 realtime @안암(고대병원앞) / 응암순환(상선)행 793초 6194 realtime @석계
-지금 | 동묘앞 | 1호선 하행 신설동>동대문 방면:동대문 | realtime | 신창행 326초 0667 realtime @제기동 / 인천행 480초 0135 realtime @회기
+지금 | 동묘앞 | 1호선 하행 신설동>동대문 방면:동대문 | realtime | 신창행 326초 0667 realtime @제기동 / 인천행 480초 0135 realtime @회기 / 서동탄행 3486초 K473 timetable
 지금 | 동묘앞 | 6호선 하행 신당>창신 방면:창신 | realtime | 봉화산행 444초 6181 realtime @한강진 / 봉화산행 924초 6183 realtime @삼각지
 30분 뒤 | 동묘앞 | 1호선 상행 동대문>신설동 방면:신설동 | timetable | 의정부행 2016초 K116 timetable / 광운대행 2226초 K654 timetable / 소요산행 2496초 K118 timetable / 광운대행 2796초 S464 timetable
-30분 뒤 | 동묘앞 | 1호선 하행 신설동>동대문 방면:동대문 | timetable | 인천행 1806초 K139 timetable / 천안행 2016초 K1937 timetable 급행 / 인천행 2256초 K141 timetable / 서동탄행 2526초 K471 timetable
+30분 뒤 | 동묘앞 | 1호선 하행 신설동>동대문 방면:동대문 | timetable | 인천행 1806초 K139 timetable / 천안행 2016초 K1937 timetable 급행 / 인천행 2256초 K141 timetable / 서동탄행 2526초 K471 timetable / 신창행 3276초 K1939 timetable 급행
 30분 뒤 | 동묘앞 | 6호선 상행 창신>신당 방면:신당 | timetable | 응암행 2226초 6200 timetable / 응암행 2706초 6202 timetable / 응암행 3206초 6204 timetable / 응암행 3626초 6206 timetable
 30분 뒤 | 동묘앞 | 6호선 하행 신당>창신 방면:창신 | timetable | 봉화산행 1806초 6187 timetable / 봉화산행 2286초 6189 timetable / 신내행 2766초 6191 timetable / 봉화산행 3246초 6193 timetable
 통학 | 동묘앞 → 신설동 | 1호선 상행 동대문>신설동 방면:신설동 | realtime | 의정부행 206초 0108 realtime @동대문 / 광운대행 267초 0650 position @종로3가 / 동두천행 486초 K110 timetable / 광운대행 756초 K652 timetable
@@ -1192,7 +1192,7 @@
 지금 | 디지털미디어시티 | 경의중앙선 상행 가좌>수색 방면:수색 | realtime | 문산행 0초 2508 position 급행 @디지털미디어시티 / 문산행 290초 5086 position @홍대입구
 지금 | 디지털미디어시티 | 6호선 상행 월드컵경기장>증산 방면:증산(명지대앞) | realtime | 응암순환(상선)행 432초 6184 realtime @합정 / 응암순환(상선)행 972초 6186 realtime @효창공원앞
 지금 | 디지털미디어시티 | 공항철도 상행 마곡나루>홍대입구 방면:홍대입구 | realtime | 서울행 90초 A2144 realtime @마곡나루 / 서울행 840초 A1034 realtime 급행 @운서
-지금 | 디지털미디어시티 | 경의중앙선 하행 수색>가좌 방면:가좌 | realtime | 덕소행 240초 5095 realtime @한국항공대 / 서울행 480초 2511 realtime 급행 @행신
+지금 | 디지털미디어시티 | 경의중앙선 하행 수색>가좌 방면:가좌 | realtime | 덕소행 240초 5095 realtime @한국항공대 / 서울행 480초 2511 realtime 급행 @행신 / 용문행 1200초 5097 realtime @일산
 지금 | 디지털미디어시티 | 6호선 하행 증산>월드컵경기장 방면:월드컵경기장(성산) | realtime | 봉화산행 383초 6189 realtime @구산 / 신내행 983초 6191 realtime @역촌
 지금 | 디지털미디어시티 | 공항철도 하행 홍대입구>마곡나루 방면:None | measured | 인천공항2터미널행 68초 A2139 measured / 인천공항2터미널행 522초 A2141 measured
 30분 뒤 | 디지털미디어시티 | 6호선 상행 월드컵경기장>증산 방면:증산(명지대앞) | timetable | 응암행 2256초 6192 timetable / 응암행 2736초 6194 timetable / 응암행 3216초 6196 timetable / 응암행 3696초 6198 timetable
@@ -1357,7 +1357,7 @@
 지금 | 명지대 | 에버라인선 None None>None 방면:None | none | 
 30분 뒤 | 명지대 | 에버라인선 None None>None 방면:None | none | 
 지금 | 명학 | 1호선 상행 금정>안양 방면:안양 | realtime | 광운대행 270초 0656 position @군포 / 광운대행 508초 0658 position @의왕
-지금 | 명학 | 1호선 하행 안양>금정 방면:금정 | realtime | 천안행 0초 0661 realtime @명학 / 신창행 1200초 1933 realtime @신길
+지금 | 명학 | 1호선 하행 안양>금정 방면:금정 | realtime | 천안행 0초 0661 realtime @명학 / 신창행 1200초 1933 realtime @신길 / 서동탄행 4236초 K469 timetable
 30분 뒤 | 명학 | 1호선 상행 금정>안양 방면:안양 | timetable | 청량리행 2196초 K1932 timetable 급행 / 청량리행 2676초 K662 timetable / 광운대행 3126초 K468 timetable / 광운대행 3576초 K664 timetable
 30분 뒤 | 명학 | 1호선 하행 안양>금정 방면:금정 | timetable | 서동탄행 1926초 S467 timetable / 천안행 2376초 K665 timetable / 신창행 2646초 K1935 timetable 급행 / 신창행 3426초 K667 timetable
 통학 | 명학 → 안양 | 1호선 상행 금정>안양 방면:안양 | realtime | 광운대행 270초 0656 position @군포 / 광운대행 508초 0658 position @의왕 / 청량리행 600초 1930 realtime 급행 @성균관대
@@ -1397,7 +1397,7 @@
 30분 뒤 | 문래 | 2호선 외선 영등포구청>신도림 방면:신도림 | timetable | 성수행 1956초 2309 timetable / 성수행 2346초 2311 timetable / 성수행 2646초 2313 timetable / 성수행 3006초 2315 timetable
 통학 | 문래 → 신도림 | 2호선 외선 영등포구청>신도림 방면:신도림 | realtime | 성수행 24초 2295 realtime @영등포구청 / 성수행 354초 2297 realtime @홍대입구 / 성수행 726초 2301 timetable
 통학 | 문래 → 영등포구청 | 2호선 내선 신도림>영등포구청 방면:영등포구청 | realtime | 성수행 84초 3266 realtime @신도림 / 성수행 324초 2268 realtime @구로디지털단지 / 성수행 486초 2270 timetable / 성수행 756초 2272 timetable
-지금 | 문산 | 경의중앙선 하행 운천>파주 방면:파주 | realtime | 덕소행 0초 5103 realtime @문산
+지금 | 문산 | 경의중앙선 하행 운천>파주 방면:파주 | realtime | 덕소행 0초 5103 realtime @문산 / 서울행 1006초 2513 measured 급행 / 용문행 1899초 5105 measured
 지금 | 문산 | 경의중앙선 상행 파주>운천 방면:None | measured | 임진강행 5649초 2603 measured / 임진강행 65036초 2601 measured
 30분 뒤 | 문산 | 경의중앙선 상행 파주>운천 방면:None | measured | 임진강행 5649초 2603 measured / 임진강행 65036초 2601 measured / 임진강행 87242초 2605 measured / 임진강행 92900초 2607 measured
 30분 뒤 | 문산 | 경의중앙선 하행 운천>파주 방면:파주 | measured | 용문행 1899초 5105 measured / 덕소행 2433초 5107 measured / 용문행 2913초 5109 measured / 서울행 3134초 2515 measured 급행
@@ -1492,7 +1492,7 @@
 통학 | 배방 → 탕정 | 1호선 상행 온양온천>탕정 방면:None | timetable | 광운대행 426초 K668 timetable / 광운대행 2466초 K670 timetable
 지금 | 백마 | 서해선 상행 곡산>풍산 방면:풍산 | realtime | 일산행 480초 7136 realtime @김포공항 / 일산행 1440초 7138 realtime @시흥시청
 지금 | 백마 | 경의중앙선 상행 곡산>풍산 방면:풍산 | realtime | 문산행 974초 5084 position @한국항공대 / 문산행 1120초 2508 position 급행 @디지털미디어시티
-지금 | 백마 | 경의중앙선 하행 풍산>곡산 방면:곡산 | realtime | 용문행 240초 5097 realtime @일산 / 팔당행 720초 5099 realtime @금릉
+지금 | 백마 | 경의중앙선 하행 풍산>곡산 방면:곡산 | realtime | 용문행 240초 5097 realtime @일산 / 팔당행 720초 5099 realtime @금릉 / 서울행 2828초 2513 measured 급행
 30분 뒤 | 백마 | 경의중앙선 상행 곡산>풍산 방면:풍산 | measured | 일산행 2706초 7137 measured / 문산행 3370초 5088 measured / 문산행 3988초 5090 measured / 문산행 4514초 2510 measured 급행
 30분 뒤 | 백마 | 경의중앙선 하행 풍산>곡산 방면:곡산 | measured | 덕소행 2248초 5103 measured / 서울행 2828초 2513 measured 급행 / 용문행 3705초 5105 measured / 덕소행 4279초 5107 measured
 통학 | 백마 → 풍산 | 서해선 상행 곡산>풍산 방면:풍산 | realtime | 일산행 480초 7136 realtime @김포공항 / 일산행 1440초 7138 realtime @시흥시청
@@ -1544,11 +1544,11 @@
 30분 뒤 | 별내별가람 | 4호선 상행 None>None 방면:None | timetable | 진접행 2436초 4116 timetable / 진접행 3456초 4118 timetable / 진접행 4896초 4122 timetable / 진접행 6156초 4126 timetable
 30분 뒤 | 별내별가람 | 4호선 하행 None>None 방면:None | timetable | 사당행 2316초 4125 timetable / 사당행 3396초 4127 timetable / 사당행 3936초 4129 timetable / 사당행 4866초 4133 timetable
 지금 | 병점 | 1호선 상행 세마>세류 방면:세류 | realtime | 광운대행 0초 0660 position @병점 / 청량리행 684초 0662 position @진위
-지금 | 병점 | 1호선 하행 세류>세마 방면:세마 | realtime | 서동탄행 120초 0461 realtime @세류 / 천안행 480초 1931 realtime 급행 @성균관대
+지금 | 병점 | 1호선 하행 세류>None 방면:None | realtime | 서동탄행 120초 0461 realtime @세류 / 천안행 480초 1931 realtime 급행 @성균관대 / 신창행 2280초 1933 realtime @신길
 30분 뒤 | 병점 | 1호선 상행 세마>세류 방면:세류 | timetable | 광운대행 1896초 K664 timetable / 동묘앞행 2466초 S470 timetable / 청량리행 2886초 K1934 timetable 급행 / 광운대행 3156초 K666 timetable
-30분 뒤 | 병점 | 1호선 하행 세류>세마 방면:세마 | timetable | 서동탄행 2256초 K465 timetable / 신창행 2766초 K1933 timetable 급행 / 천안행 3126초 K663 timetable / 서동탄행 3666초 S467 timetable
+30분 뒤 | 병점 | 1호선 하행 세류>None 방면:None | timetable | 서동탄행 2256초 K465 timetable / 신창행 2766초 K1933 timetable 급행 / 천안행 3126초 K663 timetable / 서동탄행 3666초 S467 timetable
 통학 | 병점 → 세류 | 1호선 상행 세마>세류 방면:세류 | realtime | 광운대행 0초 0660 position @병점 / 청량리행 684초 0662 position @진위
-통학 | 병점 → 세마 | 1호선 하행 세류>세마 방면:세마 | realtime | 서동탄행 120초 0461 realtime @세류 / 천안행 480초 1931 realtime 급행 @성균관대 / 서동탄행 998초 0463 position @의왕
+통학 | 병점 → 세마 | 1호선 하행 세류>None 방면:세마 | realtime | 서동탄행 120초 0461 realtime @세류 / 천안행 480초 1931 realtime 급행 @성균관대 / 서동탄행 998초 0463 position @의왕
 지금 | 보라매 | 7호선 상행 신풍>신대방삼거리 방면:신대방삼거리 | realtime | 도봉산행 190초 7226 realtime @대림 / 장암행 550초 7228 realtime @철산
 지금 | 보라매 | 신림선 상행 보라매공원>서울지방병무청 방면:서울지방병무청 | realtime | 샛강행 135초 1190 position @보라매병원 / 샛강행 560초 1192 position @서울대벤처타운
 지금 | 보라매 | 7호선 하행 신대방삼거리>신풍 방면:신풍 | realtime | 온수행 81초 7237 realtime @신대방삼거리 / 석남행 441초 7239 realtime @숭실대입구(살피재)
@@ -1964,7 +1964,7 @@
 지금 | 서울 | GTX-A 상행 None>연신내 방면:None | measured | 운정중앙행 432초 1150 measured / 운정중앙행 912초 1152 measured
 지금 | 서울 | 공항철도 하행 None>공덕 방면:None | measured | 인천공항2터미널행 282초 A2143 measured / 인천공항2터미널행 728초 A2145 measured
 30분 뒤 | 서울 | 1호선 상행 남영>시청 방면:시청 | timetable | 광운대행 2016초 S464 timetable / 의정부행 2256초 S120 timetable / 광운대행 2466초 K656 timetable / 청량리행 2676초 K1930 timetable 급행
-30분 뒤 | 서울 | 1호선 하행 시청>남영 방면:남영 | timetable | 인천행 2076초 K137 timetable / 천안행 2346초 K669 timetable / 인천행 2586초 K139 timetable / 천안행 2796초 K1937 timetable 급행
+30분 뒤 | 서울 | 1호선 하행 시청>남영 방면:남영 | timetable | 인천행 2076초 K137 timetable / 천안행 2346초 K669 timetable / 인천행 2586초 K139 timetable / 천안행 2796초 K1937 timetable 급행 / 서동탄행 3306초 K471 timetable / 신창행 4056초 K1939 timetable 급행
 30분 뒤 | 서울 | 4호선 상행 숙대입구>회현 방면:회현 | timetable | 불암산행 1806초 4120 timetable / 불암산행 2106초 K4318 timetable / 진접행 2346초 4122 timetable / 불암산행 2616초 K4616 timetable
 30분 뒤 | 서울 | 4호선 하행 회현>숙대입구 방면:숙대입구 | timetable | 오이도행 1896초 4631 timetable / 사당행 2286초 4119 timetable / 오이도행 2616초 4633 timetable / 오이도행 3036초 K4635 timetable
 30분 뒤 | 서울 | GTX-A 상행 None>연신내 방면:None | measured | 운정중앙행 1868초 1156 measured / 운정중앙행 2348초 1158 measured / 운정중앙행 2823초 1160 measured / 운정중앙행 3310초 1162 measured
@@ -2028,9 +2028,9 @@
 지금 | 석계 | 6호선 상행 태릉입구>돌곶이 방면:돌곶이 | realtime | 응암순환(상선)행 13초 6194 realtime @석계 / 응암순환(상선)행 373초 6196 realtime @봉화산
 지금 | 석계 | 1호선 상행 신이문>광운대 방면:광운대 | realtime | 광운대행 83초 0458 position @신이문 / 소요산행 269초 0106 position @회기
 지금 | 석계 | 6호선 하행 돌곶이>태릉입구 방면:태릉입구 | realtime | 봉화산행 324초 6177 realtime @월곡(동덕여대) / 신내행 744초 6179 realtime @창신
-지금 | 석계 | 1호선 하행 광운대>신이문 방면:신이문 | realtime | 인천행 526초 0137 position @창동 / 인천행 883초 0139 position @도봉산
+지금 | 석계 | 1호선 하행 광운대>신이문 방면:신이문 | realtime | 인천행 526초 0137 position @창동 / 인천행 883초 0139 position @도봉산 / 서동탄행 2586초 K473 timetable
 30분 뒤 | 석계 | 1호선 상행 신이문>광운대 방면:광운대 | timetable | 연천행 1956초 K112 timetable / 의정부행 2916초 K116 timetable / 광운대행 3126초 K654 timetable / 소요산행 3396초 K118 timetable
-30분 뒤 | 석계 | 1호선 하행 광운대>신이문 방면:신이문 | timetable | 인천행 1896초 S143 timetable / 인천행 2136초 K1615 timetable 급행 / 서동탄행 2586초 K473 timetable / 인천행 2886초 K145 timetable
+30분 뒤 | 석계 | 1호선 하행 광운대>신이문 방면:신이문 | timetable | 인천행 1896초 S143 timetable / 인천행 2136초 K1615 timetable 급행 / 서동탄행 2586초 K473 timetable / 인천행 2886초 K145 timetable / 신창행 4626초 K673 timetable
 30분 뒤 | 석계 | 6호선 상행 태릉입구>돌곶이 방면:돌곶이 | timetable | 응암행 1866초 6202 timetable / 응암행 2346초 6204 timetable / 응암행 2766초 6206 timetable / 응암행 3156초 6208 timetable
 30분 뒤 | 석계 | 6호선 하행 돌곶이>태릉입구 방면:태릉입구 | timetable | 신내행 2176초 6185 timetable / 봉화산행 2656초 6187 timetable / 봉화산행 3136초 6189 timetable / 신내행 3616초 6191 timetable
 통학 | 석계 → 돌곶이 | 6호선 상행 태릉입구>돌곶이 방면:돌곶이 | realtime | 응암순환(상선)행 13초 6194 realtime @석계 / 응암순환(상선)행 373초 6196 realtime @봉화산 / 응암행 906초 6198 timetable
@@ -2115,7 +2115,7 @@
 지금 | 선학 | 인천1호선 None None>None 방면:None | none | 
 30분 뒤 | 선학 | 인천1호선 None None>None 방면:None | none | 
 지금 | 성균관대 | 1호선 상행 화서>의왕 방면:의왕 | realtime | 청량리행 0초 1930 position 급행 @성균관대 / 광운대행 339초 0466 position @수원
-지금 | 성균관대 | 1호선 하행 의왕>화서 방면:화서 | realtime | 천안행 0초 1931 realtime 급행 @성균관대 / 서동탄행 122초 0463 position @의왕
+지금 | 성균관대 | 1호선 하행 의왕>화서 방면:화서 | realtime | 천안행 0초 1931 realtime 급행 @성균관대 / 서동탄행 122초 0463 position @의왕 / 신창행 1800초 1933 realtime @신길
 30분 뒤 | 성균관대 | 1호선 상행 화서>의왕 방면:의왕 | timetable | 청량리행 1836초 K662 timetable / 광운대행 2286초 K468 timetable / 광운대행 2736초 K664 timetable / 동묘앞행 3306초 S470 timetable
 30분 뒤 | 성균관대 | 1호선 하행 의왕>화서 방면:화서 | timetable | 신창행 2046초 K1933 timetable 급행 / 천안행 2256초 K663 timetable / 서동탄행 2766초 S467 timetable / 신창행 3306초 K1935 timetable 급행
 통학 | 성균관대 → 의왕 | 1호선 상행 화서>의왕 방면:의왕 | realtime | 청량리행 0초 1930 position 급행 @성균관대 / 광운대행 339초 0466 position @수원 / 광운대행 872초 0660 position @병점
@@ -2166,7 +2166,7 @@
 통학 | 성환 → 평택 | 1호선 상행 직산>평택 방면:평택 | realtime | 광운대행 0초 0664 realtime @성환 / 광운대행 240초 0666 realtime @두정 / 청량리행 360초 1934 realtime 급행 @천안 / 광운대행 516초 K666 timetable / 청량리행 1056초 K1934 timetable 급행
 통학 | 성환 → 직산 | 1호선 하행 평택>직산 방면:직산 | realtime | 신창행 120초 0765 realtime @평택 / 천안행 360초 1929 realtime 급행 @서정리 / 천안행 816초 K1929 timetable 급행
 지금 | 세류 | 1호선 상행 병점>수원 방면:수원 | realtime | 광운대행 279초 0660 position @병점 / 청량리행 840초 1932 realtime 급행 @서정리
-지금 | 세류 | 1호선 하행 수원>병점 방면:병점 | realtime | 서동탄행 0초 0461 realtime @세류 / 천안행 360초 1931 realtime 급행 @성균관대
+지금 | 세류 | 1호선 하행 수원>병점 방면:병점 | realtime | 서동탄행 0초 0461 realtime @세류 / 천안행 360초 1931 realtime 급행 @성균관대 / 신창행 2160초 1933 realtime @신길
 30분 뒤 | 세류 | 1호선 상행 병점>수원 방면:수원 | timetable | 광운대행 2166초 K664 timetable / 동묘앞행 2736초 S470 timetable / 청량리행 3066초 K1934 timetable 급행 / 광운대행 3426초 K666 timetable
 30분 뒤 | 세류 | 1호선 하행 수원>병점 방면:병점 | timetable | 신창행 2526초 K1933 timetable 급행 / 천안행 2826초 K663 timetable / 서동탄행 3336초 S467 timetable / 신창행 3786초 K1935 timetable 급행
 통학 | 세류 → 수원 | 1호선 상행 병점>수원 방면:수원 | realtime | 광운대행 279초 0660 position @병점 / 청량리행 840초 1932 realtime 급행 @서정리
@@ -2286,9 +2286,9 @@
 통학 | 수리산 → 산본 | 4호선 상행 대야미>산본 방면:산본 | realtime | 불암산행 309초 4618 position @반월 / 불암산행 1022초 4620 position @초지
 통학 | 수리산 → 대야미 | 4호선 하행 산본>대야미 방면:대야미 | realtime | 오이도행 0초 4615 position @수리산 / 오이도행 966초 4617 position @인덕원
 지금 | 수색 | 경의중앙선 상행 디지털미디어시티>화전 방면:한국항공대 | realtime | 문산행 150초 2508 realtime 급행 @디지털미디어시티 / 문산행 378초 5086 position @홍대입구
-지금 | 수색 | 경의중앙선 하행 화전>디지털미디어시티 방면:디지털미디어시티 | realtime | 덕소행 120초 5095 realtime @한국항공대 / 서울행 360초 2511 realtime 급행 @행신
+지금 | 수색 | 경의중앙선 하행 화전>디지털미디어시티 방면:디지털미디어시티 | realtime | 덕소행 120초 5095 realtime @한국항공대 / 서울행 360초 2511 realtime 급행 @행신 / 용문행 1080초 5097 realtime @일산
 30분 뒤 | 수색 | 경의중앙선 상행 디지털미디어시티>화전 방면:한국항공대 | measured | 문산행 2124초 5088 measured / 문산행 2782초 5090 measured / 문산행 4008초 5092 measured / 문산행 4412초 5094 measured
-30분 뒤 | 수색 | 경의중앙선 하행 화전>디지털미디어시티 방면:디지털미디어시티 | measured | 팔당행 2088초 5099 measured / 용문행 2759초 5101 measured / 덕소행 3493초 5103 measured / 용문행 4940초 5105 measured
+30분 뒤 | 수색 | 경의중앙선 하행 화전>디지털미디어시티 방면:디지털미디어시티 | measured | 팔당행 2088초 5099 measured / 용문행 2759초 5101 measured / 덕소행 3493초 5103 measured / 용문행 4940초 5105 measured / 서울행 7815초 2223 measured
 통학 | 수색 → 화전 | 경의중앙선 상행 디지털미디어시티>화전 방면:한국항공대 | realtime | 문산행 150초 2508 realtime 급행 @디지털미디어시티 / 문산행 378초 5086 position @홍대입구 / 문산행 2025초 5088 position @왕십리
 통학 | 수색 → 디지털미디어시티 | 경의중앙선 하행 화전>디지털미디어시티 방면:디지털미디어시티 | realtime | 덕소행 120초 5095 realtime @한국항공대 / 서울행 360초 2511 realtime 급행 @행신 / 용문행 1080초 5097 realtime @일산
 지금 | 수서 | 3호선 상행 가락시장>일원 방면:일원 | realtime | 대화행 116초 3256 realtime @가락시장
@@ -2309,7 +2309,7 @@
 지금 | 수원 | 1호선 상행 세류>화서 방면:화서 | realtime | 광운대행 0초 0466 position @수원 / 광운대행 485초 0660 position @병점
 지금 | 수원 | 수인분당선 상행 고색>매교 방면:매교 | realtime | 왕십리행 360초 6558 realtime @어천 / 왕십리행 2405초 6560 position @달월
 지금 | 수원 | 수인분당선 하행 매교>고색 방면:고색 | realtime | 고색행 267초 6131 position @수원시청 / 인천행 960초 6563 realtime @기흥
-지금 | 수원 | 1호선 하행 화서>세류 방면:세류 | realtime | 천안행 240초 1931 realtime 급행 @성균관대 / 서동탄행 487초 0463 position @의왕
+지금 | 수원 | 1호선 하행 화서>세류 방면:세류 | realtime | 천안행 240초 1931 realtime 급행 @성균관대 / 서동탄행 487초 0463 position @의왕 / 신창행 2040초 1933 realtime @신길
 30분 뒤 | 수원 | 1호선 상행 세류>화서 방면:화서 | timetable | 광운대행 1926초 K468 timetable / 광운대행 2376초 K664 timetable / 동묘앞행 2946초 S470 timetable / 청량리행 3276초 K1934 timetable 급행
 30분 뒤 | 수원 | 1호선 하행 화서>세류 방면:세류 | timetable | 신창행 2346초 K1933 timetable 급행 / 천안행 2616초 K663 timetable / 서동탄행 3126초 S467 timetable / 신창행 3606초 K1935 timetable 급행
 30분 뒤 | 수원 | 수인분당선 상행 고색>매교 방면:매교 | measured | 왕십리행 2436초 6560 measured / 왕십리행 3195초 6562 measured / 왕십리행 4056초 6152 measured / 왕십리행 5299초 6564 measured
@@ -2367,7 +2367,7 @@
 지금 | 시청 | 2호선 내선 충정로>을지로입구 방면:을지로입구 | realtime | 성수행 54초 2260 realtime @충정로 / 성수행 374초 3262 realtime @홍대입구
 지금 | 시청 | 1호선 하행 종각>서울역 방면:서울 | realtime | 인천행 116초 0131 realtime @종각 / 신창행 236초 1935 realtime @종로3가
 30분 뒤 | 시청 | 1호선 상행 서울역>종각 방면:종각 | timetable | 소요산행 1866초 K118 timetable / 광운대행 2166초 S464 timetable / 의정부행 2406초 S120 timetable / 광운대행 2616초 K656 timetable
-30분 뒤 | 시청 | 1호선 하행 종각>서울역 방면:서울 | timetable | 인천행 1926초 K137 timetable / 천안행 2196초 K669 timetable / 인천행 2436초 K139 timetable / 천안행 2646초 K1937 timetable 급행
+30분 뒤 | 시청 | 1호선 하행 종각>서울역 방면:서울 | timetable | 인천행 1926초 K137 timetable / 천안행 2196초 K669 timetable / 인천행 2436초 K139 timetable / 천안행 2646초 K1937 timetable 급행 / 서동탄행 3156초 K471 timetable / 신창행 3906초 K1939 timetable 급행
 30분 뒤 | 시청 | 2호선 내선 충정로>을지로입구 방면:을지로입구 | timetable | 성수행 1866초 2272 timetable / 성수행 2106초 2274 timetable / 성수행 2466초 2276 timetable / 성수행 2766초 2278 timetable
 30분 뒤 | 시청 | 2호선 외선 을지로입구>충정로 방면:충정로 | timetable | 성수행 1896초 2315 timetable / 성수행 2256초 2317 timetable / 성수행 2616초 2321 timetable / 성수행 2946초 2323 timetable
 통학 | 시청 → 종각 | 1호선 상행 서울역>종각 방면:종각 | realtime | 청량리행 0초 1926 realtime @시청 / 동두천행 116초 0110 realtime @서울 / 연천행 426초 K112 timetable / 동묘앞행 846초 S114 timetable
@@ -2413,7 +2413,7 @@
 지금 | 신길 | 1호선 하행 대방>영등포 방면:영등포 | realtime | 동인천행 138초 1089 position 급행 @노량진 / 인천행 496초 0129 position @남영
 지금 | 신길 | 5호선 하행 영등포시장>여의도 방면:여의도 | realtime | 마천행 140초 5631 realtime @영등포구청 / 하남검단산행 500초 5117 realtime @목동
 30분 뒤 | 신길 | 1호선 상행 영등포>대방 방면:대방 | timetable | 청량리행 1896초 K1930 timetable 급행 / 동두천행 2136초 K122 timetable / 용산행 2346초 K1094 timetable 급행 / 광운대행 2376초 K658 timetable
-30분 뒤 | 신길 | 1호선 하행 대방>영등포 방면:영등포 | timetable | 인천행 1986초 K135 timetable / 서동탄행 2496초 K469 timetable / 동인천행 2826초 K1095 timetable 급행 / 인천행 2856초 K137 timetable
+30분 뒤 | 신길 | 1호선 하행 대방>영등포 방면:영등포 | timetable | 인천행 1986초 K135 timetable / 서동탄행 2496초 K469 timetable / 동인천행 2826초 K1095 timetable 급행 / 인천행 2856초 K137 timetable / 천안행 3126초 K669 timetable / 신창행 4836초 K1939 timetable 급행
 30분 뒤 | 신길 | 5호선 상행 여의도>영등포시장 방면:영등포시장 | timetable | 방화행 1936초 5132 timetable / 방화행 2326초 5610 timetable / 방화행 2716초 5134 timetable / 방화행 3106초 5612 timetable
 30분 뒤 | 신길 | 5호선 하행 영등포시장>여의도 방면:여의도 | timetable | 하남검단산행 1946초 5121 timetable / 마천행 2336초 5637 timetable / 하남검단산행 2726초 5123 timetable / 마천행 3116초 5641 timetable
 통학 | 신길 → 대방 | 1호선 상행 영등포>대방 방면:대방 | realtime | 용산행 0초 1090 position 급행 @신길 / 동묘앞행 577초 0114 position @구일 / 의정부행 791초 0116 position @오류동
@@ -2545,10 +2545,10 @@
 통학 | 신사 → 잠원 | 3호선 하행 압구정>잠원 방면:잠원 | realtime | 오금행 116초 3223 realtime @압구정 / 수서행 536초 3225 realtime @동대입구 / 오금행 846초 3227 timetable
 지금 | 신설동 | 2호선 내선 None>용두 방면:용두 | realtime | 성수지선행 0초 1620 realtime @신설동
 지금 | 신설동 | 1호선 상행 동묘앞>제기동 방면:제기동 | realtime | 의정부행 206초 0108 realtime @동대문 / 광운대행 375초 0650 position @종로3가
-지금 | 신설동 | 1호선 하행 제기동>동묘앞 방면:동묘앞 | realtime | 신창행 86초 0667 realtime @제기동 / 인천행 360초 0135 realtime @회기
+지금 | 신설동 | 1호선 하행 제기동>동묘앞 방면:동묘앞 | realtime | 신창행 86초 0667 realtime @제기동 / 인천행 360초 0135 realtime @회기 / 서동탄행 3366초 K473 timetable
 지금 | 신설동 | 우이신설선 하행 None>보문 방면:None | measured | 북한산우이행 238초 1269 measured / 북한산우이행 849초 1273 measured
 30분 뒤 | 신설동 | 1호선 상행 동묘앞>제기동 방면:제기동 | timetable | 청량리행 1896초 K462 timetable / 의정부행 2136초 K116 timetable / 광운대행 2346초 K654 timetable / 소요산행 2616초 K118 timetable
-30분 뒤 | 신설동 | 1호선 하행 제기동>동묘앞 방면:동묘앞 | timetable | 천안행 1896초 K1937 timetable 급행 / 인천행 2136초 K141 timetable / 서동탄행 2406초 K471 timetable / 인천행 2676초 S143 timetable
+30분 뒤 | 신설동 | 1호선 하행 제기동>동묘앞 방면:동묘앞 | timetable | 천안행 1896초 K1937 timetable 급행 / 인천행 2136초 K141 timetable / 서동탄행 2406초 K471 timetable / 인천행 2676초 S143 timetable / 신창행 3156초 K1939 timetable 급행
 30분 뒤 | 신설동 | 2호선 내선 None>용두 방면:용두 | timetable | 성수행 2016초 1626 timetable / 성수행 2616초 1628 timetable / 성수행 3276초 1630 timetable / 성수행 3996초 1632 timetable
 30분 뒤 | 신설동 | 우이신설선 하행 None>보문 방면:None | measured | 북한산우이행 2042초 1281 measured / 북한산우이행 2648초 1285 measured / 북한산우이행 2935초 1287 measured / 북한산우이행 3240초 1289 measured
 통학 | 신설동 → 용두 | 2호선 내선 None>용두 방면:용두 | realtime | 성수지선행 0초 1620 realtime @신설동 / 성수행 756초 1622 timetable
@@ -2570,9 +2570,9 @@
 통학 | 신원 → 양수 | 경의중앙선 상행 국수>양수 방면:양수 | realtime | 문산행 0초 5098 position @신원 / 수색행 720초 5102 realtime @용문
 통학 | 신원 → 국수 | 경의중앙선 하행 양수>국수 방면:국수 | realtime | 용문행 235초 5079 position @양수 / 지평행 480초 5083 realtime @도심 / 지평행 1342초 5083 measured
 지금 | 신이문 | 1호선 상행 외대앞>석계 방면:석계 | realtime | 광운대행 0초 0458 position @신이문 / 소요산행 121초 0106 position @회기
-지금 | 신이문 | 1호선 하행 석계>외대앞 방면:외대앞 | realtime | 인천행 669초 0137 position @창동 / 인천행 1026초 0139 position @도봉산
+지금 | 신이문 | 1호선 하행 석계>외대앞 방면:외대앞 | realtime | 인천행 669초 0137 position @창동 / 인천행 1026초 0139 position @도봉산 / 서동탄행 2736초 K473 timetable
 30분 뒤 | 신이문 | 1호선 상행 외대앞>석계 방면:석계 | timetable | 연천행 1806초 K112 timetable / 의정부행 2766초 K116 timetable / 광운대행 2976초 K654 timetable / 소요산행 3246초 K118 timetable
-30분 뒤 | 신이문 | 1호선 하행 석계>외대앞 방면:외대앞 | timetable | 인천행 2046초 S143 timetable / 인천행 2286초 K1615 timetable 급행 / 서동탄행 2736초 K473 timetable / 인천행 3036초 K145 timetable
+30분 뒤 | 신이문 | 1호선 하행 석계>외대앞 방면:외대앞 | timetable | 인천행 2046초 S143 timetable / 인천행 2286초 K1615 timetable 급행 / 서동탄행 2736초 K473 timetable / 인천행 3036초 K145 timetable / 신창행 4776초 K673 timetable
 통학 | 신이문 → 석계 | 1호선 상행 외대앞>석계 방면:석계 | realtime | 광운대행 0초 0458 position @신이문 / 소요산행 121초 0106 position @회기 / 의정부행 426초 K108 timetable / 광운대행 666초 K650 timetable
 통학 | 신이문 → 외대앞 | 1호선 하행 석계>외대앞 방면:외대앞 | realtime | 인천행 669초 0137 position @창동 / 인천행 1026초 0139 position @도봉산
 지금 | 신정 | 5호선 상행 목동>까치산 방면:까치산 | realtime | 방화행 10초 5602 realtime @신정(은행정) / 방화행 490초 5126 realtime @영등포시장
@@ -2738,7 +2738,7 @@
 통학 | 애오개 → 공덕 | 5호선 상행 충정로>공덕 방면:공덕 | realtime | 방화행 310초 5606 realtime @광화문 / 방화행 610초 5130 realtime @동대문역사문화공원
 통학 | 애오개 → 충정로 | 5호선 하행 공덕>충정로 방면:충정로 | realtime | 하남검단산행 200초 5115 realtime @여의나루 / 마천행 740초 5631 realtime @영등포구청
 지금 | 야당 | 경의중앙선 상행 탄현>운정 방면:운정 | realtime | 문산행 366초 5082 position @풍산 / 문산행 1567초 5084 position @한국항공대
-지금 | 야당 | 경의중앙선 하행 운정>탄현 방면:탄현 | realtime | 팔당행 240초 5099 realtime @금릉 / 용문행 837초 5101 position @파주
+지금 | 야당 | 경의중앙선 하행 운정>탄현 방면:탄현 | realtime | 팔당행 240초 5099 realtime @금릉 / 용문행 837초 5101 position @파주 / 서울행 2246초 2513 measured 급행
 30분 뒤 | 야당 | 경의중앙선 상행 탄현>운정 방면:운정 | measured | 문산행 1868초 2508 measured 급행 / 문산행 2280초 5086 measured / 문산행 3978초 5088 measured / 문산행 4594초 5090 measured
 30분 뒤 | 야당 | 경의중앙선 하행 운정>탄현 방면:탄현 | measured | 서울행 2246초 2513 measured 급행 / 용문행 3068초 5105 measured / 덕소행 3624초 5107 measured / 용문행 4094초 5109 measured
 통학 | 야당 → 운정 | 경의중앙선 상행 탄현>운정 방면:운정 | realtime | 문산행 366초 5082 position @풍산 / 문산행 1567초 5084 position @한국항공대
@@ -3095,9 +3095,9 @@
 통학 | 왕십리 → 마장 | 5호선 하행 행당>마장 방면:마장 | realtime | 마천행 320초 5627 realtime @청구 / 하남검단산행 740초 5113 realtime @광화문
 통학 | 왕십리 → 청량리 | 수인분당선 상행 서울숲>청량리 방면:None | measured | 청량리행 236초 6550 measured / 청량리행 4900초 6556 measured
 지금 | 외대앞 | 1호선 상행 회기>신이문 방면:신이문 | realtime | 소요산행 13초 0106 position @회기
-지금 | 외대앞 | 1호선 하행 신이문>회기 방면:회기 | realtime | 인천행 781초 0137 position @창동 / 인천행 1138초 0139 position @도봉산
+지금 | 외대앞 | 1호선 하행 신이문>회기 방면:회기 | realtime | 인천행 781초 0137 position @창동 / 인천행 1138초 0139 position @도봉산 / 서동탄행 2826초 K473 timetable
 30분 뒤 | 외대앞 | 1호선 상행 회기>신이문 방면:신이문 | timetable | 의정부행 2676초 K116 timetable / 광운대행 2886초 K654 timetable / 소요산행 3156초 K118 timetable / 광운대행 3456초 S464 timetable
-30분 뒤 | 외대앞 | 1호선 하행 신이문>회기 방면:회기 | timetable | 서동탄행 1866초 K471 timetable / 인천행 2136초 S143 timetable / 인천행 2376초 K1615 timetable 급행 / 서동탄행 2826초 K473 timetable
+30분 뒤 | 외대앞 | 1호선 하행 신이문>회기 방면:회기 | timetable | 서동탄행 1866초 K471 timetable / 인천행 2136초 S143 timetable / 인천행 2376초 K1615 timetable 급행 / 서동탄행 2826초 K473 timetable / 신창행 4866초 K673 timetable
 통학 | 외대앞 → 신이문 | 1호선 상행 회기>신이문 방면:신이문 | realtime | 소요산행 13초 0106 position @회기 / 의정부행 336초 K108 timetable / 광운대행 576초 K650 timetable / 동두천행 1146초 K110 timetable
 통학 | 외대앞 → 회기 | 1호선 하행 신이문>회기 방면:회기 | realtime | 인천행 781초 0137 position @창동 / 인천행 1138초 0139 position @도봉산
 지금 | 용답 | 2호선 내선 신답>성수 방면:성수 | realtime | 성수지선행 234초 1620 realtime @신설동
@@ -3129,7 +3129,7 @@
 지금 | 용산 | 경의중앙선 하행 효창공원앞>이촌 방면:이촌 | realtime | 지평행 0초 5093 position @용산 / 덕소행 1200초 5095 realtime @한국항공대
 지금 | 용산 | 1호선 하행 남영>노량진 방면:노량진 | realtime | 인천행 37초 0129 position @남영 / 인천행 597초 0131 position @종각
 30분 뒤 | 용산 | 1호선 상행 노량진>남영 방면:남영 | timetable | 의정부행 1926초 S120 timetable / 광운대행 2136초 K656 timetable / 청량리행 2346초 K1930 timetable 급행 / 동두천행 2586초 K122 timetable
-30분 뒤 | 용산 | 1호선 하행 남영>노량진 방면:노량진 | timetable | 서동탄행 2046초 K469 timetable / 동인천행 2376초 K1095 timetable 급행 / 인천행 2406초 K137 timetable / 천안행 2676초 K669 timetable
+30분 뒤 | 용산 | 1호선 하행 남영>노량진 방면:노량진 | timetable | 서동탄행 2046초 K469 timetable / 동인천행 2376초 K1095 timetable 급행 / 인천행 2406초 K137 timetable / 천안행 2676초 K669 timetable / 신창행 4386초 K1939 timetable 급행
 30분 뒤 | 용산 | 경의중앙선 상행 이촌>효창공원앞 방면:효창공원앞 | measured | 문산행 2996초 5092 measured / 문산행 3374초 5094 measured / 문산행 4463초 5096 measured / 문산행 4960초 5098 measured
 30분 뒤 | 용산 | 경의중앙선 하행 효창공원앞>이촌 방면:이촌 | measured | 용문행 2470초 5097 measured / 팔당행 3170초 5099 measured / 용문행 3728초 5101 measured / 덕소행 4540초 5103 measured
 통학 | 용산 → 남영 | 1호선 상행 노량진>남영 방면:남영 | realtime | 연천행 120초 0112 realtime @노량진 / 동묘앞행 1065초 0114 position @구일
@@ -3161,7 +3161,7 @@
 지금 | 운연 | 인천2호선 None None>None 방면:None | none | 
 30분 뒤 | 운연 | 인천2호선 None None>None 방면:None | none | 
 지금 | 운정 | 경의중앙선 상행 야당>금릉 방면:금릉 | realtime | 문산행 0초 5080 position @운정 / 문산행 536초 5082 position @풍산
-지금 | 운정 | 경의중앙선 하행 금릉>야당 방면:야당 | realtime | 팔당행 120초 5099 realtime @금릉 / 용문행 725초 5101 position @파주
+지금 | 운정 | 경의중앙선 하행 금릉>야당 방면:야당 | realtime | 팔당행 120초 5099 realtime @금릉 / 용문행 725초 5101 position @파주 / 서울행 2133초 2513 measured 급행
 30분 뒤 | 운정 | 경의중앙선 상행 야당>금릉 방면:금릉 | measured | 문산행 2041초 2508 measured 급행 / 문산행 2452초 5086 measured / 문산행 4142초 5088 measured / 문산행 4773초 5090 measured
 30분 뒤 | 운정 | 경의중앙선 하행 금릉>야당 방면:야당 | measured | 서울행 2133초 2513 measured 급행 / 용문행 2954초 5105 measured / 덕소행 3508초 5107 measured / 용문행 3984초 5109 measured
 통학 | 운정 → 금릉 | 경의중앙선 상행 야당>금릉 방면:금릉 | realtime | 문산행 0초 5080 position @운정 / 문산행 536초 5082 position @풍산 / 문산행 1456초 5084 measured
@@ -3241,7 +3241,7 @@
 지금 | 월롱 | 경의중앙선 상행 금촌>파주 방면:파주 | realtime | 문산행 551초 5080 position @운정 / 문산행 1120초 5082 position @풍산
 지금 | 월롱 | 경의중앙선 하행 파주>금촌 방면:금촌 | realtime | 용문행 130초 5101 position @파주 / 덕소행 240초 5103 realtime @문산
 30분 뒤 | 월롱 | 경의중앙선 상행 금촌>파주 방면:파주 | measured | 문산행 2072초 5084 measured / 문산행 3066초 5086 measured / 문산행 4759초 5088 measured / 문산행 5438초 5090 measured
-30분 뒤 | 월롱 | 경의중앙선 하행 파주>금촌 방면:금촌 | measured | 용문행 2355초 5105 measured / 덕소행 2889초 5107 measured / 용문행 3368초 5109 measured / 용문행 4083초 5111 measured
+30분 뒤 | 월롱 | 경의중앙선 하행 파주>금촌 방면:금촌 | measured | 용문행 2355초 5105 measured / 덕소행 2889초 5107 measured / 용문행 3368초 5109 measured / 용문행 4083초 5111 measured / 서울행 5119초 2223 measured
 통학 | 월롱 → 파주 | 경의중앙선 상행 금촌>파주 방면:파주 | realtime | 문산행 551초 5080 position @운정 / 문산행 1120초 5082 position @풍산
 통학 | 월롱 → 금촌 | 경의중앙선 하행 파주>금촌 방면:금촌 | realtime | 용문행 130초 5101 position @파주 / 덕소행 240초 5103 realtime @문산 / 덕소행 894초 5103 measured
 지금 | 을지로3가 | 2호선 외선 을지로4가>을지로입구 방면:을지로입구 | realtime | 성수행 14초 2303 realtime @을지로4가 / 성수행 324초 3307 realtime @왕십리
@@ -3287,7 +3287,7 @@
 통학 | 응암 → 역촌 | 6호선 상행 새절>역촌 방면:역촌 | realtime | 응암순환(상선)행 252초 6182 realtime @디지털미디어시티 / 응암순환(상선)행 732초 6184 realtime @합정
 통학 | 응암 → 새절 | 6호선 하행 구산>새절 방면:새절(신사) | realtime | 봉화산행 83초 6189 realtime @구산 / 신내행 623초 6191 realtime @역촌
 지금 | 의왕 | 1호선 상행 성균관대>당정 방면:당정 | realtime | 광운대행 0초 0658 position @의왕 / 청량리행 141초 1930 position 급행 @성균관대
-지금 | 의왕 | 1호선 하행 당정>성균관대 방면:성균관대 | realtime | 서동탄행 0초 0463 position @의왕 / 천안행 480초 0661 realtime @명학
+지금 | 의왕 | 1호선 하행 당정>성균관대 방면:성균관대 | realtime | 서동탄행 0초 0463 position @의왕 / 천안행 480초 0661 realtime @명학 / 신창행 1680초 1933 realtime @신길
 30분 뒤 | 의왕 | 1호선 상행 성균관대>당정 방면:당정 | timetable | 청량리행 2046초 K662 timetable / 광운대행 2496초 K468 timetable / 광운대행 2946초 K664 timetable / 동묘앞행 3516초 S470 timetable
 30분 뒤 | 의왕 | 1호선 하행 당정>성균관대 방면:성균관대 | timetable | 신창행 1836초 K1933 timetable 급행 / 천안행 2046초 K663 timetable / 서동탄행 2556초 S467 timetable / 신창행 3096초 K1935 timetable 급행
 통학 | 의왕 → 당정 | 1호선 상행 성균관대>당정 방면:당정 | realtime | 광운대행 0초 0658 position @의왕 / 청량리행 141초 1930 position 급행 @성균관대 / 광운대행 561초 0466 position @수원 / 광운대행 1086초 K660 timetable
@@ -3396,7 +3396,7 @@
 통학 | 인하대 → 송도 | 수인분당선 상행 숭의>송도 방면:송도 | realtime | 오이도행 0초 6428 position @숭의 / 왕십리행 1414초 6564 measured
 통학 | 인하대 → 숭의 | 수인분당선 하행 송도>숭의 방면:숭의 | realtime | 인천행 618초 6557 position @호구포 / 인천행 2436초 6559 position @한대앞
 지금 | 일산 | 경의중앙선 상행 풍산>탄현 방면:탄현 | realtime | 문산행 1467초 2508 position 급행 @디지털미디어시티
-지금 | 일산 | 경의중앙선 하행 탄현>풍산 방면:풍산 | realtime | 용문행 0초 5097 realtime @일산 / 팔당행 480초 5099 realtime @금릉
+지금 | 일산 | 경의중앙선 하행 탄현>풍산 방면:풍산 | realtime | 용문행 0초 5097 realtime @일산 / 팔당행 480초 5099 realtime @금릉 / 서울행 2588초 2513 measured 급행
 30분 뒤 | 일산 | 경의중앙선 상행 풍산>탄현 방면:탄현 | measured | 문산행 1970초 5086 measured / 문산행 3672초 5088 measured / 문산행 4284초 5090 measured / 문산행 4762초 2510 measured 급행
 30분 뒤 | 일산 | 경의중앙선 하행 탄현>풍산 방면:풍산 | measured | 덕소행 1941초 5103 measured / 서울행 2588초 2513 measured 급행 / 용문행 3404초 5105 measured / 덕소행 3970초 5107 measured
 통학 | 일산 → 탄현 | 경의중앙선 상행 풍산>탄현 방면:탄현 | realtime | 문산행 1467초 2508 position 급행 @디지털미디어시티
@@ -3523,9 +3523,9 @@
 통학 | 정자 → 미금 | 신분당선 하행 판교>미금 방면:미금 | realtime | 광교행 0초 14 position @정자 / 광교행 502초 16 position @청계산입구 / 광교행 1072초 None measured
 통학 | 정자 → 미금 | 수인분당선 하행 수내>미금 방면:미금 | realtime | 인천행 0초 6565 position @정자 / 죽전행 178초 6137 position @서현 / 고색행 552초 6139 measured / 죽전행 860초 6141 measured
 지금 | 제기동 | 1호선 상행 신설동>청량리 방면:청량리 | realtime | 청량리행 0초 0460 realtime @제기동 / 의정부행 326초 0108 realtime @동대문
-지금 | 제기동 | 1호선 하행 청량리>신설동 방면:신설동 | realtime | 신창행 0초 0667 position @제기동 / 인천행 240초 0135 realtime @회기
+지금 | 제기동 | 1호선 하행 청량리>신설동 방면:신설동 | realtime | 신창행 0초 0667 position @제기동 / 인천행 240초 0135 realtime @회기 / 서동탄행 3246초 K473 timetable
 30분 뒤 | 제기동 | 1호선 상행 신설동>청량리 방면:청량리 | timetable | 청량리행 2016초 K462 timetable / 의정부행 2256초 K116 timetable / 광운대행 2466초 K654 timetable / 소요산행 2736초 K118 timetable
-30분 뒤 | 제기동 | 1호선 하행 청량리>신설동 방면:신설동 | timetable | 인천행 2016초 K141 timetable / 서동탄행 2286초 K471 timetable / 인천행 2556초 S143 timetable / 인천행 2796초 K1615 timetable 급행
+30분 뒤 | 제기동 | 1호선 하행 청량리>신설동 방면:신설동 | timetable | 인천행 2016초 K141 timetable / 서동탄행 2286초 K471 timetable / 인천행 2556초 S143 timetable / 인천행 2796초 K1615 timetable 급행 / 신창행 3036초 K1939 timetable 급행
 통학 | 제기동 → 청량리 | 1호선 상행 신설동>청량리 방면:청량리 | realtime | 청량리행 0초 0460 realtime @제기동 / 의정부행 326초 0108 realtime @동대문 / 청량리행 456초 K1926 timetable 급행 / 동두천행 726초 K110 timetable
 통학 | 제기동 → 신설동 | 1호선 하행 청량리>신설동 방면:신설동 | realtime | 신창행 0초 0667 position @제기동 / 인천행 240초 0135 realtime @회기 / 서동탄행 696초 K469 timetable
 지금 | 제물포 | 1호선 상행 도원>도화 방면:도화 | realtime | 용산행 240초 1094 realtime 급행 @동인천 / 연천행 360초 0126 realtime @인천
@@ -3537,17 +3537,17 @@
 지금 | 종각 | 1호선 상행 시청>종로3가 방면:종로3가 | realtime | 청량리행 116초 1926 realtime 급행 @시청 / 동두천행 266초 0110 realtime @서울
 지금 | 종각 | 1호선 하행 종로3가>시청 방면:시청 | realtime | 인천행 0초 0131 realtime @종각 / 신창행 86초 1935 realtime @종로3가
 30분 뒤 | 종각 | 1호선 상행 시청>종로3가 방면:종로3가 | timetable | 소요산행 2016초 K118 timetable / 광운대행 2316초 S464 timetable / 의정부행 2556초 S120 timetable / 광운대행 2766초 K656 timetable
-30분 뒤 | 종각 | 1호선 하행 종로3가>시청 방면:시청 | timetable | 천안행 2046초 K669 timetable / 인천행 2286초 K139 timetable / 천안행 2496초 K1937 timetable 급행 / 인천행 2736초 K141 timetable
+30분 뒤 | 종각 | 1호선 하행 종로3가>시청 방면:시청 | timetable | 천안행 2046초 K669 timetable / 인천행 2286초 K139 timetable / 천안행 2496초 K1937 timetable 급행 / 인천행 2736초 K141 timetable / 서동탄행 3006초 K471 timetable / 신창행 3756초 K1939 timetable 급행
 통학 | 종각 → 종로3가 | 1호선 상행 시청>종로3가 방면:종로3가 | realtime | 청량리행 116초 1926 realtime 급행 @시청 / 동두천행 266초 0110 realtime @서울 / 연천행 576초 K112 timetable / 동묘앞행 996초 S114 timetable
 통학 | 종각 → 시청 | 1호선 하행 종로3가>시청 방면:시청 | realtime | 인천행 0초 0131 realtime @종각 / 신창행 86초 1935 realtime @종로3가 / 신창행 686초 0667 realtime @제기동
 지금 | 종로3가 | 1호선 상행 종각>종로5가 방면:종로5가 | realtime | 광운대행 0초 0650 position @종로3가 / 청량리행 236초 1926 realtime 급행 @시청
 지금 | 종로3가 | 5호선 상행 을지로4가>광화문 방면:광화문 | realtime | 방화행 190초 5130 realtime @동대문역사문화공원 / 방화행 550초 5608 realtime @왕십리
 지금 | 종로3가 | 3호선 상행 을지로3가>안국 방면:안국 | realtime | 대화행 266초 3240 realtime @동대입구 / 대화행 686초 3242 realtime @압구정
-지금 | 종로3가 | 1호선 하행 종로5가>종각 방면:종각 | realtime | 신창행 0초 1935 position @종로3가 / 신창행 566초 0667 realtime @제기동
+지금 | 종로3가 | 1호선 하행 종로5가>종각 방면:종각 | realtime | 신창행 0초 1935 position @종로3가 / 신창행 566초 0667 realtime @제기동 / 인천행 840초 0135 realtime @회기 / 서동탄행 3846초 K473 timetable
 지금 | 종로3가 | 3호선 하행 안국>을지로3가 방면:을지로3가 | realtime | 오금행 86초 3227 realtime @안국 / 오금행 356초 3229 realtime @독립문
 지금 | 종로3가 | 5호선 하행 광화문>을지로4가 방면:을지로4가 | realtime | 하남검단산행 80초 5113 realtime @광화문 / 마천행 320초 5629 realtime @충정로
 30분 뒤 | 종로3가 | 1호선 상행 종각>종로5가 방면:종로5가 | timetable | 광운대행 1866초 K654 timetable / 소요산행 2136초 K118 timetable / 광운대행 2436초 S464 timetable / 의정부행 2676초 S120 timetable
-30분 뒤 | 종로3가 | 1호선 하행 종로5가>종각 방면:종각 | timetable | 천안행 1926초 K669 timetable / 인천행 2166초 K139 timetable / 천안행 2376초 K1937 timetable 급행 / 인천행 2616초 K141 timetable
+30분 뒤 | 종로3가 | 1호선 하행 종로5가>종각 방면:종각 | timetable | 천안행 1926초 K669 timetable / 인천행 2166초 K139 timetable / 천안행 2376초 K1937 timetable 급행 / 인천행 2616초 K141 timetable / 서동탄행 2886초 K471 timetable / 신창행 3636초 K1939 timetable 급행
 30분 뒤 | 종로3가 | 3호선 상행 을지로3가>안국 방면:안국 | timetable | 대화행 2166초 3254K timetable / 대화행 2496초 3256 timetable / 대화행 2856초 3258 timetable / 구파발행 3216초 3260 timetable
 30분 뒤 | 종로3가 | 3호선 하행 안국>을지로3가 방면:을지로3가 | timetable | 오금행 1986초 3237 timetable / 오금행 2556초 3241 timetable / 오금행 3096초 3243 timetable / 오금행 3606초 3247 timetable
 30분 뒤 | 종로3가 | 5호선 상행 을지로4가>광화문 방면:광화문 | timetable | 방화행 2076초 5612 timetable / 방화행 2466초 5136 timetable / 방화행 2856초 5614 timetable / 방화행 3246초 5138 timetable
@@ -3559,9 +3559,9 @@
 통학 | 종로3가 → 을지로3가 | 3호선 하행 안국>을지로3가 방면:을지로3가 | realtime | 오금행 86초 3227 realtime @안국 / 오금행 356초 3229 realtime @독립문 / 오금행 876초 3231 timetable
 통학 | 종로3가 → 을지로4가 | 5호선 하행 광화문>을지로4가 방면:을지로4가 | realtime | 하남검단산행 80초 5113 realtime @광화문 / 마천행 320초 5629 realtime @충정로 / 하남검단산행 636초 5115 timetable
 지금 | 종로5가 | 1호선 상행 종로3가>동대문 방면:동대문 | realtime | 광운대행 86초 0650 realtime @종로3가 / 청량리행 356초 1926 realtime 급행 @시청
-지금 | 종로5가 | 1호선 하행 동대문>종로3가 방면:종로3가 | realtime | 신창행 446초 0667 realtime @제기동 / 인천행 720초 0135 realtime @회기
+지금 | 종로5가 | 1호선 하행 동대문>종로3가 방면:종로3가 | realtime | 신창행 446초 0667 realtime @제기동 / 인천행 720초 0135 realtime @회기 / 서동탄행 3726초 K473 timetable
 30분 뒤 | 종로5가 | 1호선 상행 종로3가>동대문 방면:동대문 | timetable | 광운대행 1986초 K654 timetable / 소요산행 2256초 K118 timetable / 광운대행 2556초 S464 timetable / 의정부행 2796초 S120 timetable
-30분 뒤 | 종로5가 | 1호선 하행 동대문>종로3가 방면:종로3가 | timetable | 천안행 1806초 K669 timetable / 인천행 2046초 K139 timetable / 천안행 2256초 K1937 timetable 급행 / 인천행 2496초 K141 timetable
+30분 뒤 | 종로5가 | 1호선 하행 동대문>종로3가 방면:종로3가 | timetable | 천안행 1806초 K669 timetable / 인천행 2046초 K139 timetable / 천안행 2256초 K1937 timetable 급행 / 인천행 2496초 K141 timetable / 서동탄행 2766초 K471 timetable / 신창행 3516초 K1939 timetable 급행
 통학 | 종로5가 → 동대문 | 1호선 상행 종로3가>동대문 방면:동대문 | realtime | 광운대행 86초 0650 realtime @종로3가 / 청량리행 356초 1926 realtime 급행 @시청 / 광운대행 516초 K652 timetable / 연천행 816초 K112 timetable
 통학 | 종로5가 → 종로3가 | 1호선 하행 동대문>종로3가 방면:종로3가 | realtime | 신창행 446초 0667 realtime @제기동 / 인천행 720초 0135 realtime @회기
 지금 | 종합운동장 | 2호선 외선 삼성>잠실새내 방면:잠실새내 | realtime | 성수행 54초 2281 realtime @삼성 / 성수행 144초 2285 realtime @선릉
@@ -3786,12 +3786,12 @@
 지금 | 청량리 | 경의중앙선 상행 회기>왕십리 방면:왕십리 | realtime | 문산행 459초 5090 position @상봉 / 문산행 1407초 5092 position @양정
 지금 | 청량리 | 경춘선 상행 회기>None 방면:청량리 | realtime | 용산행 1320초 2022 realtime 급행 @평내호평 / 용산행 2760초 2024 realtime 급행 @춘천
 지금 | 청량리 | 1호선 상행 제기동>회기 방면:회기 | realtime | 의정부행 446초 0108 realtime @동대문
-지금 | 청량리 | 1호선 하행 회기>제기동 방면:제기동 | realtime | 신창행 0초 0667 realtime @청량리 / 인천행 120초 0135 realtime @회기
+지금 | 청량리 | 1호선 하행 회기>제기동 방면:제기동 | realtime | 신창행 0초 0667 realtime @청량리 / 인천행 120초 0135 realtime @회기 / 서동탄행 3126초 K473 timetable
 지금 | 청량리 | 경의중앙선 하행 왕십리>회기 방면:회기 | realtime | 덕소행 120초 5089 realtime @왕십리 / 덕소행 878초 5091 position @서빙고
 지금 | 청량리 | 경춘선 하행 None>회기 방면:None | measured | 춘천행 408초 2019 measured 급행 / 춘천행 2674초 2021 measured 급행
 지금 | 청량리 | 수인분당선 하행 None>왕십리 방면:None | measured | 죽전행 1723초 6151 measured / 고색행 5789초 6165 measured
 30분 뒤 | 청량리 | 1호선 상행 제기동>회기 방면:회기 | timetable | 의정부행 2376초 K116 timetable / 광운대행 2586초 K654 timetable / 소요산행 2856초 K118 timetable / 광운대행 3156초 S464 timetable
-30분 뒤 | 청량리 | 1호선 하행 회기>제기동 방면:제기동 | timetable | 인천행 1896초 K141 timetable / 서동탄행 2166초 K471 timetable / 인천행 2436초 S143 timetable / 인천행 2676초 K1615 timetable 급행
+30분 뒤 | 청량리 | 1호선 하행 회기>제기동 방면:제기동 | timetable | 인천행 1896초 K141 timetable / 서동탄행 2166초 K471 timetable / 인천행 2436초 S143 timetable / 인천행 2676초 K1615 timetable 급행 / 신창행 2916초 K1939 timetable 급행
 30분 뒤 | 청량리 | 경의중앙선 상행 회기>왕십리 방면:왕십리 | measured | 문산행 1848초 5094 measured / 문산행 3120초 5096 measured / 문산행 3542초 5098 measured / 문산행 4210초 5100 measured
 30분 뒤 | 청량리 | 경의중앙선 하행 왕십리>회기 방면:회기 | measured | 덕소행 2262초 5095 measured / 용문행 4178초 5097 measured / 팔당행 4531초 5099 measured / 용문행 5048초 5101 measured
 30분 뒤 | 청량리 | 경춘선 상행 회기>None 방면:청량리 | measured | 용산행 5511초 2024 measured 급행 / 용산행 8652초 2026 measured 급행 / 용산행 13564초 2028 measured 급행 / 용산행 14836초 5129 measured
@@ -3895,7 +3895,7 @@
 통학 | 킨텍스 → 운정중앙 | GTX-A 상행 대곡>운정중앙 방면:운정중앙 | realtime | 운정중앙행 0초 1144 position @킨텍스 / 운정중앙행 240초 1146 realtime @연신내 / 운정중앙행 1004초 1148 measured
 통학 | 킨텍스 → 대곡 | GTX-A 하행 운정중앙>대곡 방면:대곡 | realtime | 서울역행 120초 1151 realtime @운정중앙 / 서울역행 818초 1153 measured
 지금 | 탄현 | 경의중앙선 상행 일산>야당 방면:야당 | realtime | 문산행 228초 5082 position @풍산 / 문산행 1429초 5084 position @한국항공대
-지금 | 탄현 | 경의중앙선 하행 야당>일산 방면:일산 | realtime | 팔당행 360초 5099 realtime @금릉 / 용문행 1018초 5101 position @파주
+지금 | 탄현 | 경의중앙선 하행 야당>일산 방면:일산 | realtime | 팔당행 360초 5099 realtime @금릉 / 용문행 1018초 5101 position @파주 / 서울행 2438초 2513 measured 급행
 30분 뒤 | 탄현 | 경의중앙선 상행 일산>야당 방면:야당 | measured | 문산행 2127초 5086 measured / 문산행 3828초 5088 measured / 문산행 4448초 5090 measured / 문산행 4925초 2510 measured 급행
 30분 뒤 | 탄현 | 경의중앙선 하행 야당>일산 방면:일산 | measured | 서울행 2438초 2513 measured 급행 / 용문행 3254초 5105 measured / 덕소행 3820초 5107 measured / 용문행 4280초 5109 measured
 통학 | 탄현 → 야당 | 경의중앙선 상행 일산>야당 방면:야당 | realtime | 문산행 228초 5082 position @풍산 / 문산행 1429초 5084 position @한국항공대
@@ -3937,7 +3937,7 @@
 지금 | 파주 | 경의중앙선 상행 월롱>문산 방면:문산 | realtime | 문산행 714초 5080 position @운정 / 문산행 1283초 5082 position @풍산
 지금 | 파주 | 경의중앙선 하행 문산>월롱 방면:월롱 | realtime | 용문행 0초 5101 position @파주 / 덕소행 120초 5103 realtime @문산
 30분 뒤 | 파주 | 경의중앙선 상행 월롱>문산 방면:문산 | measured | 문산행 2242초 5084 measured / 문산행 3224초 5086 measured / 문산행 4920초 5088 measured / 문산행 5573초 5090 measured
-30분 뒤 | 파주 | 경의중앙선 하행 문산>월롱 방면:월롱 | measured | 용문행 2186초 5105 measured / 덕소행 2720초 5107 measured / 용문행 3200초 5109 measured / 용문행 3899초 5111 measured
+30분 뒤 | 파주 | 경의중앙선 하행 문산>월롱 방면:월롱 | measured | 용문행 2186초 5105 measured / 덕소행 2720초 5107 measured / 용문행 3200초 5109 measured / 용문행 3899초 5111 measured / 서울행 4946초 2223 measured
 통학 | 파주 → 문산 | 경의중앙선 상행 월롱>문산 방면:문산 | realtime | 문산행 714초 5080 position @운정 / 문산행 1283초 5082 position @풍산
 통학 | 파주 → 월롱 | 경의중앙선 하행 문산>월롱 방면:월롱 | realtime | 용문행 0초 5101 position @파주 / 덕소행 120초 5103 realtime @문산 / 덕소행 730초 5103 measured
 지금 | 판교 | 신분당선 상행 정자>청계산입구 방면:청계산입구 | realtime | 신사행 158초 3 position @정자
@@ -3979,7 +3979,7 @@
 지금 | 풍산 | 서해선 상행 백마>일산 방면:일산 | realtime | 일산행 600초 7136 realtime @김포공항 / 일산행 1560초 7138 realtime @시흥시청
 지금 | 풍산 | 경의중앙선 하행 일산>백마 방면:백마 | realtime | 용문행 120초 5097 realtime @일산 / 팔당행 600초 5099 realtime @금릉
 30분 뒤 | 풍산 | 경의중앙선 상행 백마>일산 방면:일산 | measured | 문산행 1818초 5086 measured / 일산행 2859초 7137 measured / 문산행 3518초 5088 measured / 문산행 4126초 5090 measured
-30분 뒤 | 풍산 | 경의중앙선 하행 일산>백마 방면:백마 | measured | 덕소행 2108초 5103 measured / 용문행 3571초 5105 measured / 덕소행 4133초 5107 measured / 용문행 4589초 5109 measured
+30분 뒤 | 풍산 | 경의중앙선 하행 일산>백마 방면:백마 | measured | 덕소행 2108초 5103 measured / 용문행 3571초 5105 measured / 덕소행 4133초 5107 measured / 용문행 4589초 5109 measured / 서울행 6314초 2223 measured
 통학 | 풍산 → 일산 | 경의중앙선 상행 백마>일산 방면:일산 | realtime | 문산행 0초 5082 position @풍산 / 문산행 1080초 2508 realtime 급행 @디지털미디어시티
 통학 | 풍산 → 일산 | 서해선 상행 백마>일산 방면:일산 | realtime | 일산행 600초 7136 realtime @김포공항 / 일산행 1560초 7138 realtime @시흥시청
 통학 | 풍산 → 백마 | 경의중앙선 하행 일산>백마 방면:백마 | realtime | 용문행 120초 5097 realtime @일산 / 팔당행 600초 5099 realtime @금릉
@@ -4143,15 +4143,15 @@
 통학 | 화랑대 → 태릉입구 | 6호선 상행 봉화산>태릉입구 방면:태릉입구 | realtime | 응암순환(상선)행 193초 6196 realtime @봉화산 / 응암순환(상선)행 613초 6198 realtime @봉화산
 통학 | 화랑대 → 봉화산 | 6호선 하행 태릉입구>봉화산 방면:봉화산 | realtime | 봉화산행 84초 6175 realtime @태릉입구 / 봉화산행 564초 6177 realtime @월곡(동덕여대) / 신내행 1006초 6179 timetable
 지금 | 화서 | 1호선 상행 수원>성균관대 방면:성균관대 | realtime | 광운대행 141초 0466 position @수원 / 광운대행 674초 0660 position @병점
-지금 | 화서 | 1호선 하행 성균관대>수원 방면:수원 | realtime | 천안행 120초 1931 realtime 급행 @성균관대 / 서동탄행 315초 0463 position @의왕
+지금 | 화서 | 1호선 하행 성균관대>수원 방면:수원 | realtime | 천안행 120초 1931 realtime 급행 @성균관대 / 서동탄행 315초 0463 position @의왕 / 신창행 1920초 1933 realtime @신길
 30분 뒤 | 화서 | 1호선 상행 수원>성균관대 방면:성균관대 | timetable | 광운대행 2106초 K468 timetable / 광운대행 2556초 K664 timetable / 동묘앞행 3126초 S470 timetable / 청량리행 3396초 K1934 timetable 급행
 30분 뒤 | 화서 | 1호선 하행 성균관대>수원 방면:수원 | timetable | 신창행 2196초 K1933 timetable 급행 / 천안행 2436초 K663 timetable / 서동탄행 2946초 S467 timetable / 신창행 3456초 K1935 timetable 급행
 통학 | 화서 → 성균관대 | 1호선 상행 수원>성균관대 방면:성균관대 | realtime | 광운대행 141초 0466 position @수원 / 광운대행 674초 0660 position @병점
 통학 | 화서 → 수원 | 1호선 하행 성균관대>수원 방면:수원 | realtime | 천안행 120초 1931 realtime 급행 @성균관대 / 서동탄행 315초 0463 position @의왕 / 천안행 720초 0661 realtime @명학
 지금 | 화전 | 경의중앙선 상행 수색>강매 방면:강매 | realtime | 문산행 0초 5084 position @한국항공대 / 문산행 240초 2508 realtime 급행 @디지털미디어시티
-지금 | 화전 | 경의중앙선 하행 강매>수색 방면:수색 | realtime | 덕소행 0초 5095 realtime @한국항공대 / 서울행 240초 2511 realtime 급행 @행신
+지금 | 화전 | 경의중앙선 하행 강매>수색 방면:수색 | realtime | 덕소행 0초 5095 realtime @한국항공대 / 서울행 240초 2511 realtime 급행 @행신 / 용문행 960초 5097 realtime @일산
 30분 뒤 | 화전 | 경의중앙선 상행 수색>강매 방면:강매 | measured | 문산행 2340초 5088 measured / 문산행 3019초 5090 measured / 문산행 4243초 5092 measured / 문산행 4642초 5094 measured
-30분 뒤 | 화전 | 경의중앙선 하행 강매>수색 방면:수색 | measured | 팔당행 1868초 5099 measured / 용문행 2538초 5101 measured / 덕소행 3271초 5103 measured / 용문행 4721초 5105 measured
+30분 뒤 | 화전 | 경의중앙선 하행 강매>수색 방면:수색 | measured | 팔당행 1868초 5099 measured / 용문행 2538초 5101 measured / 덕소행 3271초 5103 measured / 용문행 4721초 5105 measured / 서울행 7592초 2223 measured
 통학 | 화전 → 강매 | 경의중앙선 상행 수색>강매 방면:강매 | realtime | 문산행 0초 5084 position @한국항공대 / 문산행 240초 2508 realtime 급행 @디지털미디어시티 / 문산행 612초 5086 position @홍대입구
 통학 | 화전 → 수색 | 경의중앙선 하행 강매>수색 방면:수색 | realtime | 덕소행 0초 5095 realtime @한국항공대 / 서울행 240초 2511 realtime 급행 @행신 / 용문행 960초 5097 realtime @일산
 지금 | 화정 | 3호선 상행 원당>대곡 방면:대곡 | realtime | 대화행 0초 3228 position @화정 / 대화행 532초 3232 position @삼송
@@ -4163,11 +4163,11 @@
 지금 | 회기 | 1호선 상행 청량리>외대앞 방면:외대앞 | realtime | 소요산행 0초 0106 position @회기
 지금 | 회기 | 경의중앙선 상행 중랑>청량리 방면:청량리 | realtime | 문산행 273초 5090 position @상봉 / 문산행 1222초 5092 position @양정
 지금 | 회기 | 경춘선 상행 중랑>청량리 방면:청량리 | realtime | 청량리행 2280초 8060 realtime @강촌
-지금 | 회기 | 1호선 하행 외대앞>청량리 방면:청량리 | realtime | 인천행 0초 0135 realtime @회기 / 인천행 906초 0137 position @창동
+지금 | 회기 | 1호선 하행 외대앞>청량리 방면:청량리 | realtime | 인천행 0초 0135 realtime @회기 / 인천행 906초 0137 position @창동 / 서동탄행 2946초 K473 timetable
 지금 | 회기 | 경의중앙선 하행 청량리>중랑 방면:중랑 | realtime | 덕소행 240초 5089 realtime @왕십리 / 덕소행 1087초 5091 position @서빙고
 지금 | 회기 | 경춘선 하행 청량리>중랑 방면:None | measured | 춘천행 5615초 8065 measured / 춘천행 9629초 8403 measured 급행
 30분 뒤 | 회기 | 1호선 상행 청량리>외대앞 방면:외대앞 | timetable | 의정부행 2556초 K116 timetable / 광운대행 2766초 K654 timetable / 소요산행 3036초 K118 timetable / 광운대행 3336초 S464 timetable
-30분 뒤 | 회기 | 1호선 하행 외대앞>청량리 방면:청량리 | timetable | 서동탄행 1986초 K471 timetable / 인천행 2256초 S143 timetable / 인천행 2496초 K1615 timetable 급행 / 서동탄행 2946초 K473 timetable
+30분 뒤 | 회기 | 1호선 하행 외대앞>청량리 방면:청량리 | timetable | 서동탄행 1986초 K471 timetable / 인천행 2256초 S143 timetable / 인천행 2496초 K1615 timetable 급행 / 서동탄행 2946초 K473 timetable / 신창행 4986초 K673 timetable
 30분 뒤 | 회기 | 경의중앙선 상행 중랑>청량리 방면:청량리 | measured | 문산행 2912초 5096 measured / 문산행 3346초 5098 measured / 문산행 4030초 5100 measured / 수색행 4620초 5102 measured
 30분 뒤 | 회기 | 경의중앙선 하행 청량리>중랑 방면:중랑 | measured | 덕소행 2482초 5095 measured / 용문행 4370초 5097 measured / 팔당행 4817초 5099 measured / 용문행 5291초 5101 measured
 30분 뒤 | 회기 | 경춘선 상행 중랑>청량리 방면:청량리 | measured | 청량리행 4351초 8060 measured / 청량리행 11472초 8070 measured / 용산행 14615초 5129 measured / 광운대행 17315초 8304 measured

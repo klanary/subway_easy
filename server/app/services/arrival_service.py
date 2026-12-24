@@ -12,6 +12,7 @@ from app.core.errors import NotFound, UpstreamFailure
 from app.models.schemas import ArrivalGroup, ArrivalsResponse, TimetableTrain, Train
 from app.services.arrival_rows import ArrivalRows
 from app.services.branches import BRANCH_STARTS, Branches
+from app.services.every_branch import ONE_WAY_LINES, EveryBranch
 from app.services.follow import Follow, find_followed
 from app.services.measured_store import MeasuredStore
 from app.services.normalize import bare_no, normalize_line
@@ -68,6 +69,7 @@ class ArrivalService:
         self._rows = ArrivalRows(index, measured)
         self._fill = TimetableFill(index, timetable, self._branches)
         self._towards = Towards(index, measured)
+        self.every_branch = EveryBranch(self._fill, self._towards)
 
     async def get_arrivals(
         self,
@@ -118,7 +120,9 @@ class ArrivalService:
                 first.line if first else wanted or "", first.trains if first else [], follow, now
             )
         # 방면을 고른 뒤에 자른다: 앞의 두 대가 다른 지선 열차일 수 있다.
-        if reach_sec is None:
+        if reach_sec is None and not towards:
+            groups = self._show_every_branch(groups, station, now)
+        elif reach_sec is None:
             groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
         else:
             groups = [self._reach(g, station, towards, now, reach_sec) for g in groups]
@@ -133,6 +137,53 @@ class ArrivalService:
             chosen=chosen,
         )
         return response, cached.status if cached else "miss"
+
+    def _show_every_branch(
+        self, groups: list[ArrivalGroup], station: Station, now: datetime
+    ) -> list[ArrivalGroup]:
+        """묶음마다 두 대로 자르고, 갈라지는 방향에는 빠진 행선지의 첫 열차를 더한다."""
+        out = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
+        ways: dict[tuple[str, str], list[int]] = {}
+        for i, g in enumerate(groups):
+            # 이 역에서 출발하는 지선(성수·신도림)은 이미 묶음이 따로 있다
+            if g.direction in directions(g.line) and not self._branches.starts_here(g, station):
+                ways.setdefault((g.line, g.direction), []).append(i)
+        for (line, direction), at in ways.items():
+            shown = [t for i in at for t in out[i].trains]
+            waiting = [t for i in at for t in groups[i].trains[TRAINS_PER_GROUP:]]
+            waiting.sort(key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0))
+            for train in self.every_branch.extra(station, line, direction, shown, waiting, now):
+                # 갈라지는 역(강동)의 실시간은 방면마다 묶음이 다르다. 없으면 만든다.
+                home = next((i for i in at if self._fits(out[i], station, train)), None)
+                if home is None:
+                    home = len(out)
+                    at.append(home)
+                    out.append(
+                        ArrivalGroup(
+                            line=line,
+                            direction=direction,
+                            towards=None,
+                            trains=[],
+                            source=train.basis,
+                        )
+                    )
+                trains = [*out[home].trains, train]
+                trains.sort(key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0))
+                out[home] = out[home].model_copy(update={"trains": trains})
+        return [self._unmixed(g, station) for g in out]
+
+    def _unmixed(self, group: ArrivalGroup, station: Station) -> ArrivalGroup:
+        """그 방면으로 가지 않는 열차가 섞이면 방면을 지운다(강동 "길동 방면"의 마천행)."""
+        if not group.towards or self._branches.starts_here(group, station):
+            return group
+        some, every = self._going(group, station, group.towards)
+        return group.model_copy(update={"towards": None}) if some and not every else group
+
+    def _fits(self, group: ArrivalGroup, station: Station, train: Train) -> bool:
+        """그 묶음의 방면으로 가는 열차인지. 방면을 모르면 방향만 같으면 된다."""
+        if not group.towards or not self._going(group, station, group.towards)[0]:
+            return True  # 시간표 묶음이거나, 방면이 운행표에 빠진 역이다(대곡)
+        return self._passes(group, station, train.destination or "", group.towards)
 
     async def _arrivals_at(
         self, station: Station, line: str | None, at: datetime, now: datetime
@@ -190,7 +241,8 @@ class ArrivalService:
                         towards = (
                             BRANCH_STARTS[(station.id, x)] if on_branch else towards_of.get((x, d))
                         )
-                        groups.append(group.model_copy(update={"towards": towards}))
+                        named = group.model_copy(update={"towards": towards})
+                        groups.append(self._unmixed(named, station))
         groups = [self._with_neighbors(g, station) for g in groups]
         response = ArrivalsResponse(
             station_id=station.id,
@@ -260,6 +312,13 @@ class ArrivalService:
             chosen = sorted(chosen, key=lambda p: p[0])[:AT_TRAINS_PER_GROUP]
         if not chosen:
             return None
+        if not on_branch:
+            shown = [t for _, t in chosen]
+            seen = {id(t) for t in shown}
+            waiting = [t for _, t in sorted(picked, key=lambda p: p[0]) if id(t) not in seen]
+            for t in self.every_branch.extra(station, line, direction, shown, waiting, now):
+                chosen.append((now + timedelta(seconds=t.remaining_sec or 0), t))
+            chosen.sort(key=lambda p: p[0])
         live = any(t.basis in ("realtime", "position") for _, t in chosen)
         source = (
             "realtime"
@@ -397,6 +456,32 @@ class ArrivalService:
         return group.model_copy(
             update={
                 "prev_station": name(self._index.previous(station.id, group.line, group.direction)),
-                "next_station": name(self._index.neighbor(station.id, group.line, group.direction)),
+                "next_station": name(self._next_station(group, station)),
             }
         )
+
+    def _next_station(self, group: ArrivalGroup, station: Station) -> str | None:
+        """묶음의 열차가 모두 가는 다음 역. 여기서 서로 다른 쪽으로 갈라지면 비운다(강동)."""
+        near = self._index.neighbor(station.id, group.line, group.direction or "")
+        if near is None:
+            return None
+        some, every = self._going(group, station, near)
+        if some:
+            return near if every else None
+        # 구로의 가산디지털단지 방면. 방면으로도 가지 않으면 운행표에 빠진 역이다(능곡·대곡).
+        if group.towards and self._going(group, station, group.towards)[0]:
+            return group.towards
+        return near
+
+    def _going(self, group: ArrivalGroup, station: Station, via: str) -> tuple[bool, bool]:
+        """길을 아는 열차 가운데 `via`로 가는 것이 있는지, 모두 가는지."""
+        if group.line in ONE_WAY_LINES:
+            return True, True
+        ends = {t.destination for t in group.trains if t.destination}
+        going = [
+            self._passes(group, station, d, via) for d in ends if self._passes(group, station, d, d)
+        ]
+        return any(going), all(going)
+
+    def _passes(self, group: ArrivalGroup, station: Station, destination: str, via: str) -> bool:
+        return self._towards.passes(station, group.line, group.direction or "", destination, via)

@@ -75,7 +75,9 @@ async def station_arrivals(
     live_no: Annotated[str | None, Query(alias="liveNo")] = None,
     expected_at: Annotated[str | None, Query(alias="expectedAt")] = None,
 ) -> ArrivalsResponse:
-    """호선·방향별 다음 열차 최대 2대(스펙 6.2). 서울시 응답은 20초 동안 캐시한다.
+    """호선·방향별 다음 열차 2대(스펙 6.2)와, 갈라지는 방향이면 빠진 행선지의 첫 열차.
+
+    서울시 응답은 20초 동안 캐시한다.
 
     `at`(ISO 시각)을 주면 그 시각 이후 열차다(설계 2026-11-22).
     60분 안은 실시간·열차 위치 계산, 그 밖은 시간표.
@@ -101,11 +103,17 @@ async def station_timetable(
     from_: Annotated[str | None, Query(alias="from")] = None,
     count: int = 4,
 ) -> TimetableResponse:
-    """`from` 이후 시간표 열차 `count`대(기본 4, 최대 10). 재설계 스펙 6."""
+    """`from` 이후 시간표 열차 `count`대(기본 4, 최대 10). 재설계 스펙 6.
+
+    갈라지는 방향이면 빠진 행선지의 첫 열차를 뒤에 더한다.
+    """
     if not 1 <= count <= MAX_TIMETABLE_COUNT:
         raise InvalidRequest("PARAMS")
     after = parse_time(from_) or now_kst(services.clock)
     trains = services.timetable.trains(station_id, line, direction, after, count)
+    if station := services.stations.get(station_id):
+        way = (station, normalize_line(line), direction)
+        trains = trains + services.arrivals.every_branch.extra_departures(*way, trains)
     return TimetableResponse(
         station_id=station_id,
         line=normalize_line(line),

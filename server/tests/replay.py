@@ -115,9 +115,13 @@ async def replay(name: str) -> list[str]:
             out += _lines(f"지금 | {station.id}", answer)
             later, _ = await ask(station.id, at=now + AT_LATER)
             out += _lines(f"30분 뒤 | {station.id}", later)
-            for line, towards in dict.fromkeys(
-                (g.line, g.next_station) for g in answer.groups if g.next_station
-            ):
+            # 갈라지는 역(강동)은 다음 역이 비므로 첫 이웃으로 묻는다
+            near = services.stations.neighbor
+            ways = [
+                (g.line, g.next_station or near(station.id, g.line, g.direction or ""))
+                for g in answer.groups
+            ]
+            for line, towards in dict.fromkeys(w for w in ways if w[1]):
                 commute, _ = await ask(station.id, line, towards, reach_sec=REACH_SEC)
                 out += _lines(f"통학 | {station.id} → {towards}", commute)
     finally:

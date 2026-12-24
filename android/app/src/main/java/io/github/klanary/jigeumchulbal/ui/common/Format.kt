@@ -7,9 +7,11 @@ import java.util.Locale
 
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA)
 
-/** 시각(예: 하차 예정 "08:42"). */
-fun formatClock(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    Instant.ofEpochMilli(epochMs).atZone(zone).format(CLOCK)
+private val SEOUL = ZoneId.of("Asia/Seoul")
+
+/** 시각(예: 하차 예정 "08:42"). 열차 시각이라 휴대폰의 시간대와 상관없이 늘 서울 시각이다. */
+fun formatClock(epochMs: Long): String =
+    Instant.ofEpochMilli(epochMs).atZone(SEOUL).format(CLOCK)
 
 /** 분을 읽기 쉽게: 60분부터는 시간으로("4시간 5분", "1시간"). */
 fun formatMinutes(minutes: Long): String {

@@ -60,20 +60,12 @@ RAW_B2 = {
 }  # fmt: skip
 
 
-def test_server_b1_keeps_only_lines_without_official_timetable():
+def test_server_b1_keeps_only_station_links():
+    """시각은 운행표가 보낸다. 역 연결은 열차 위치로 도착을 계산할 때 쓴다."""
     out = server_b1(RAW_B1)
     assert out["kind"] == "b1-server" and out["version"] == 1 and out["as_of"] == "2026-11-17"
-    assert list(out["cells"]) == ["1|신분당선|0|B"]
-    assert out["modes"] == {"신분당선": "slots"}
-    assert list(out["stations"]) == ["5호선|A", "신분당선|B"]  # 역 연결은 1~9호선도(위치 도착 계산)
-    assert out["scopes"] == {"1|신분당선|0|7": "suspect"}  # 서버가 거르는 상태만
-
-
-def test_server_b1_entries_are_compact():
-    out = server_b1(RAW_B1)
-    first, second = out["cells"]["1|신분당선|0|B"]
-    assert first == [25500, None, out["dests"].index("광교"), 1]
-    assert second[0] == 25860 and second[2] == first[2]  # 행선지 이름은 한 번만
+    assert list(out["stations"]) == ["5호선|A", "신분당선|B"]
+    assert "cells" not in out
 
 
 def test_server_b2_keeps_only_hop_medians():
@@ -267,34 +259,6 @@ def test_wednesday_rebuilds_all(workdir):
     assert (tmp_path / "b2.json").is_file()  # 평일 운행표 만들기에 다시 쓴다
 
 
-@respx.mock
-def test_published_files_have_the_corrected_first_departure(workdir):
-    # 역 시간표(B1)와 경로 검색(운행표)이 같은 시발역 출발을 말해야 한다.
-    tmp_path, base = workdir
-    names = {"P1": "춘천", "P2": "남춘천"}
-    raw = {
-        **RAW_B1, "modes": {"경춘선": "train_no"}, "scopes": {},
-        "stations": {f"경춘선|{k}": {"station_id": n, "name": n} for k, n in names.items()},
-        "cells": {"1|경춘선|0|P1": [entry(43_976, "2018", "남춘천")],
-                  "1|경춘선|0|P2": [entry(47_589, "2018", "남춘천")]},
-    }  # fmt: skip
-    (tmp_path / "b1.json").write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-    env = tmp_path / ".env"
-    env.write_text(f"GITHUB_RELEASE_TOKEN={TOKEN}\n", encoding="utf-8")
-    _, uploads = _mock_release([MANIFEST_FILE])
-    args = [*base, "--env-file", str(env), "--timetable-cache", str(official_cache(tmp_path)),
-            "--b2-cache", str(tmp_path / "b2.json")]  # fmt: skip
-    assert main(args) == 0
-    files = {
-        c.request.url.params["name"].split("-")[0]: json.loads(gzip.decompress(c.request.content))
-        for c in uploads.calls
-        if c.request.url.params["name"].endswith(".gz")
-    }
-    ((leaves, *_),) = files["measured_timetable"]["cells"]["1|경춘선|0|P1"]
-    ((trip,),) = [p["trips"] for p in files["trips"]["day_types"]["1"] if p["line"] == "경춘선"]
-    assert leaves == trip[5][1] > 47_000
-
-
 def official_cache(tmp_path):
     """5호선 마포(2529)→여의나루(2528) 평일 상행 열차 하나뿐인 공식 시간표 캐시."""
     cache = tmp_path / "timetable_cache"
@@ -333,39 +297,7 @@ def test_load_b1_for_publish_drops_official_lines(tmp_path):
     assert server_b1(b1) == server_b1(RAW_B1)
 
 
-def test_server_b1_keeps_stations_of_official_lines():
-    """1~9호선도 역 연결은 서버에 보낸다(열차 위치로 도착 계산할 때 구간 시간을 찾는다)."""
-    from ml.publish import server_b1
-
-    b1 = {
-        "kind": "b1",
-        "version": 2,
-        "as_of": "2026-11-21",
-        "modes": {"2호선": "slots"},
-        "scopes": {},
-        "cells": {"1|2호선|0|1002000201": [{"secs": 30000, "n_days": 3, "dest_name": "성수"}]},
-        "stations": {"2호선|1002000201": {"station_id": "시청", "name": "시청"}},
-    }
-    out = server_b1(b1)
-    assert out["stations"]["2호선|1002000201"] == {"station_id": "시청", "name": "시청"}
-    assert not any("2호선" in key for key in out["cells"])
-
-
 # --- 신분당선 묶음 이름 숨기기와 모두 새로 발행하기(세 노선 계획 Task 10) ---
-
-
-def test_server_b1_hides_group_names():
-    b1 = {
-        **RAW_B1,
-        "modes": {"경의중앙선": "train_no", "신분당선": "passes"},
-        "cells": {
-            "1|경의중앙선|1|K": [entry(25000, "K123", "문산")],
-            "1|신분당선|0|B": [entry(25500, "000"), entry(25860, "001")],
-        },
-    }
-    out = server_b1(b1)
-    assert [e[1] for e in out["cells"]["1|신분당선|0|B"]] == [None, None]
-    assert out["cells"]["1|경의중앙선|1|K"][0][1] == "K123"
 
 
 @respx.mock

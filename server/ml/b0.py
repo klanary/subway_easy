@@ -28,7 +28,6 @@ from dotenv import dotenv_values
 
 from app.clients.endpoints import SEOUL_OPENAPI_BASE
 from app.clients.http import mask_url
-from app.clients.seoul_timetable import CODE_NO_DATA, CODE_OK, MAX_ROWS, SERVICE, response_code
 from app.core.clock import KST
 from app.services.station_index import StationIndex
 from ml.alerts import Notify, run_with_alert, send_lines
@@ -42,6 +41,10 @@ TIMETABLE_LINES: tuple[str, ...] = tuple(f"{n}호선" for n in range(1, 10))
 DAY_TYPES: tuple[int, ...] = (1, 2, 3)  # 평일·토요일·휴일. 본 적 없는 요일 구분도 미리 받는다
 NEAREST_MAX_GAP_SEC = 600  # 열차 번호가 안 맞을 때, 이 안의 가장 가까운 시각만 같은 열차로 본다
 _KEY_ENV = "SEOUL_OPENAPI_KEY"
+SERVICE = "SearchSTNTimeTableByIDService"
+CODE_OK = "INFO-000"
+CODE_NO_DATA = "INFO-200"
+MAX_ROWS = 1000  # 한 역·요일·방향은 하루 300행을 넘지 않는다(2026-11-12 5호선 198행)
 EMPTY_STREAK_ACCEPT = 3  # 이만큼 연속으로 빈 응답이면 실제로 없어진 것으로 받아들인다
 EMPTY_FAIL_SHARE = 0.20  # 갑자기 빈 대상이 이 비율을 넘으면 받기 전체를 실패로 본다
 # 시간표 API는 잠깐씩 JSON이 아닌 답을 준다. 실패한 것만 이만큼 쉬었다가 다시 받는다(모두 7분 30초).
@@ -53,6 +56,15 @@ DIFF_KEEP_DAYS = 30  # 차이 목록에 남기는 기간
 DIFF_VERSION = 2
 
 Target = tuple[str, int, int]  # (역 코드, 요일 코드, 방향 코드 1 상행·내선 / 2 하행·외선)
+
+
+def response_code(body: object) -> str | None:
+    """정상은 서비스 이름 아래 RESULT에, 데이터 없음·오류는 본문 바로 아래 RESULT에 온다."""
+    if not isinstance(body, dict):
+        return None
+    holder = body[SERVICE] if isinstance(body.get(SERVICE), dict) else body
+    result = holder.get("RESULT")
+    return result.get("CODE") if isinstance(result, dict) else None
 
 
 def _secs(value: object) -> int | None:

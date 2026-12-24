@@ -1,16 +1,16 @@
 """실시간 도착 API. 서울시 샘플은 공식 샘플 키로 받은 '서울'역의 실제 응답이다(4개 호선, 5행)."""
 
-import asyncio
 from datetime import datetime
 from urllib.parse import quote
 
 import httpx
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
+from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.core.clock import KST
 from tests.helpers import fixture_response, load_fixture, quota_exceeded_response
-from tests.position_helpers import NOW, timetable_body
+from tests.position_helpers import NOW
+from tests.timetable_helpers import add_departures
 
 ARRIVALS = "/v1/stations/{}/arrivals"
 SAMPLE = "seoul_realtime_sample_seoul.json"
@@ -23,14 +23,6 @@ def at_sample_time(clock):
     first = load_fixture(SAMPLE)[1]["realtimeArrivalList"][0]["recptnDt"]
     generated = datetime.strptime(first, "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
     clock.set(generated.timestamp() + 10)
-
-
-@pytest.fixture(autouse=True)
-def no_timetable(respx_mock):
-    """기본은 시간표 데이터 없음. 같은 이름(seoul_timetable)으로 다시 등록하면 바뀐다."""
-    return respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE, name="seoul_timetable").mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
-    )
 
 
 async def test_groups_and_trains(client, seoul):
@@ -176,7 +168,7 @@ async def test_realtime_groups_marked(client, seoul):
     assert {g["source"] for g in groups} == {"realtime"}
 
 
-async def test_no_realtime_falls_back_to_timetable(client, seoul, timetable_mock, clock):
+async def test_no_realtime_falls_back_to_timetable(client, seoul, sample_timetable, clock):
     clock.set(CITYHALL_TIME.timestamp())
     seoul("seoul_realtime_nodata.json")
     groups = (await client.get(ARRIVALS.format("영등포구청"))).json()["groups"]
@@ -192,7 +184,7 @@ async def test_no_realtime_falls_back_to_timetable(client, seoul, timetable_mock
     assert train["remainingSec"] >= 0 and train["destination"] == "방화"
 
 
-async def test_missing_direction_only_is_filled(client, seoul, timetable_mock, clock, respx_mock):
+async def test_missing_direction_only_is_filled(client, seoul, sample_timetable, clock, respx_mock):
     clock.set(CITYHALL_TIME.timestamp())
 
     def keep_up(body):
@@ -212,7 +204,7 @@ async def test_missing_direction_only_is_filled(client, seoul, timetable_mock, c
     }
 
 
-async def test_line_missing_from_the_master_is_filled(client, seoul, timetable_mock, clock):
+async def test_line_missing_from_the_master_is_filled(client, seoul, sample_timetable, clock):
     """역사마스터에 없던 호선(까치산 2호선)도 실시간이 없으면 시간표로 채운다(2026-12-19)."""
     clock.set(CITYHALL_TIME.timestamp())
     seoul("seoul_realtime_nodata.json")
@@ -225,7 +217,7 @@ async def test_line_missing_from_the_master_is_filled(client, seoul, timetable_m
     }
 
 
-async def test_non_seoul_line_is_none(client, seoul, timetable_mock, clock):
+async def test_non_seoul_line_is_none(client, seoul, sample_timetable, clock):
     clock.set(CITYHALL_TIME.timestamp())
     seoul("seoul_realtime_nodata.json")
     groups = (await client.get(ARRIVALS.format("계양"))).json()["groups"]
@@ -233,31 +225,11 @@ async def test_non_seoul_line_is_none(client, seoul, timetable_mock, clock):
     assert [(g["line"], g["direction"], g["trains"]) for g in none] == [("인천1호선", None, [])]
 
 
-async def test_timetable_failure_keeps_realtime(client, seoul, clock, respx_mock):
-    clock.set(CITYHALL_TIME.timestamp())
-    respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(
-        return_value=fixture_response(
-            "seoul_realtime_cityhall.json",
-            lambda b: b.update(
-                realtimeArrivalList=[
-                    x for x in b["realtimeArrivalList"] if x["updnLine"] in ("상행", "외선")
-                ]
-            ),
-        )
-    )
-    tt = respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE, name="seoul_timetable").mock(
-        return_value=httpx.Response(500)
-    )
-    r = await client.get(ARRIVALS.format("시청"))
-    assert r.status_code == 200 and {g["source"] for g in r.json()["groups"]} == {"realtime"}
-    assert tt.called
-
-
-# --- 리뷰 Important 2·3: 세션이 묻는 방면에도 시간표 대체, 느린 시간표 API ---
+# --- 리뷰 Important 2: 세션이 묻는 방면에도 시간표 대체 ---
 
 
 async def test_towards_filter_keeps_timetable_group_of_that_direction(
-    client, seoul, timetable_mock, clock
+    client, seoul, sample_timetable, clock
 ):
     """세션은 line·towards로 묻는다. 실시간이 없으면 그 방면 쪽 방향의 시간표 그룹을 준다."""
     clock.set(CITYHALL_TIME.timestamp())
@@ -267,67 +239,6 @@ async def test_towards_filter_keeps_timetable_group_of_that_direction(
     assert [(g["line"], g["direction"], g["source"]) for g in groups] == [
         ("5호선", "하행", "timetable")
     ]
-
-
-async def test_line_filter_applies_before_timetable_fill(client, seoul, timetable_mock, clock):
-    clock.set(CITYHALL_TIME.timestamp())
-    seoul("seoul_realtime_nodata.json")
-    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
-    urls = [str(c.request.url) for c in timetable_mock.calls]
-    assert urls and all("/2524/" in u for u in urls)  # 2호선(0236) 시간표는 묻지 않는다
-
-
-async def test_timetable_failure_is_not_retried_every_request(client, seoul, clock, respx_mock):
-    clock.set(CITYHALL_TIME.timestamp())
-    seoul("seoul_realtime_nodata.json")
-    tt = respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE, name="seoul_timetable").mock(
-        return_value=httpx.Response(500)
-    )
-    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
-    first = tt.call_count
-    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
-    assert first > 0 and tt.call_count == first  # 실패는 잠시 기억해 다시 부르지 않는다
-
-
-async def test_slow_timetable_failure_is_remembered_too(
-    client, seoul, clock, respx_mock, monkeypatch
-):
-    """기다리다 포기한 뒤에 온 실패도 기억한다. 아니면 요청마다 상한(3초)까지 다시 기다린다."""
-    monkeypatch.setattr("app.services.timetable_fill.FILL_BUDGET_SEC", 0.02)
-    clock.set(CITYHALL_TIME.timestamp())
-    seoul("seoul_realtime_nodata.json")
-
-    async def slow_failure(request):
-        await asyncio.sleep(0.1)
-        return httpx.Response(500)
-
-    tt = respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE, name="seoul_timetable").mock(
-        side_effect=slow_failure
-    )
-    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
-    await asyncio.sleep(0.5)  # 포기한 호출(재시도 포함)이 뒤에서 끝난다
-    first = tt.call_count
-    await client.get(ARRIVALS.format("영등포구청"), params={"line": "5호선"})
-    await asyncio.sleep(0.5)  # 새 호출이 있었다면 그것도 끝나야 세어진다
-    assert first > 0 and tt.call_count == first
-
-
-async def test_old_timetable_is_used_while_the_api_keeps_failing(
-    client, seoul, timetable_mock, clock
-):
-    """하루가 지나 다시 받다가 실패하면 받아 둔 것을 쓴다. 실패를 기억하는 동안에도 그대로다."""
-    clock.set(CITYHALL_TIME.timestamp())
-    seoul("seoul_realtime_nodata.json")
-    params = {"line": "5호선"}
-
-    async def sources():
-        body = (await client.get(ARRIVALS.format("영등포구청"), params=params)).json()
-        return {g["source"] for g in body["groups"]}
-
-    assert await sources() == {"timetable"}
-    clock.set(CITYHALL_TIME.timestamp() + 86_500)  # 다음 날(금, 같은 평일 시간표)
-    timetable_mock.mock(return_value=httpx.Response(500))
-    assert [await sources() for _ in range(3)] == [{"timetable"}] * 3
 
 
 async def test_meaningless_destination_is_dropped(client, seoul, respx_mock):
@@ -345,19 +256,19 @@ async def test_meaningless_destination_is_dropped(client, seoul, respx_mock):
     assert groups and all(t["destination"] is None for g in groups for t in g["trains"])
 
 
-async def test_arrivals_fill_uses_measured_group_source(client, seoul, respx_mock, measured_loaded):
+async def test_arrivals_fill_uses_measured_group_source(client, seoul, services, measured_loaded):
     # 실시간이 없는 신분당선 방향은 실측으로 채우고 출처를 measured로 표시한다.
     seoul("seoul_realtime_nodata.json")
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
-    )
+    for direction, dest in (("상행", "신사"), ("하행", "광교")):
+        rows = [("23:59:00", dest, None)]
+        add_departures(services, "강남", "신분당선", direction, rows, source=1)
     body = (await client.get("/v1/stations/강남/arrivals", params={"line": "신분당선"})).json()
     sources = {g["direction"]: g["source"] for g in body["groups"]}
     assert sources == {"상행": "measured", "하행": "measured"}
 
 
 async def test_groups_carry_neighbors_and_train_position(
-    client, seoul, timetable_mock, clock, respx_mock
+    client, seoul, sample_timetable, clock, respx_mock
 ):
     """역 시트의 이전역·현재역·다음역과 열차 위치(수동 검토 2026-11-22)."""
     clock.set(CITYHALL_TIME.timestamp())
@@ -376,12 +287,14 @@ async def test_groups_carry_neighbors_and_train_position(
 
 
 @pytest.mark.parametrize("answer", [httpx.Response(500), quota_exceeded_response()])
-async def test_timetable_answers_while_the_live_api_is_down(client, respx_mock, clock, answer):
+async def test_timetable_answers_while_the_live_api_is_down(
+    client, respx_mock, clock, services, answer
+):
     clock.set(NOW.timestamp())
     respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(return_value=answer)
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=httpx.Response(200, json=timetable_body(["08:02:00", "08:11:00", "08:20:00"]))
-    )
+    for direction in ("상행", "하행"):
+        rows = [(at, "광운대", None) for at in ("08:02:00", "08:11:00", "08:20:00")]
+        add_departures(services, "시청", "1호선", direction, rows)
     r = await client.get(ARRIVALS.format("시청"), params={"line": "1호선"})
     assert r.status_code == 200 and r.json()["groups"]
     for group in r.json()["groups"]:
@@ -389,9 +302,8 @@ async def test_timetable_answers_while_the_live_api_is_down(client, respx_mock, 
         assert [t["remainingSec"] for t in group["trains"]] == [120, 660]
 
 
-async def test_the_live_error_is_told_when_the_timetable_is_down_too(client, respx_mock):
+async def test_the_live_error_is_told_without_a_timetable(client, respx_mock):
     respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(return_value=quota_exceeded_response())
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(return_value=httpx.Response(500))
     r = await client.get(ARRIVALS.format("시청"))
     assert r.status_code == 503 and r.json()["error"]["code"] == "QUOTA_EXCEEDED"
 

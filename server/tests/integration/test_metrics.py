@@ -10,10 +10,7 @@ async def test_metrics_on_fresh_server(client):
     r = await client.get("/v1/metrics", headers=AUTH)
     body = r.json()
     assert r.status_code == 200 and body["cache"] == {"hits": 0, "misses": 0, "hitRate": 0.0}
-    assert list(body["upstream"]) == [
-        "seoulRealtime",
-        "seoulTimetable",
-    ]  # 카카오는 경로 직접 계산(2026-11-18)으로 걷어 냈다
+    assert list(body["upstream"]) == ["seoulRealtime"]
     assert body["upstream"]["seoulRealtime"] == {
         "callsToday": 0,
         "dailyLimit": None,  # 제한 없음
@@ -25,10 +22,10 @@ async def test_metrics_on_fresh_server(client):
 async def test_metrics_reflect_counters(client, services):
     services.metrics.cache_hits, services.metrics.cache_misses = 3, 1
     services.metrics.unmatched_station_names.update({"가나", "다라"})
-    services.quotas["seoulTimetable"].record_call()
+    services.quotas["seoulRealtime"].record_call()
     body = (await client.get("/v1/metrics", headers=AUTH)).json()
     assert body["cache"] == {"hits": 3, "misses": 1, "hitRate": 0.75}
-    assert body["upstream"]["seoulTimetable"]["callsToday"] == 1
+    assert body["upstream"]["seoulRealtime"]["callsToday"] == 1
     assert body["unmatchedStations"] == 2
     assert body["requests"] == {"total": 0, "rateLimited": 0}  # /v1/metrics 자신은 세지 않는다
 

@@ -4,12 +4,14 @@ from datetime import datetime
 import httpx
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
+from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.core.clock import KST
 from app.core.config import Settings
 from app.main import create_app
 from app.services.station_index import StationIndex
-from tests.helpers import FIXTURES_DIR, FakeClock, fixture_response
+from app.services.timetable_fill import directions
+from tests.helpers import FIXTURES_DIR, FakeClock, fixture_response, load_fixture
+from tests.timetable_helpers import add_departures
 
 
 @pytest.fixture(autouse=True)
@@ -33,10 +35,9 @@ def test_settings() -> Settings:
     return Settings(
         _env_file=None,
         seoul_realtime_api_key="TESTSEOULKEY",
-        seoul_openapi_key="TESTOPENAPIKEY",
         metrics_token="TESTMETRICSTOKEN",
         measured_base_url="",
-        official_snapshot_path="",  # 사본은 쓰는 테스트에서만 켠다
+        trips_seed_path="",  # 사본은 쓰는 테스트에서만 켠다
         position_now_lines=[],  # 열차 위치 계산은 쓰는 테스트에서만 켠다
         position_watch_lines=[],
         upstream_retry_delay_sec=0,
@@ -136,11 +137,20 @@ def seoul(respx_mock):
 
 
 @pytest.fixture
-def timetable_mock(respx_mock):
-    """서울시 시간표 요청에 영등포구청 5호선 평일 상행 실제 샘플로 답한다(역·방향 무관)."""
-    return respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE, name="seoul_timetable").mock(
-        return_value=fixture_response("seoul_timetable_yeongdeungpo_weekday_up.json")
-    )
+def sample_timetable(services):
+    """몇 역의 모든 방향에 영등포구청 5호선 평일 상행의 실제 출발(방화행)을 넣는다."""
+    _, body = load_fixture("seoul_timetable_yeongdeungpo_weekday_up.json")
+    rows = [
+        (r["LEFTTIME"], r["SUBWAYENAME"], r["TRAIN_NO"])
+        for r in body["SearchSTNTimeTableByIDService"]["row"]
+        if r["LEFTTIME"] != "00:00:00"
+    ]
+    for station, lines in {
+        "영등포구청": ("2호선", "5호선"), "시청": ("1호선", "2호선"), "까치산": ("2호선", "5호선"),
+    }.items():  # fmt: skip
+        for line in lines:
+            for direction in directions(line):
+                add_departures(services, station, line, direction, rows)
 
 
 @pytest.fixture

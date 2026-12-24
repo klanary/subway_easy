@@ -11,7 +11,6 @@
 - 4호선 총신대입구와 7호선 이수를 한 이름 "총신대입구(이수)"로 부른다. 호선을 보아야 역을 안다.
 """
 
-import json
 import re
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -19,10 +18,10 @@ from urllib.parse import quote
 import httpx
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
+from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.core.clock import KST
 from app.services.trips import TripsData
-from tests.helpers import FIXTURES_DIR, fixture_response
+from tests.timetable_helpers import add_departures
 
 ARRIVALS = "/v1/stations/{}/arrivals"
 NOW = datetime(2026, 11, 22, 11, 30, 0, tzinfo=KST)
@@ -31,13 +30,6 @@ NOW = datetime(2026, 11, 22, 11, 30, 0, tzinfo=KST)
 @pytest.fixture(autouse=True)
 def at_now(clock):
     clock.set(NOW.timestamp())
-
-
-@pytest.fixture(autouse=True)
-def no_timetable(respx_mock):
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
-    )
 
 
 def item(subway_id, updn, dest, statn, msg="3분 후", no="1234", ago=10):
@@ -182,45 +174,14 @@ async def test_sillim_line_trains_are_shown(client, respx_mock):
     assert trains(body, "신림선", "상행") == ["샛강"]
 
 
-def measured_with(services, cells: dict, stations: dict) -> None:
-    """실측 픽스처에 칸과 역 연결을 더해 서버에 넣는다."""
-    from app.services.measured import MeasuredData
-    from ml.publish import server_b1, server_b2
-
-    def load(name: str) -> dict:
-        return json.loads((FIXTURES_DIR / "measured" / name).read_text(encoding="utf-8"))
-
-    b1 = load("b1_small.json")
-    b1["cells"].update(cells)
-    b1["stations"].update(stations)
-    data = MeasuredData.from_artifacts(server_b1(b1), server_b2(load("b2_small.json")))
-    services.measured.replace(data)
-
-
-def measured_run(secs: int, dest: str) -> dict:
-    return {
-        "secs": secs,
-        "train_no": None,
-        "n_days": 3,
-        "dest_name": dest,
-        "express": 0,
-        "first_seen": "2026-11-16",
-        "last_seen": "2026-11-18",
-        "official": False,
-    }
-
-
-async def test_airport_line_fills_only_the_missing_side(client, respx_mock, services):
+async def test_airport_line_fills_only_the_missing_side(
+    client, respx_mock, services, measured_loaded
+):
     # "하행"으로 온 서울행은 실제로 상행이다. 바로잡지 않으면 상행(실측)과 하행(실시간)이
     # 둘 다 서울행을 보여 준다. 빠진 하행만 실측의 인천공항행으로 채워야 한다.
-    measured_with(
-        services,
-        cells={
-            "3|공항철도|0|HD": [measured_run(41_760, "서울")],
-            "3|공항철도|1|HD": [measured_run(41_760, "인천공항2터미널")],
-        },
-        stations={"공항철도|HD": {"station_id": "홍대입구", "name": "홍대입구"}},
-    )
+    for direction, dest in (("상행", "서울"), ("하행", "인천공항2터미널")):
+        rows = [("11:36:00", dest, None)]
+        add_departures(services, "홍대입구", "공항철도", direction, rows, days=(3,), source=1)
     answer(respx_mock, "홍대입구", [item("1065", "하행", "서울", "홍대입구", no="A1")])
     body = (await client.get(ARRIVALS.format("홍대입구"))).json()
     airport = {g["direction"]: g for g in body["groups"] if g["line"] == "공항철도"}
@@ -480,7 +441,7 @@ async def test_waiting_towards_isu_finds_the_line_7_trains(client, respx_mock):
 # 급행으로 시작하는 경로(2026-12-19): 첫 탈 곳의 방면은 다음 "정차역"이라 급행이면 옆 역이 아니다.
 # 실시간 방면은 급행도 옆 역 이름이다. 그래서 운행표의 정차 순서로 그 역을 지나는 열차를 가린다.
 def load_runs(services, line, *runs):
-    """(방향, 정차역들, 운행 수)로 운행표를 만들어 넣는다. 시각은 보지 않으므로 0으로 둔다."""
+    """(방향, 정차역들, 운행 수)로 운행표를 토요일에 넣는다. 지나는 길만 보므로 시각은 0이다."""
     stations = sorted({s for _, stops, _ in runs for s in stops})
     patterns = [
         {
@@ -498,7 +459,7 @@ def load_runs(services, line, *runs):
                 "version": 1,
                 "built_on": "2026-11-21",
                 "stations": stations,
-                "day_types": {"1": patterns},
+                "day_types": {"2": patterns},
             }
         )
     )
@@ -606,14 +567,13 @@ async def test_wait_on_the_loop_does_not_show_trains_going_the_long_way(
     assert await waiting(client, "성수", "2호선", "뚝섬") == []
 
 
-async def test_express_wait_uses_the_measured_timetable(client, respx_mock, services):
+async def test_express_wait_uses_the_measured_timetable(
+    client, respx_mock, services, measured_loaded
+):
     # 실시간이 없는 방향은 실측으로 채운 묶음에서 고른다.
     load_runs(services, "공항철도", ("하행", ["홍대입구", "김포공항", "인천공항2터미널"], 5))
-    measured_with(
-        services,
-        cells={"3|공항철도|1|HD": [measured_run(41_760, "인천공항2터미널")]},
-        stations={"공항철도|HD": {"station_id": "홍대입구", "name": "홍대입구"}},
-    )
+    rows = [("11:36:00", "인천공항2터미널", None)]
+    add_departures(services, "홍대입구", "공항철도", "하행", rows, days=(3,), source=1)
     answer(respx_mock, "홍대입구", [])
     expected = [("하행", ["인천공항2터미널"])]
     assert await waiting(client, "홍대입구", "공항철도", "김포공항") == expected
@@ -651,37 +611,11 @@ def seongsu_runs(services, clock_minutes):
     )
 
 
-def seongsu_timetable(respx_mock, code="0211", tag=2, branch="신설동"):
-    """본선은 3분마다, 지선은 10분마다 떠난다(공식 시간표 모양)."""
-
-    def row(no, minute, dest_code, dest):
-        return {
-            "TRAIN_NO": no,
-            "ARRIVETIME": "00:00:00",
-            "LEFTTIME": f"11:{minute:02}:00",
-            "ORIGINSTATION": code,
-            "DESTSTATION": dest_code,
-            "SUBWAYENAME": dest,
-            "EXPRESS_YN": "G",
-        }
-
-    rows = [row(f"2{m:03}", m, "0211", "성수") for m in range(31, 60, 3)]
-    rows += [row(f"1{m:03}", m, "0245", branch) for m in (35, 45, 55)]
-    body = {
-        "SearchSTNTimeTableByIDService": {
-            "list_total_count": len(rows),
-            "RESULT": {"CODE": "INFO-000", "MESSAGE": "정상"},
-            "row": rows,
-        }
-    }
-
-    def reply(request):
-        if str(request.url).endswith(f"/{code}/3/{tag}/"):
-            return httpx.Response(200, json=body)
-        return fixture_response("seoul_timetable_nodata.json")
-
-    # no_timetable과 같은 주소라 그 가짜 응답을 덮어쓴다
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(side_effect=reply)
+def seongsu_timetable(services, station="성수", direction="외선", branch="신설동"):
+    """본선은 3분마다, 지선은 10분마다 떠난다."""
+    rows = [(f"11:{m}:00", "성수", f"2{m:03}") for m in range(31, 60, 3)]
+    rows += [(f"11:{m}:00", branch, f"1{m:03}") for m in (35, 45, 55)]
+    add_departures(services, station, "2호선", direction, rows, days=(3,))
 
 
 async def test_loop_trains_at_seongsu_are_shown(client, respx_mock):
@@ -703,7 +637,8 @@ async def test_late_trains_that_end_at_seongsu_are_dropped(client, respx_mock, s
     # 막차 무렵에는 성수에서 정말 끝난다. 그 시각 앞뒤로 떠나는 본선 운행이 없으면 끝나는 것이다.
     answer(respx_mock, "성수", LOOP_ROWS)
     seongsu_runs(services, [11 * 60 + 20, 11 * 60 + 50])
-    assert (await client.get(ARRIVALS.format("성수"))).json()["groups"] == []
+    groups = (await client.get(ARRIVALS.format("성수"))).json()["groups"]
+    assert {g["source"] for g in groups} == {"timetable"}  # 실시간 두 대는 없고 11:50 운행만 남는다
 
 
 async def test_loop_trains_stay_when_a_run_leaves_about_then(client, respx_mock, services):
@@ -713,10 +648,12 @@ async def test_loop_trains_stay_when_a_run_leaves_about_then(client, respx_mock,
     assert {g["direction"] for g in body["groups"]} == {"내선", "외선"}
 
 
-async def test_branch_trains_missing_from_realtime_come_from_the_timetable(client, respx_mock):
+async def test_branch_trains_missing_from_realtime_come_from_the_timetable(
+    client, respx_mock, services
+):
     # 신설동행은 실시간에 오지 않는다. 같은 외선의 본선이 실시간에 있어도 따로 채운다.
     answer(respx_mock, "성수", LOOP_ROWS)
-    seongsu_timetable(respx_mock)
+    seongsu_timetable(services)
     body = (await client.get(ARRIVALS.format("성수"))).json()
     (branch,) = [g for g in body["groups"] if g["towards"] == "용답"]
     assert (branch["direction"], branch["source"]) == ("외선", "timetable")
@@ -725,17 +662,17 @@ async def test_branch_trains_missing_from_realtime_come_from_the_timetable(clien
     assert await waiting(client, "성수", "2호선", "용답") == [("외선", ["신설동", "신설동"])]
 
 
-async def test_seongsu_timetable_keeps_mainline_and_branch_apart(client, respx_mock):
+async def test_seongsu_timetable_keeps_mainline_and_branch_apart(client, respx_mock, services):
     # 실시간이 하나도 없을 때: 뚝섬으로 가는 사람에게 신설동행을 보이지 않는다.
     answer(respx_mock, "성수", [])
-    seongsu_timetable(respx_mock)
+    seongsu_timetable(services)
     assert await waiting(client, "성수", "2호선", "뚝섬") == [("외선", ["성수", "성수"])]
     assert await waiting(client, "성수", "2호선", "용답") == [("외선", ["신설동", "신설동"])]
 
 
-async def test_sindorim_branch_is_filled_too(client, respx_mock):
+async def test_sindorim_branch_is_filled_too(client, respx_mock, services):
     answer(respx_mock, "신도림", [toward("1002", "내선", "성수", "신도림", "문래", "2350")])
-    seongsu_timetable(respx_mock, code="0234", tag=1, branch="까치산")
+    seongsu_timetable(services, "신도림", "내선", "까치산")
     assert await waiting(client, "신도림", "2호선", "도림천") == [("내선", ["까치산", "까치산"])]
 
 
@@ -749,20 +686,20 @@ async def leaving_at(client, station, minutes):
     ]
 
 
-async def test_chosen_time_keeps_mainline_and_branch_apart(client, respx_mock):
+async def test_chosen_time_keeps_mainline_and_branch_apart(client, respx_mock, services):
     # 5분 뒤: 본선은 실시간과 시간표가 섞이고, 신설동행은 용답 묶음에만 있다.
     row = toward("1002", "외선", "성수", "성수", "뚝섬", "2375", barvlDt="360")
     answer(respx_mock, "성수", [row])
-    seongsu_timetable(respx_mock)
+    seongsu_timetable(services)
     assert await leaving_at(client, "성수", 5) == [
         ("외선", "뚝섬", "realtime", ["성수"] * 4),
         ("외선", "용답", "timetable", ["신설동"] * 3),
     ]
 
 
-async def test_chosen_time_without_realtime_keeps_them_apart(client, respx_mock):
+async def test_chosen_time_without_realtime_keeps_them_apart(client, respx_mock, services):
     answer(respx_mock, "신도림", [])
-    seongsu_timetable(respx_mock, code="0234", tag=1, branch="까치산")
+    seongsu_timetable(services, "신도림", "내선", "까치산")
     assert await leaving_at(client, "신도림", 1) == [
         ("내선", "문래", "timetable", ["성수"] * 4),
         ("내선", "도림천", "timetable", ["까치산"] * 3),

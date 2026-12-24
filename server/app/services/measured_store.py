@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 
@@ -36,7 +37,13 @@ TRIPS_WARN_DAYS = 3
 
 
 class MeasuredStore:
-    def __init__(self, http: httpx.AsyncClient, base_url: str, clock: Callable[[], float]):
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        base_url: str,
+        clock: Callable[[], float],
+        seed_path: str = "",
+    ):
         self._http = http
         self._base = base_url.rstrip("/")
         self._clock = clock
@@ -45,6 +52,7 @@ class MeasuredStore:
         self._b12_names: tuple[str, str] | None = None
         self._trips: TripsData | None = None
         self._trips_name: str | None = None
+        self._seed_path = seed_path
         self._checked_at: float | None = None
         self.refreshing: asyncio.Task[bool] | None = None
 
@@ -138,7 +146,17 @@ class MeasuredStore:
     def current_trips(self) -> TripsData | None:
         """지금 가진 운행표. `current()`처럼 새로 받을 때가 됐으면 백그라운드 받기를 띄운다."""
         self._maybe_start_refresh()
+        if self._trips is None and self._seed_path:
+            self._load_seed(self._seed_path)
         return self._trips
+
+    def _load_seed(self, path: str) -> None:
+        """저장소에 든 운행표. 받기가 끝나면 새것으로 바뀐다."""
+        self._seed_path = ""  # 읽지 못해도 요청마다 다시 읽지 않는다
+        try:
+            self._trips = _build_trips(Path(path).read_bytes())
+        except (OSError, ValueError, KeyError) as e:
+            logger.warning("운행표 사본을 읽지 못했어요(%s): %s", path, type(e).__name__)
 
     async def _get(self, name: str) -> httpx.Response:
         response = await self._http.get(

@@ -12,6 +12,7 @@ import respx
 
 from app.core.clock import KST
 from app.services.measured_store import MANIFEST_FILE, REFRESH_SEC, MeasuredStore
+from app.services.trips import TripsData
 from ml.publish import server_b1, server_b2
 from tests.helpers import FIXTURES_DIR, FakeClock
 
@@ -28,6 +29,15 @@ def pack(data: dict) -> bytes:
 
 B1_NAME = "measured_timetable-20261118T033000.json.gz"
 B2_NAME = "segment_times-20261118T033000.json.gz"
+
+
+SEED_TRIPS = {
+    "kind": "trips-server",
+    "version": 1,
+    "built_on": "2026-11-01",
+    "stations": [],
+    "day_types": {},
+}
 
 
 def release(
@@ -76,7 +86,7 @@ async def test_refresh_loads_manifest_then_assets(store):
     serve(respx, *release())
     assert await store.refresh() is True
     data = store.current()
-    assert data is not None and data.built_at == "2026-11-18T02:41:00+09:00"
+    assert data is not None and data.as_of.isoformat() == "2026-11-17"
 
 
 @respx.mock
@@ -260,3 +270,27 @@ async def test_failed_refresh_retries_soon_not_after_6h(store, clock):
     store.current_trips()
     await store.refreshing
     assert route.call_count == 2
+
+
+# --- 저장소에 든 운행표: 막 켜진 서버가 첫 내려받기 전에 쓴다 ---
+
+
+async def test_seed_trips_answer_until_the_first_download(clock, tmp_path):
+    seed = tmp_path / "seed.json.gz"
+    seed.write_bytes(pack(SEED_TRIPS))
+    async with httpx.AsyncClient() as http:
+        store = MeasuredStore(http, BASE, clock, str(seed))
+        assert store.current_trips().built_on.isoformat() == "2026-11-01"
+        store.replace_trips(TripsData.from_artifact({**SEED_TRIPS, "built_on": "2026-11-18"}))
+        assert store.current_trips().built_on.isoformat() == "2026-11-18"
+
+
+@pytest.mark.parametrize("body", [None, b"broken"])
+async def test_unreadable_seed_is_only_a_warning(clock, tmp_path, caplog, body):
+    seed = tmp_path / "seed.json.gz"
+    if body is not None:
+        seed.write_bytes(body)
+    async with httpx.AsyncClient() as http:
+        store = MeasuredStore(http, BASE, clock, str(seed))
+        assert store.current_trips() is None and store.current_trips() is None
+    assert len(caplog.records) == 1  # 요청마다 다시 읽지 않는다

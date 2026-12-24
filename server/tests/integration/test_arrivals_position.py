@@ -6,12 +6,10 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE
 from app.core.clock import KST
 from app.main import create_app
 from app.services.measured import MeasuredData
 from app.services.trips import TripsData
-from tests.helpers import fixture_response
 
 NOW = datetime(2026, 11, 3, 8, 0, 0, tzinfo=KST)  # conftest 시계(화요일)
 STAMP = "%Y-%m-%d %H:%M:%S"
@@ -50,13 +48,6 @@ async def pos_client(test_settings, clock):
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as c:
         yield c
-
-
-@pytest.fixture(autouse=True)
-def no_timetable(respx_mock):
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
-    )
 
 
 def arrival(subway="1001", updn="상행", barvl="0", msg="[1]번째 전역 (서울)", no="0145"):

@@ -14,7 +14,5 @@ services:
     envVars:
       - key: SEOUL_REALTIME_API_KEY
         sync: false
-      - key: SEOUL_OPENAPI_KEY
-        sync: false
       - key: METRICS_TOKEN
         sync: false

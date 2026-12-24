@@ -1,17 +1,12 @@
 """실시간에 없는 열차를 시간표에서 찾고, 실시간으로 이미 아는 열차는 뺀다."""
 
-import asyncio
-import logging
 from datetime import datetime
 
-from app.core.errors import UpstreamFailure
 from app.models.schemas import ArrivalGroup, TimetableTrain, Train
 from app.services.branches import BRANCH_STARTS, Branches
 from app.services.normalize import bare_no
 from app.services.station_index import Station, StationIndex
 from app.services.timetable_service import TimetableService
-
-logger = logging.getLogger("app.arrivals")
 
 TRAINS_PER_GROUP = 2
 # 시간표 열차가 실시간·위치 열차와 이만큼 안이면 같은 열차로 보고 뺀다.
@@ -23,7 +18,6 @@ SAME_TRAIN_MAX_SEC = 180
 SAME_TRAIN_HEADWAY_SHARE = 1 / 3
 SAME_NUMBER_SEC = 600  # 번호가 같으면 이만큼 늦거나 일러도 같은 열차다
 BRANCH_LOOKAHEAD = 40  # 본선과 지선이 섞인 시간표에서 이만큼 받아 가른다(지선은 10~20분 간격)
-FILL_BUDGET_SEC = 3.0  # 시간표 대체 전체에 쓰는 시간 상한
 
 
 def directions(line: str) -> tuple[str, str]:
@@ -49,7 +43,7 @@ class TimetableFill:
         self._timetable = timetable
         self._branches = branches
 
-    async def departures(
+    def departures(
         self,
         station: Station,
         line: str,
@@ -60,15 +54,15 @@ class TimetableFill:
     ) -> list[TimetableTrain]:
         """시간표에서 `count`대. 본선과 지선이 섞이는 방향이면 한쪽만 고른다."""
         if not self._branches.splits(station, line, direction):
-            return await self._timetable.trains(station.id, line, direction, after, count)
-        found = await self._timetable.trains(station.id, line, direction, after, BRANCH_LOOKAHEAD)
+            return self._timetable.trains(station.id, line, direction, after, count)
+        found = self._timetable.trains(station.id, line, direction, after, BRANCH_LOOKAHEAD)
         return [
             t
             for t in found
             if self._branches.on_branch(station, line, direction, t.destination) == on_branch
         ][:count]
 
-    async def missing(
+    def missing(
         self,
         groups: list[ArrivalGroup],
         station: Station,
@@ -78,9 +72,6 @@ class TimetableFill:
         """실시간 그룹이 없는 방향은 시간표로, 비서울 노선은 빈 "none" 그룹으로 채운다.
 
         지선이 갈라지는 역(성수·신도림)은 그 방향의 본선과 지선을 따로 보고 따로 채운다.
-
-        시간표는 방향마다 동시에 묻고, 모두 합쳐 FILL_BUDGET_SEC 안에 끝나지 않으면 건너뛴다
-        (서울시 API가 느려도 도착 응답이 늦어지지 않게).
         """
         have = {(g.line, g.direction, self._branches.starts_here(g, station)) for g in groups}
         lines = [x for x in station.lines if only_line is None or x == only_line]
@@ -97,27 +88,8 @@ class TimetableFill:
             for on_branch in self._branches.parts(station, x, d)
             if (x, d, on_branch) not in have
         ]
-        if not wanted:
-            return extra
-        calls = [
-            self.departures(station, x, d, on_branch, now, TRAINS_PER_GROUP)
-            for x, d, on_branch in wanted
-        ]
-        try:
-            results = await asyncio.wait_for(
-                asyncio.gather(*calls, return_exceptions=True), FILL_BUDGET_SEC
-            )
-        except TimeoutError:
-            logger.warning(
-                "시간표 대체가 %s초 안에 끝나지 않아 건너뛰었어요: %s", FILL_BUDGET_SEC, station.id
-            )
-            return extra
-        for (x, d, on_branch), found in zip(wanted, results, strict=True):
-            if isinstance(found, UpstreamFailure):
-                logger.warning("시간표 대체 실패 %s %s: %s", x, d, found.reason)
-                continue
-            if isinstance(found, BaseException):
-                raise found
+        for x, d, on_branch in wanted:
+            found = self.departures(station, x, d, on_branch, now, TRAINS_PER_GROUP)
             trains = [timetable_train(t, now) for t in found]
             if trains:
                 extra.append(

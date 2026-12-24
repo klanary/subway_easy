@@ -1,6 +1,5 @@
 """역 실시간 도착(스펙 6.2, 6.5, 6.7): 서울시 응답을 호선·방향별 다음 열차 2대로 정리한다."""
 
-import asyncio
 import logging
 import re
 from collections.abc import Callable
@@ -21,7 +20,6 @@ from app.services.station_index import Station, StationIndex
 from app.services.timetable_fill import (
     AT_SAME_TRAIN_SEC,
     BRANCH_LOOKAHEAD,
-    FILL_BUDGET_SEC,
     TRAINS_PER_GROUP,
     TimetableFill,
     directions,
@@ -105,7 +103,7 @@ class ArrivalService:
             groups = [g for g in groups if g.line == wanted]
         groups = await self._apply_positions(groups, station)
         # 호선을 거른 뒤에 채운다: 묻지 않은 호선의 시간표는 부르지 않는다.
-        groups += await self._fill.missing(groups, station, wanted, kst_from_epoch(self._clock()))
+        groups += self._fill.missing(groups, station, wanted, kst_from_epoch(self._clock()))
         if towards:
             named = [g for g in groups if self._towards.matches(g, station, towards, wanted)]
             groups = named or self._towards.passing(groups, station, towards)
@@ -113,9 +111,7 @@ class ArrivalService:
         if reach_sec is None:
             groups = [g.model_copy(update={"trains": g.trains[:TRAINS_PER_GROUP]}) for g in groups]
         else:
-            groups = await asyncio.gather(
-                *(self._reach(g, station, towards, now, reach_sec) for g in groups)
-            )
+            groups = [self._reach(g, station, towards, now, reach_sec) for g in groups]
         if failure is not None and not any(g.trains for g in groups):
             raise failure  # 열차가 없는 것처럼 보이지 않게 한다
         groups = [self._with_neighbors(g, station) for g in groups]
@@ -178,7 +174,7 @@ class ArrivalService:
             for d in directions(x):
                 for on_branch in self._branches.parts(station, x, d):
                     trains = picked.get((x, d, on_branch), [])
-                    group = await self._at_group(station, x, d, on_branch, at, now, trains)
+                    group = self._at_group(station, x, d, on_branch, at, now, trains)
                     if group is not None:
                         towards = (
                             BRANCH_STARTS[(station.id, x)] if on_branch else towards_of.get((x, d))
@@ -233,7 +229,7 @@ class ArrivalService:
                 )
                 picked.setdefault(key, []).append((when, _at_train(train, when, "position")))
 
-    async def _at_group(
+    def _at_group(
         self,
         station: Station,
         line: str,
@@ -246,11 +242,8 @@ class ArrivalService:
         chosen = sorted(picked, key=lambda p: p[0])[:AT_TRAINS_PER_GROUP]
         found: list[TimetableTrain] = []
         if len(chosen) < AT_TRAINS_PER_GROUP:
-            try:
-                count = AT_TRAINS_PER_GROUP + len(chosen)
-                found = await self._fill.departures(station, line, direction, on_branch, at, count)
-            except UpstreamFailure as e:
-                logger.warning("시간표 실패 %s %s: %s", line, direction, e)
+            count = AT_TRAINS_PER_GROUP + len(chosen)
+            found = self._fill.departures(station, line, direction, on_branch, at, count)
             for t in self._fill.not_live(found, list(chosen)):
                 chosen.append((t.departs_at, timetable_train(t, now)))
             chosen = sorted(chosen, key=lambda p: p[0])[:AT_TRAINS_PER_GROUP]
@@ -337,7 +330,7 @@ class ArrivalService:
             out.append(group.model_copy(update={"trains": trains}))
         return out
 
-    async def _reach(
+    def _reach(
         self,
         group: ArrivalGroup,
         station: Station,
@@ -359,16 +352,9 @@ class ArrivalService:
             return group.model_copy(update={"trains": head or group.trains[:TRAINS_PER_GROUP]})
         after = now + timedelta(seconds=near[-1] + AT_SAME_TRAIN_SEC if near else 0)
         on_branch = self._branches.starts_here(group, station)
-        try:
-            found = await asyncio.wait_for(
-                self._fill.departures(
-                    station, group.line, group.direction, on_branch, after, BRANCH_LOOKAHEAD
-                ),
-                FILL_BUDGET_SEC,
-            )
-        except (UpstreamFailure, TimeoutError) as e:
-            logger.warning("통학 알림 시간표 실패 %s: %s", station.id, type(e).__name__)
-            return group.model_copy(update={"trains": group.trains})
+        found = self._fill.departures(
+            station, group.line, group.direction, on_branch, after, BRANCH_LOOKAHEAD
+        )
         known = [
             (now + timedelta(seconds=t.remaining_sec), t)
             for t in live

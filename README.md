@@ -126,7 +126,6 @@ flowchart LR
         S["운행표 보관 + RAPTOR 경로 검색<br/>역 검색 · 도착 · 시간표 · 지표"]
     end
     A1 --> S
-    A2 --> S
     S -->|REST /v1/*| M["안드로이드 앱<br/>(android/, Kotlin + Compose)"]
     S --> W["웹 화면 (/)"]
 ```
@@ -145,7 +144,7 @@ flowchart LR
 - **시간표 변경 감지.** 공식 시간표가 없는 노선은 관측이 사흘 이어서 달라졌을 때 알립니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
-- **테스트.** 서버와 수집기 1,062개, 앱 504개(2026-12-24). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
+- **테스트.** 서버와 수집기 1,049개, 앱 504개(2026-12-24). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
 - **작게 나눈 기록.** 구현 작업마다 설계 → 계획 → 테스트 먼저(TDD) → 학습 노트 순으로 남깁니다. → `docs/superpowers/`, `docs/learning/`
 
 **다음 열차를 어디서 채우나** — 방향마다, 앞 단계에 없을 때만 다음 단계로 넘어갑니다. 응답의 `source`가 어느 단계였는지 알려 줍니다.
@@ -196,8 +195,8 @@ stateDiagram-v2
 | `GET /v1/stations/search` | 역 검색(이름·초성) |
 | `GET /v1/stations/nearest` | 좌표에서 가장 가까운 역 |
 | `GET /v1/stations/{id}/arrivals` | 방향별 다음 열차(실시간, 없으면 시간표·실측으로 대체) |
-| `GET /v1/stations/{id}/timetable` | 역 시간표(시각 지정 가능) |
-| `GET /v1/routes` | 역 → (경유역) → 역 경로, 구간마다 후보 열차 포함. 운행표를 받기 전에는 503 |
+| `GET /v1/stations/{id}/timetable` | 역 시간표(시각 지정 가능). 경로 검색과 같은 운행표에서 읽음 |
+| `GET /v1/routes` | 역 → (경유역) → 역 경로, 구간마다 후보 열차 포함 |
 | `GET /v1/metrics` | 지표. `METRICS_TOKEN`을 정해 두고 `X-Metrics-Token` 헤더를 보내야 보임(아니면 404) |
 
 자세한 요청·응답 형식은 서버를 띄운 뒤 `/docs`(FastAPI 자동 문서)나 [설계 스펙](docs/superpowers/specs/2026-11-02-jigeumchulbal-mvp-design.md)을 봅니다.
@@ -215,8 +214,8 @@ cp .env.example .env                              # 키를 채운다(아래)
 .venv/Scripts/python -m uvicorn app.main:app --reload
 ```
 
-- `SEOUL_REALTIME_API_KEY`(실시간 도착)와 `SEOUL_OPENAPI_KEY`(시간표, 일반 인증키)는 [서울 열린데이터광장](https://data.seoul.go.kr)에서 발급합니다. 키 값은 저장소에 넣지 않습니다(`server/.env`는 커밋 대상이 아닙니다).
-- 경로 검색은 서버가 GitHub 릴리스 `measured-timetable`에서 운행표를 받아 둔 뒤에 됩니다(기본 주소는 이 저장소의 릴리스, `MEASURED_BASE_URL`로 바꿈, 비우면 실측을 쓰지 않음).
+- 서버는 `SEOUL_REALTIME_API_KEY`(실시간 도착) 하나만 씁니다. `SEOUL_OPENAPI_KEY`(일반 인증키)는 VM의 시간표 받기와 역 정보 스크립트가 씁니다. 두 키는 [서울 열린데이터광장](https://data.seoul.go.kr)에서 발급합니다. 키 값은 저장소에 넣지 않습니다(`server/.env`는 커밋 대상이 아닙니다).
+- 시간표와 경로 검색은 서버가 GitHub 릴리스 `measured-timetable`에서 받는 운행표로 답합니다. 받기 전에는 저장소에 든 사본(`server/data/trips_seed.json.gz`)을 씁니다(기본 주소는 이 저장소의 릴리스, `MEASURED_BASE_URL`로 바꿈, 비우면 실측을 쓰지 않음).
 
 서버를 띄우면 `http://localhost:8000`에서 열립니다. 에뮬레이터 안의 앱은 PC의 `localhost`를 `10.0.2.2`로 부르므로, `local.properties`의 `server.baseUrl`은 `http://10.0.2.2:8000/`로 둡니다.
 
@@ -280,7 +279,7 @@ subway_easy/
 | 데이터 | 출처 | 쓰는 곳 |
 |---|---|---|
 | 실시간 도착정보 | 서울 열린데이터광장 | 역 화면의 "다음 열차" |
-| 역별 시간표(1~9호선) | 서울 열린데이터광장 | 시간표 대체, 경로 운행표, 변경 감지 |
+| 역별 시간표(1~9호선) | 서울 열린데이터광장 | 운행표 만들기(VM), 변경 감지 |
 | 실시간 열차 위치정보 | 서울 열린데이터광장 | 실측 시간표 만들기(수집기) |
 | 역사마스터, 지하철역 정보 | 서울 열린데이터광장 | 역 기준 데이터(`stations.sqlite`) |
 | 실측 시간표·구간 시간 | 위치 수집으로 직접 만듦 | 시간표가 없는 노선, 경로 계산 |
@@ -299,8 +298,8 @@ subway_easy/
 <summary>배포·운영 메모 (서버를 직접 운영하는 사람용)</summary>
 
 - 서버: https://jigeumchulbal-server.onrender.com (Render 무료 요금제, `render.yaml` 블루프린트, `develop` 브랜치, 2026-11-12). 공개 저장소 주소로 연결해 자동 배포는 꺼져 있다. 새 커밋은 GitHub의 `deploy` 작업(`gh workflow run deploy --ref develop`)으로 올린다. 서버 시험을 통과해야 배포되고, `/health`의 `commit`으로 새 코드가 떴는지 확인한다.
-- 키 2개(`SEOUL_REALTIME_API_KEY`, `SEOUL_OPENAPI_KEY`)는 대시보드 환경 변수에만 있다. 카카오 키는 경로를 직접 계산하면서(2026-11-18) 쓰지 않는다.
-- 경로: VM이 매일 03:30에 올리는 열차 운행표(릴리스 `measured-timetable`의 `trips-…`)로 서버가 RAPTOR 검색을 한다. 운행표를 받기 전에는 경로 요청이 503("경로 정보를 준비 중이에요")이다.
+- 키 `SEOUL_REALTIME_API_KEY`는 대시보드 환경 변수에만 있다. `SEOUL_OPENAPI_KEY`는 시간표를 운행표에서 읽으면서(2026-12-24) 서버가 쓰지 않는다. 카카오 키는 경로를 직접 계산하면서(2026-11-18) 쓰지 않는다.
+- 경로: VM이 매일 03:30에 올리는 열차 운행표(릴리스 `measured-timetable`의 `trips-…`)로 서버가 RAPTOR 검색을 한다. 역 시간표도 같은 운행표에서 읽는다(2026-12-24). 받기 전에는 저장소에 든 사본을 쓰고, 사본도 못 읽으면 경로 요청이 503("경로 정보를 준비 중이에요")이다.
 - 열차 고르기: 경로 응답의 지하철 단계마다 후보 열차(고른 열차 30분 전~2시간 뒤, 최대 40대)가 붙는다. 경로 상세에서 구간마다 [이전]/[다음]·급행/일반을 고르면 앱이 바로 다시 계산한다. 바꾼 구간만 고정하고, 뒤 구간은 앞 열차가 내린 뒤 탈 수 있는 첫 열차로 맞추며, 고정한 구간끼리 어긋나면 경고한다. [지금 출발 알림]은 고른 첫 열차에 맞추고, 놓치면 "고른 열차를 놓쳤어요"로 끝난다. 루틴은 고른 열차를 저장하지 않는다.
 - 실측 시간표: 서버는 `MEASURED_BASE_URL`(기본: 이 저장소 릴리스 `measured-timetable`)에서 VM 결과물을 6시간마다 받는다. 비우면 실측을 쓰지 않는다(2026-11-18).
 - 지표(`/v1/metrics`)는 대시보드 환경 변수 `METRICS_TOKEN`을 정해 두고, 같은 값을 `X-Metrics-Token` 헤더로 보내야 보인다. 정하지 않으면 404다(2026-11-17).

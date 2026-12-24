@@ -7,9 +7,6 @@
 
 - 도착·위치: `scripts/record_replay.py`가 녹화한 서울시 응답.
 - 운행표·실측 결과물: `artifacts.json.xz`(운행표 2026-12-22, B1·B2 2026-12-18). 녹화본이 함께 쓴다.
-- 1~9호선 시간표 API: 녹화가 없어 운행표의 출발로 만든다.
-  1호선에는 빈 응답을 주어 서버가 받아 둔 사본을 쓰게 한다.
-  만든 응답에는 종착역에 닿는 줄이 없고, 6호선 응암 상행의 번호가 실제 응답과 다르다.
 """
 
 import argparse
@@ -18,7 +15,6 @@ import json
 import logging
 import lzma
 import re
-from collections import defaultdict
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -26,14 +22,10 @@ from urllib.parse import unquote
 
 import httpx
 
-from app.clients.seoul_timetable import SERVICE
 from app.core.config import Settings
 from app.main import create_app
 from app.models.schemas import ArrivalsResponse, Train
 from app.services.measured import MeasuredData
-from app.services.station_index import StationIndex
-from app.services.timetable import OFFICIAL_LINES
-from app.services.timetable_service import inout_tag
 from app.services.trips import TripsData
 from tests.helpers import FIXTURES_DIR
 
@@ -42,9 +34,7 @@ ARTIFACTS = "artifacts"
 AT_LATER = timedelta(minutes=30)
 REACH_SEC = 600  # 통학 알림: 역까지 10분
 _REALTIME = re.compile(r"/json/(realtimeStationArrival|realtimePosition)/\d+/\d+/([^/]+)$")
-_TIMETABLE = re.compile(rf"/json/{SERVICE}/\d+/\d+/([^/]+)/(\d)/(\d)/$")
 _NO_TRAINS = {"status": 500, "code": "INFO-200"}
-_NO_TIMETABLE = {"RESULT": {"CODE": "INFO-200"}}
 
 
 def recordings() -> list[str]:
@@ -64,38 +54,11 @@ def _hms(secs: int) -> str:
     return f"{secs // 3600:02d}:{secs // 60 % 60:02d}:{secs % 60:02d}"
 
 
-def _timetable_rows(trips: dict) -> dict[tuple[str, str, int, int], list[dict]]:
-    """(역 id, 호선, 요일 구분, 방향 번호) → 시간표 API 모양의 출발 줄."""
-    out: dict[tuple[str, str, int, int], list[dict]] = defaultdict(list)
-    for day_type, patterns in trips["day_types"].items():
-        for p in patterns:
-            if p["line"] not in OFFICIAL_LINES - {"1호선"}:
-                continue
-            last = p.get("last_board", len(p["stops"]) - 2)
-            for train_no, express, dest, _, _, times in p["trips"]:
-                for pos, stop in enumerate(p["stops"][: last + 1]):
-                    key = (trips["stations"][stop], p["line"], int(day_type))
-                    out[(*key, inout_tag(p["direction"]))].append(
-                        {
-                            "TRAIN_NO": train_no,
-                            "ARRIVETIME": _hms(times[2 * pos]),
-                            "LEFTTIME": _hms(times[2 * pos + 1]),
-                            "SUBWAYENAME": dest,
-                            "EXPRESS_YN": "D" if express else "G",
-                        }
-                    )
-    return out
-
-
 class _Seoul:
     """녹화본으로 답하는 서울시 API. 녹화에 없는 것을 물으면 시험을 멈춘다."""
 
-    def __init__(self, recording: dict, trips: dict, index: StationIndex):
+    def __init__(self, recording: dict):
         self._recording = recording
-        self._rows = _timetable_rows(trips)
-        self._station_of = {
-            index.station_code(s.id, line): (s.id, line) for s in index.all() for line in s.lines
-        }
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.raw_path.decode()
@@ -107,11 +70,6 @@ class _Seoul:
                 rows, field = self._recording["arrivals"][name], "realtimeArrivalList"
             ok = {"errorMessage": {"status": 200, "code": "INFO-000"}, field: rows}
             body = ok if rows else _NO_TRAINS
-        elif found := _TIMETABLE.search(path):
-            station_line = self._station_of[found[1]]
-            rows = self._rows.get((*station_line, int(found[2]), int(found[3])))
-            ok = {SERVICE: {"RESULT": {"CODE": "INFO-000"}, "row": rows}}
-            body = ok if rows else _NO_TIMETABLE
         else:
             raise AssertionError(f"녹화하지 않은 요청: {request.url.host}")
         return httpx.Response(200, json=body)
@@ -140,11 +98,10 @@ async def replay(name: str) -> list[str]:
     settings = Settings(
         _env_file=None,
         seoul_realtime_api_key="TESTSEOULKEY",
-        seoul_openapi_key="TESTOPENAPIKEY",
         measured_base_url="",
         upstream_retry_delay_sec=0,
     )
-    seoul = _Seoul(recording, artifacts["trips"], StationIndex.load(settings.stations_db_path))
+    seoul = _Seoul(recording)
     app = create_app(settings, clock=now.timestamp, transport=httpx.MockTransport(seoul))
     services = app.state.services
     services.measured.replace(MeasuredData.from_artifacts(artifacts["b1"], artifacts["b2"]))

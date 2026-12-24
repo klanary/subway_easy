@@ -5,7 +5,7 @@
 
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
+from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.services.trips import TripsData
 from tests.helpers import fixture_response
 from tests.unit.test_eungam_loop import WEEKDAY, build
@@ -45,9 +45,6 @@ def trips_loaded(services):
 def upstream_defaults(respx_mock):
     respx_mock.get(url__startswith=SEOUL_REALTIME_BASE).mock(
         return_value=fixture_response("seoul_realtime_nodata.json")
-    )
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
     )
 
 

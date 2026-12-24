@@ -9,11 +9,17 @@
   번호를 바꿔 순환으로 들어가므로, 순환 안에서 타는 것은 바뀐 번호(하행)의 운행이 맡는다.
 """
 
+import math
 from array import array
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time, timedelta
+
+from app.core.clock import KST
+from app.models.schemas import TimetableTrain
+from app.services.timetable import service_days, week_tag
 
 KIND, VERSION = "trips-server", 1
 _SOURCES = ("official", "measured")
@@ -105,6 +111,67 @@ class DayTrips:
         """그 정차와 같은 자리에서 탈 수 있는 (패턴 번호, 패턴 안 정차 위치)."""
         return self._by_place.get(self.places[stop], [])
 
+    def departures(
+        self,
+        station_id: str,
+        line: str,
+        direction: str,
+        after: int,
+        count: int,
+        ends_here: Callable[[str], bool],
+    ) -> list[tuple[int, TripMeta]]:
+        """그 역을 `after`초 이후 떠나는 운행 `count`개(출발 초, 운행)."""
+        stop = self._index.get(station_id)
+        if stop is None:
+            return []
+        found: list[tuple[int, TripMeta]] = []
+        for p, pos in self.patterns_at(stop):
+            pattern = self.patterns[p]
+            if (pattern.line, pattern.direction) != (line, direction) or pattern.stops[pos] != stop:
+                continue
+            first = pattern.earliest_trip(pos, after)
+            kept = 0
+            for trip in range(pattern.n_trips if first is None else first, pattern.n_trips):
+                meta = pattern.trip_meta(trip)
+                if pos == len(pattern.stops) - 1:
+                    # 마지막 정차. 행선지가 더 멀면 운행표가 모르는 역으로 떠난다
+                    # (서해선 대곡의 일산행). 공식 시간표의 운행은 끝까지 다 안다.
+                    if meta.source == "official" or meta.dest is None or ends_here(meta.dest):
+                        continue
+                elif pos == pattern.last_board:
+                    meta = self._continues_as(pattern, trip)
+                found.append((pattern.dep(trip, pos), meta))
+                kept += 1
+                if kept == count:
+                    break
+        found.sort(key=lambda x: x[0])
+        return found[:count]
+
+    def _continues_as(self, pattern: Pattern, trip: int) -> TripMeta:
+        """`last_board`에서 번호를 바꿔 이어 가는 운행. 못 찾으면 이 운행 그대로."""
+        leaves = pattern.dep(trip, pattern.last_board + 1)
+        for other in self._next_patterns(pattern):
+            found = other.earliest_trip(0, leaves)
+            if found is not None and other.dep(found, 0) == leaves:
+                return other.trip_meta(found)
+        return pattern.trip_meta(trip)
+
+    def _next_patterns(self, pattern: Pattern) -> list[Pattern]:
+        """`last_board` 다음 정차에서 시작하는 같은 호선의 패턴들(번호를 바꾼 뒤의 길)."""
+        at = self.patterns_at(pattern.stops[pattern.last_board + 1])
+        return [
+            self.patterns[p]
+            for p, first in at
+            if first == 0 and self.patterns[p].line == pattern.line
+        ]
+
+    def stops_ahead(self, pattern: Pattern, pos: int, end: int) -> tuple[int, ...]:
+        """`pos`에서 탄 열차가 앞으로 서는 정차들. 번호를 바꾸는 열차는 `end`로 가는 뒤의 길이다."""
+        rest = pattern.stops[pos + 1 :]
+        if end in rest or not rest or pos != pattern.last_board:
+            return rest
+        return next((o.stops for o in self._next_patterns(pattern) if end in o.stops), rest)
+
     def stop_index(self, station_id: str) -> int | None:
         return self._index.get(station_id)
 
@@ -143,3 +210,48 @@ class TripsData:
 
     def day(self, day_type: int) -> DayTrips:
         return self._days.get(day_type, self._empty)
+
+    def departures(
+        self,
+        station_id: str,
+        line: str,
+        direction: str,
+        after: datetime,
+        count: int,
+        *,
+        ends_here: Callable[[str], bool],
+    ) -> list[TimetableTrain]:
+        """`after` 이후 그 역을 떠나는 열차 `count`대. 모자라면 다음 운행일에서 채운다.
+
+        `ends_here(행선지)`는 그 행선지가 이 역인지 알려 준다.
+        """
+
+        def on(day: date) -> list[TimetableTrain]:
+            start = datetime.combine(day, time(0), tzinfo=KST)
+            secs = math.ceil((after - start).total_seconds())
+            rows = self.day(week_tag(day)).departures(
+                station_id, line, direction, secs, count, ends_here
+            )
+            return [
+                TimetableTrain(
+                    departs_at=start + timedelta(seconds=dep),
+                    destination=meta.dest,
+                    is_express=meta.express,
+                    train_no=meta.train_no,
+                    source=meta.source,
+                )
+                for dep, meta in rows
+            ]
+
+        days = [day for day, _ in service_days(after)]
+        found = [t for day in days for t in on(day)]
+        if len(found) < count and any(self._runs_on(d, station_id, line, direction) for d in days):
+            # 막차가 지난 밤에는 다음 날 첫차가 다음 열차다. 오늘 운행을 하나도 모르면(주말 실측이
+            # 아직 없을 때) 다음 날 첫차를 다음 열차라고 하지 않는다(2026-11-22).
+            found += on(days[-1] + timedelta(days=1))
+        found.sort(key=lambda t: t.departs_at)
+        return found[:count]
+
+    def _runs_on(self, day: date, station_id: str, line: str, direction: str) -> bool:
+        trips = self.day(week_tag(day))
+        return bool(trips.departures(station_id, line, direction, 0, 1, lambda _: False))

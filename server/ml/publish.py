@@ -46,7 +46,6 @@ REBUILD_WEEKDAYS = (2, 6)  # 수·일에 B1·B2를 새로 만든다(운행표는
 DATA_PREFIXES = (B1_PREFIX, B2_PREFIX, TRIPS_PREFIX)
 
 
-_SERVER_STATES = ("suspect", "retraining")  # 서버가 칸을 거르는 데 쓰는 단위 상태
 _HOP_TABLES = ("hops", "hops_day", "hops_hour")
 
 
@@ -55,55 +54,13 @@ def _line_of(key: str) -> str:
 
 
 def server_b1(b1: dict) -> dict:
-    """서버용 B1: 시간표 API가 없는 노선만, 칸은 [초, 열차 번호, 행선지 번호, 급행] 목록.
-
-    1~9호선은 서버가 공식 시간표를 쓰므로 뺀다. 행선지 이름은 `dests`에 한 번만 둔다.
-    Render 무료 서버(512MB)에서 전체 B1을 그대로 올리면 메모리를 넘는다(최종 리뷰 #1).
-    """
-    dests: list[str] = []
-    index: dict[str, int] = {}
-
-    def dest_of(name: str | None) -> int:
-        if not name:
-            return -1
-        if name not in index:
-            index[name] = len(dests)
-            dests.append(name)
-        return index[name]
-
-    # 여러 날을 묶은 노선(신분당선)의 묶음 이름은 실제 열차 번호가 아니므로 보내지 않는다.
-    grouped = {line for line, mode in (b1.get("modes") or {}).items() if mode == "passes"}
-    cells = {
-        key: [
-            [
-                int(e["secs"]),
-                None if _line_of(key) in grouped else e.get("train_no"),
-                dest_of(e.get("dest_name")),
-                1 if e.get("express") else 0,
-            ]
-            for e in entries
-        ]
-        for key, entries in (b1.get("cells") or {}).items()
-        if _line_of(key) not in OFFICIAL_LINES
-    }
+    """서버용 B1: 역 연결과 마지막 자료 날짜만. 시간표는 운행표(`trips`)로 나간다."""
     return {
         "kind": B1_KIND,
         "version": B1_VERSION,
         "as_of": b1["as_of"],
         "built_at": b1.get("built_at"),
-        "modes": {
-            line: m for line, m in (b1.get("modes") or {}).items() if line not in OFFICIAL_LINES
-        },
-        "scopes": {
-            key: scope.get("state")
-            for key, scope in (b1.get("scopes") or {}).items()
-            if _line_of(key) not in OFFICIAL_LINES and scope.get("state") in _SERVER_STATES
-        },
-        # 역 연결은 1~9호선도 보낸다: 서버가 열차 위치로 도착을 계산할 때 구간 시간을 찾는다
-        # (설계 2026-11-22 열차 위치 도착 계산 §4).
         "stations": dict(b1.get("stations") or {}),
-        "dests": dests,
-        "cells": cells,
     }
 
 

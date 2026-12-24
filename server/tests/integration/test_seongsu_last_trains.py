@@ -13,10 +13,10 @@ from urllib.parse import quote
 import httpx
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE, SEOUL_REALTIME_BASE
+from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.core.clock import KST
 from app.services.trips import TripsData
-from tests.helpers import FIXTURES_DIR, fixture_response
+from tests.helpers import FIXTURES_DIR
 
 RECORD = json.loads(
     (FIXTURES_DIR / "seongsu_last_trains_20261223.json").read_text(encoding="utf-8")
@@ -28,9 +28,6 @@ END_HERE = {"6494", "6506", "6508", "6513"}
 
 @pytest.fixture(autouse=True)
 def that_night(respx_mock, services):
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
-    )
     services.measured.replace_trips(TripsData.from_artifact(RECORD["trips"]))
 
 
@@ -45,7 +42,8 @@ async def shown_numbers(services, respx_mock, clock, at: datetime, rows: list[di
     ).mock(return_value=httpx.Response(200, json=body))
     # 요청 수 제한에 걸리지 않게 서비스를 바로 부른다
     answer, _ = await services.arrivals.get_arrivals("성수", "2호선")
-    return {t.train_no for g in answer.groups for t in g.trains}
+    # 빈자리를 채운 시간표 열차는 보지 않는다
+    return {t.train_no for g in answer.groups for t in g.trains if t.basis != "timetable"}
 
 
 async def test_last_trains_stay_until_they_leave(services, respx_mock, clock):

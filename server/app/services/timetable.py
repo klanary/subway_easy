@@ -1,11 +1,10 @@
-"""서울시 시간표 해석(재설계 스펙 5.2). 외부 호출 없는 순수 함수만 둔다."""
+"""운행일·요일 구분과 서울시 시간표 줄의 규칙. 외부 호출 없는 순수 함수만 둔다."""
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 import holidays
 
 from app.core.clock import KST
-from app.models.schemas import TimetableTrain
 
 WEEKDAY, SATURDAY, HOLIDAY = 1, 2, 3
 # 자정 넘어 다니는 열차("24:30:00")는 전날 시간표에 있다. 이 시각 전에는 전날 시간표도 본다.
@@ -58,49 +57,3 @@ def service_days(at: datetime) -> list[tuple[date, int]]:
         yesterday = today - timedelta(days=1)
         days.insert(0, (yesterday, week_tag(yesterday)))
     return days
-
-
-def parse_hms(value: str, service_day: date) -> datetime | None:
-    """ "HH:MM:SS"를 그 운행일의 한국 시각으로. 24시를 넘으면 다음 날이다. 형식이 틀리면 None."""
-    try:
-        h, m, s = (int(x) for x in value.split(":"))
-    except (AttributeError, ValueError):
-        return None
-    if not (0 <= h < 48 and 0 <= m < 60 and 0 <= s < 60):
-        return None
-    start = datetime.combine(service_day, time(0, 0), tzinfo=KST)
-    return start + timedelta(hours=h, minutes=m, seconds=s)
-
-
-def departures(
-    rows: list[dict],
-    station_cd: str,
-    service_day: date,
-    after: datetime,
-    count: int,
-    *,
-    line: str,
-) -> list[TimetableTrain]:
-    """`after` 이후 그 역을 떠나는 열차 `count`대. 그 역에서 끝나는 열차는 뺀다.
-
-    2호선 성수에서 떠나는 열차는 한 바퀴를 돌아 성수에서 끝난다. 출발역도 이 역이면 빼지 않는다.
-    """
-    trains: list[TimetableTrain] = []
-    for row in rows:
-        left = row.get("LEFTTIME") or ""
-        ends_here = row.get("DESTSTATION") == station_cd and row.get("ORIGINSTATION") != station_cd
-        if ends_here or left == "00:00:00" or is_stray_row(station_cd, row):
-            continue
-        departs_at = parse_hms(left, service_day)
-        if departs_at is None or departs_at < after:
-            continue
-        trains.append(
-            TimetableTrain(
-                departs_at=departs_at,
-                destination=row.get("SUBWAYENAME") or None,
-                is_express=is_express_row(line, row),
-                train_no=row.get("TRAIN_NO") or None,
-            )
-        )
-    trains.sort(key=lambda t: t.departs_at)
-    return trains[:count]

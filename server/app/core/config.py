@@ -10,12 +10,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     seoul_realtime_api_key: str = ""
-    seoul_openapi_key: str = ""  # 일반 인증키(시간표)
 
     # 0 = 제한 없음. 서울시 키는 2026-11-15부터 한도가 없다(호출 수는 그래도 센다).
     # 음수는 오타로 보고 받지 않는다(서버가 뜨지 않음).
     seoul_realtime_daily_limit: NonNegativeInt = 0
-    seoul_timetable_daily_limit: NonNegativeInt = 0
 
     # VM 실측 결과물(GitHub 릴리스)을 받는 주소. 비우면 실측을 쓰지 않는다(설계 2026-11-17).
     measured_base_url: str = (
@@ -28,8 +26,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 60
     mock_upstream: bool = False
     stations_db_path: str = "data/stations.sqlite"
-    # 서울시가 빈 응답을 줄 때 쓰는 공식 시간표 사본(1호선, 2026-11-22)
-    official_snapshot_path: str = "data/official_snapshot.json.gz"
+    # 운행표를 아직 받지 못했을 때(막 켜졌거나 GitHub 장애) 쓰는 사본. 비우면 쓰지 않는다.
+    trips_seed_path: str = "data/trips_seed.json.gz"
     # 열차 위치로 도착을 계산하는 노선(설계 2026-11-22). 되돌려 보기에서 이긴 노선만 넣는다.
     # [지금]: barvlDt가 0인 열차를 위치로 계산. 2026-11-22 되돌려 보기(시험 3일)의 제안 그대로
     # (docs/ml/2026-11-22-position-eval.md).

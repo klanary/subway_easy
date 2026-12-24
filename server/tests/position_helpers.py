@@ -74,17 +74,3 @@ def position_row(no="0145", station="서울", ago=10):
         "statnNm": station, "trainNo": no, "updnLine": "0", "trainSttus": "1", "directAt": "0",
         "statnTnm": "광운대", "recptnDt": (NOW - timedelta(seconds=ago)).strftime(STAMP),
     }  # fmt: skip
-
-
-def timetable_body(times: list[str]) -> dict:
-    """시청 1호선 상행 공식 시간표 응답(서울시 형식). times는 "HH:MM:SS" 출발 시각."""
-    rows = [
-        {"TRAIN_NO": f"K{i}", "ARRIVETIME": t, "LEFTTIME": t, "DESTSTATION": "1907",
-         "SUBWAYENAME": "광운대", "EXPRESS_YN": "G"}
-        for i, t in enumerate(times)
-    ]  # fmt: skip
-    return {
-        "SearchSTNTimeTableByIDService": {
-            "list_total_count": len(rows), "RESULT": {"CODE": "INFO-000"}, "row": rows,
-        }
-    }  # fmt: skip

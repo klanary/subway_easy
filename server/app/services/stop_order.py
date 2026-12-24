@@ -29,7 +29,7 @@ def goes_via(
             pattern = day.patterns[p]
             if (pattern.line, pattern.direction) != (line, direction):
                 continue
-            rest = pattern.stops[pos + 1 :]
+            rest = day.stops_ahead(pattern, pos, end)
             if end not in rest:
                 continue
             total += pattern.n_trips

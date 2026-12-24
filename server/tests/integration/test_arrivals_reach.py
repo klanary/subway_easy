@@ -7,24 +7,19 @@
 import httpx
 import pytest
 
-from app.clients.endpoints import SEOUL_OPENAPI_BASE
 from app.services.trips import TripsData
-from tests.helpers import fixture_response
-from tests.position_helpers import answer_arrivals, arrival, timetable_body
+from tests.position_helpers import answer_arrivals, arrival
+from tests.timetable_helpers import add_departures
 
 URL = "/v1/stations/{}/arrivals"
 CITY_HALL = {"line": "1호선", "towards": "종각"}
 
 
-def timetable(respx_mock, times, dests=("광운대",)):
+def timetable(services, times, dests=("광운대",), station="시청", line="1호선"):
     """시간표 열차들. 행선지는 `dests`를 차례로 되풀이한다."""
-    body = timetable_body(times)
-    rows = body["SearchSTNTimeTableByIDService"]["row"]
-    for i, row in enumerate(rows):
-        row["SUBWAYENAME"] = dests[i % len(dests)]
-    return respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=httpx.Response(200, json=body)
-    )
+    rows = [(t, dests[i % len(dests)], f"K{i}") for i, t in enumerate(times)]
+    for direction in ("상행", "하행"):
+        add_departures(services, station, line, direction, rows)
 
 
 def live(sec, no):
@@ -37,61 +32,54 @@ def seconds(body):
     return [(t["remainingSec"], t["basis"]) for t in body["groups"][0]["trains"]]
 
 
-async def test_timetable_continues_until_a_train_can_be_caught(client, respx_mock):
+async def test_timetable_continues_until_a_train_can_be_caught(client, respx_mock, services):
     answer_arrivals(respx_mock, [live(125, "0101"), live(305, "0103")])
     # 08:05:30은 5분 뒤 오는 실시간 열차와 같은 열차다
-    timetable(respx_mock, ["08:02:00", "08:05:30", "08:08:00", "08:11:00", "08:14:00"])
+    timetable(services, ["08:02:00", "08:05:30", "08:08:00", "08:11:00", "08:14:00"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert seconds(r.json()) == [
         (120, "realtime"), (300, "realtime"), (480, "timetable"), (660, "timetable"),
     ]  # fmt: skip
 
 
-async def test_live_trains_are_enough_when_one_can_be_caught(client, respx_mock):
+async def test_live_trains_are_enough_when_one_can_be_caught(client, respx_mock, services):
     answer_arrivals(respx_mock, [live(125, "0101"), live(705, "0103")])
-    timetable(respx_mock, ["08:05:00", "08:15:00"])
+    timetable(services, ["08:05:00", "08:15:00"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert seconds(r.json()) == [(120, "realtime"), (700, "realtime")]
 
 
-async def test_a_third_live_train_is_kept_in_order(client, respx_mock):
+async def test_a_third_live_train_is_kept_in_order(client, respx_mock, services):
     answer_arrivals(respx_mock, [live(125, "0101"), live(305, "0103"), live(665, "0105")])
-    timetable(respx_mock, ["08:08:00", "08:11:30", "08:14:00"])
+    timetable(services, ["08:08:00", "08:11:30", "08:14:00"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert seconds(r.json()) == [
         (120, "realtime"), (300, "realtime"), (480, "timetable"), (660, "realtime"),
     ]  # fmt: skip
 
 
-async def test_without_reach_there_are_still_two_trains(client, respx_mock):
+async def test_without_reach_there_are_still_two_trains(client, respx_mock, services):
     answer_arrivals(respx_mock, [live(125, "0101"), live(305, "0103"), live(665, "0105")])
-    timetable(respx_mock, ["08:08:00", "08:11:00"])
+    timetable(services, ["08:08:00", "08:11:00"])
     r = await client.get(URL.format("시청"), params=CITY_HALL)
     assert seconds(r.json()) == [(120, "realtime"), (300, "realtime")]
 
 
-async def test_direction_without_live_trains_reaches_too(client, respx_mock):
+async def test_direction_without_live_trains_reaches_too(client, respx_mock, services):
     answer_arrivals(respx_mock, [])
-    timetable(respx_mock, ["08:02:00", "08:05:00", "08:08:00", "08:11:00", "08:14:00"])
+    timetable(services, ["08:02:00", "08:05:00", "08:08:00", "08:11:00", "08:14:00"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert seconds(r.json()) == [(s, "timetable") for s in (120, 300, 480, 660)]
 
 
-async def test_timetable_answers_while_the_live_api_is_down(client, respx_mock):
+async def test_timetable_answers_while_the_live_api_is_down(client, respx_mock, services):
     respx_mock.get(url__regex=r".*/realtimeStationArrival/.*").mock(
         return_value=httpx.Response(503)
     )
-    timetable(respx_mock, ["08:02:00", "08:11:00"])
+    timetable(services, ["08:02:00", "08:11:00"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert r.status_code == 200
     assert seconds(r.json()) == [(120, "timetable"), (660, "timetable")]
-
-
-async def test_broken_timetable_keeps_the_live_trains(client, respx_mock):
-    answer_arrivals(respx_mock, [live(125, "0101"), live(305, "0103")])
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(return_value=httpx.Response(503))
-    r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
-    assert seconds(r.json()) == [(120, "realtime"), (300, "realtime")]
 
 
 @pytest.mark.parametrize("live_rows", [True, False])
@@ -117,7 +105,7 @@ async def test_only_trains_of_the_waited_branch_are_added(client, services, resp
     }  # fmt: skip
     answer_arrivals(respx_mock, [row] if live_rows else [])
     times = [f"08:{m:02d}:00" for m in range(2, 20, 3)]  # 08:02 마천, 08:05 하남, 08:08 마천 …
-    timetable(respx_mock, times, dests=("마천", "하남검단산"))
+    timetable(services, times, ("마천", "하남검단산"), "강동", "5호선")
     params = {"line": "5호선", "towards": "둔촌동", "reachSec": 600}
     body = (await client.get(URL.format("강동"), params=params)).json()
     assert [t["destination"] for t in body["groups"][0]["trains"]] == ["마천"] * 3
@@ -126,52 +114,46 @@ async def test_only_trains_of_the_waited_branch_are_added(client, services, resp
 
 @pytest.mark.parametrize("value", ["-1", "abc", "99999"])
 async def test_bad_reach_is_rejected(client, respx_mock, value):
-    respx_mock.get(url__startswith=SEOUL_OPENAPI_BASE).mock(
-        return_value=fixture_response("seoul_timetable_nodata.json")
-    )
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": value})
     assert r.status_code == 400
 
 
-async def test_lines_without_live_data_stay_empty(client, respx_mock):
+async def test_lines_without_live_data_stay_empty(client, respx_mock, services):
     # 방면 없이 물으면 비서울 노선(인천1호선)의 빈 묶음도 함께 온다
     answer_arrivals(respx_mock, [])
-    timetable(respx_mock, ["08:11:00"])
+    timetable(services, ["08:11:00"])
     r = await client.get(URL.format("계양"), params={"reachSec": 600})
     assert r.status_code == 200
     assert [g["trains"] for g in r.json()["groups"] if g["source"] == "none"] == [[]]
 
 
-async def test_a_train_running_a_little_early_is_not_shown_twice(client, respx_mock):
+async def test_a_train_running_a_little_early_is_not_shown_twice(client, respx_mock, services):
     # 2026-12-23 정자: 위치로는 0초, 시간표로는 107초 뒤인 광교행. 배차가 10분이면 같은 열차다.
     answer_arrivals(respx_mock, [live(125, "0101")])
-    timetable(respx_mock, ["08:03:47", "08:13:47", "08:23:47"])
+    timetable(services, ["08:03:47", "08:13:47", "08:23:47"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert seconds(r.json()) == [(120, "realtime"), (827, "timetable")]
 
 
-async def test_a_close_follower_is_kept_when_trains_run_often(client, respx_mock):
+async def test_a_close_follower_is_kept_when_trains_run_often(client, respx_mock, services):
     # 배차 2분에서 107초 뒤 열차는 다음 열차다
     answer_arrivals(respx_mock, [live(125, "0101")])
-    timetable(respx_mock, ["08:03:47", "08:05:47", "08:07:47"])
+    timetable(services, ["08:03:47", "08:05:47", "08:07:47"])
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 300})
     assert seconds(r.json()) == [(120, "realtime"), (227, "timetable"), (347, "timetable")]
 
 
-async def test_a_train_to_elsewhere_is_never_the_same_train(client, respx_mock):
+async def test_a_train_to_elsewhere_is_never_the_same_train(client, respx_mock, services):
     answer_arrivals(respx_mock, [live(125, "0101")])
-    timetable(respx_mock, ["08:03:47", "08:13:47"], dests=("의정부", "광운대"))
+    timetable(services, ["08:03:47", "08:13:47"], dests=("의정부", "광운대"))
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert [s for s, _ in seconds(r.json())] == [120, 227, 827]
 
 
-async def test_a_late_train_is_matched_by_its_number(client, respx_mock):
+async def test_a_late_train_is_matched_by_its_number(client, respx_mock, services):
     # 세 번째 열차 0105가 4분 늦는다. 시간표의 08:07 열차가 바로 그 열차다.
     answer_arrivals(respx_mock, [live(125, "0101"), live(245, "0103"), live(665, "0105")])
-    route = timetable(respx_mock, ["08:07:00", "08:17:00"])
-    body = route.return_value.json()
-    for row, no in zip(body["SearchSTNTimeTableByIDService"]["row"], ("0105", "0107"), strict=True):
-        row["TRAIN_NO"] = no
-    route.mock(return_value=httpx.Response(200, json=body))
+    rows = [("08:07:00", "광운대", "0105"), ("08:17:00", "광운대", "0107")]
+    add_departures(services, "시청", "1호선", "상행", rows)
     r = await client.get(URL.format("시청"), params=CITY_HALL | {"reachSec": 600})
     assert seconds(r.json()) == [(120, "realtime"), (240, "realtime"), (660, "realtime")]

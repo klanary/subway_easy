@@ -54,11 +54,8 @@ def test_snapshot(late_clock):
     assert g.snapshot() == {"callsToday": 1, "dailyLimit": 1000, "errorsToday": 0}
 
 
-def test_app_has_guards_in_spec_order_with_settings_limits(services):
-    assert list(services.quotas) == [
-        "seoulRealtime",
-        "seoulTimetable",
-    ]
+def test_app_guards_only_the_live_api(services):
+    assert list(services.quotas) == ["seoulRealtime"]  # 시간표는 운행표에서 읽는다
 
 
 def test_zero_limit_means_no_limit_but_still_counts(late_clock):

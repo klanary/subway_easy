@@ -3,7 +3,8 @@
 운행 이름(`14-07`)은 날마다 다르고, 실제 열차도 날마다 1~3분씩 다르게 다닌다. 열차 번호로는
 묶을 수 없고, 역마다 2분 칸으로 묶으면 운행이 실제보다 1.5배로 불어난다. 그래서 운행마다
 기준 시각을 구하고, 운행 수가 가장 보통인 날을 뼈대로 다른 날의 운행을 240초 안에서 가장
-가까운 묶음에 붙인다. 같은 값이 겹치면 역 번호, 날짜, 운행 이름 순으로 고른다.
+가까운 묶음에 붙인다. 그래도 날마다 둘 중 하나만 다닌 이웃 묶음이 남으면 한 대로 줄인다
+(2026-12-24 정자, 오지 않는 10:06 열차). 같은 값이 겹치면 역 번호, 날짜, 운행 이름 순으로 고른다.
 
 `ml.b1`이 이 모듈을 부르므로 여기서는 `ml.b1`을 실행 중에 불러오지 않는다.
 """
@@ -68,7 +69,7 @@ def group_passes(
         stations, dest_name = _shape(members, runs)
         kept.append(PassGroup(base, tuple(days), dest_name, stations))
     kept.sort(key=lambda g: g.base)
-    return _drop_lonely(kept)
+    return _drop_lonely(_drop_alternates(kept))
 
 
 def _runs(points: Sequence["Departure"]) -> dict[RunKey, dict[str, "Departure"]]:
@@ -152,6 +153,33 @@ def _shape(
 
 def _common_dest(stops: dict[str, "Departure"]) -> str | None:
     return Counter(p.dest_name for p in stops.values()).most_common(1)[0][0]
+
+
+def _drop_alternates(groups: list[PassGroup]) -> list[PassGroup]:
+    """날마다 둘 가운데 하나만 다닌 이웃 묶음은 한 대로 본다.
+
+    240초 안의 이웃인데, 둘 중 하나라도 다닌 날의 절반도 함께 다니지 않았으면 많이 보인 쪽만
+    (같으면 최근에 보인 쪽만) 남긴다. 뒤에 생긴 묶음의 첫날부터 센다. 가장 덜 겹친 쌍부터 뺀다.
+    """
+    kept = list(groups)
+    while True:
+        pairs = [
+            (_shared_days(a, b), i)
+            for i, (a, b) in enumerate(zip(kept, kept[1:], strict=False))
+            if b.base - a.base <= SAME_RUN_SEC
+        ]
+        share, i = min(pairs, default=(1.0, 0))
+        if share >= 0.5:
+            return kept
+        weaker = min((i, i + 1), key=lambda j: (len(kept[j].days), kept[j].days[-1]))
+        del kept[weaker]
+
+
+def _shared_days(a: PassGroup, b: PassGroup) -> float:
+    """뒤에 생긴 묶음의 첫날부터, 하나라도 다닌 날 가운데 둘 다 다닌 날의 비율."""
+    since = max(a.days[0], b.days[0])
+    first, second = ({day for day in g.days if day >= since} for g in (a, b))
+    return len(first & second) / len(first | second)
 
 
 def _drop_lonely(groups: list[PassGroup]) -> list[PassGroup]:

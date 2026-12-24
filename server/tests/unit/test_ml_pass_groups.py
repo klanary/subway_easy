@@ -146,3 +146,38 @@ def test_input_order_does_not_matter():
     random.Random(3).shuffle(shuffled)
     assert len(group(points)) == 3
     assert group(shuffled) == group(points)
+
+
+def test_close_runs_that_rarely_share_a_day_are_one_train():
+    """날마다 두 시각 가운데 하나로 다닌 열차를 두 대로 만들지 않는다.
+
+    2026-12-24 정자 하행: 10:04(어떤 날)와 10:06(다른 날)이 함께 시간표에 들어가, 오지 않는
+    10:06 열차가 보였다.
+    """
+    days = weekdays(9)
+    early = daily([days[0], *days[1::2]], H8, prefix="a")
+    late = daily([days[0], *days[2::2]], H8 + 150, prefix="b")
+    [g] = group(early + late)
+    assert g.base == H8 + 150  # 보인 날 수가 같으면 최근에 보인 쪽
+
+
+def test_the_train_seen_on_more_days_stays():
+    days = weekdays(9)
+    early = daily([days[0], *days[3:]], H8, prefix="a")
+    late = daily(days[:5], H8 + 150, prefix="b")
+    [g] = group(early + late)
+    assert g.base == H8
+
+
+def test_a_train_added_later_is_judged_from_its_first_day():
+    """새로 생긴 열차는 생긴 뒤의 날만 견준다."""
+    days = weekdays(9)
+    points = daily(days, H8, prefix="a") + daily(days[6:], H8 + 150, prefix="b")
+    assert [g.base for g in group(points)] == [H8, H8 + 150]
+
+
+def test_close_trains_that_run_together_both_stay():
+    """배차가 짧아도 같은 날 함께 다니는 두 열차는 그대로 둔다. 하루 빠진 날이 있어도 같다."""
+    days = weekdays(8)
+    points = daily(days, H8, prefix="a") + daily(days[1:], H8 + 120, prefix="b")
+    assert [g.base for g in group(points)] == [H8, H8 + 120]

@@ -20,10 +20,21 @@ from app.services.position_service import TrainPosition
 from app.services.timetable import week_tag
 from app.services.trips import DayTrips, TripsData
 
-# 위치 행의 지금 역에 도착하는(했던) 시각 = seen_at + LEAD_SEC[상태].
-# 출발(2)은 0이다: 위치 API가 이동 중인 열차를 다음 역 "출발"로 먼저 잡는 순서 뒤틀림이 있어
-# (11-20 2호선 1.4%), 정차분을 빼면 시각이 앞당겨졌다가 다음 갱신에 뒤로 튄다.
-LEAD_SEC: dict[int, int] = {0: 20, 1: 0, 2: 0, 3: 90}
+# 위치 행의 지금 역에 도착하는(했던) 시각 = seen_at + lead_sec(호선, 상태).
+# 구간 시간은 도착 → 다음 도착이라 정차가 들어 있다. 그래서 이미 떠난(2) 열차는 서 있던 만큼
+# 앞당긴다. 2026-12-22·23 전 노선 되돌려 보기: 빼지 않으면 다음 역 예상이 노선에 따라 43~91초
+# 늦고, 빼면 오차의 중앙값이 3초 안이다. 이동 중인 열차가 다음 역 "출발"로 먼저 잡히는 일은
+# 0.2% 아래였다.
+_ENTERING_SEC = 20  # 진입(0) → 도착
+_DWELL_SEC = 60  # 출발이 기록되지 않아 정차를 모르는 노선
+# 호선별 정차 시간의 중앙값(2026-12-22·23 수집 기록)
+_DWELL_BY_LINE: dict[str, int] = {
+    "1호선": 77, "2호선": 76, "3호선": 65, "4호선": 71, "5호선": 61, "6호선": 62, "7호선": 62,
+    "8호선": 59, "9호선": 72, "GTX-A": 70, "공항철도": 54, "신림선": 43, "신분당선": 90,
+    "우이신설선": 45,
+}  # fmt: skip
+_LEFT_PREVIOUS_SEC = 60  # 전역출발(3) → 도착. 5·6호선에만 온다(5호선 중앙값 58초)
+_LEFT_PREVIOUS_BY_LINE: dict[str, int] = {"6호선": 40}
 _SERVICE_DAY_START_HOUR = 1  # 01시 전은 전날 운행
 
 
@@ -31,6 +42,17 @@ def _same_name(a: str | None, b: str | None) -> bool:
     if not a or not b:
         return False
     return normalize_station_name(a).id == normalize_station_name(b).id
+
+
+def lead_sec(line: str, status: int) -> int:
+    """위치가 찍힌 때부터 그 역 도착까지 남은 초. 이미 떠난 열차는 음수다."""
+    if status == 0:
+        return _ENTERING_SEC
+    if status == 2:
+        return -_DWELL_BY_LINE.get(line, _DWELL_SEC)
+    if status == 3:
+        return _LEFT_PREVIOUS_BY_LINE.get(line, _LEFT_PREVIOUS_SEC)
+    return 0
 
 
 def day_type_at(now: datetime) -> int:
@@ -120,7 +142,7 @@ def estimate_arrival(
     """이 열차가 `target_id`에 도착할 시각. 계산할 수 없으면 None."""
     if _same_name(pos.dest_name, target_id):
         return None  # 이 역에서 끝나는 열차는 탈 수 없다
-    at_current = pos.seen_at + timedelta(seconds=LEAD_SEC.get(pos.status, 0))
+    at_current = pos.seen_at + timedelta(seconds=lead_sec(pos.line, pos.status))
     if pos.station_id == target_id:
         if pos.status == 2:
             return None  # 이미 떠났다

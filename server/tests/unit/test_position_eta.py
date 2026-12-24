@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from app.core.clock import KST
 from app.services.measured import MeasuredData
-from app.services.position_eta import estimate_arrival
+from app.services.position_eta import estimate_arrival, lead_sec
 from app.services.position_service import TrainPosition
 from app.services.trips import TripsData
 
@@ -65,8 +65,28 @@ def test_sums_hops_from_current_station():
 
 def test_status_leads():
     assert eta(pos(status=0), "C") == T + timedelta(seconds=20 + 190)
-    assert eta(pos(status=3), "C") == T + timedelta(seconds=90 + 190)
-    assert eta(pos(status=2), "C") == T + timedelta(seconds=190)
+    assert eta(pos(status=3), "C") == T + timedelta(seconds=60 + 190)
+
+
+def test_departed_train_does_not_count_the_stop_again():
+    """구간 시간은 도착 → 다음 도착이라 정차가 들어 있다. 떠난 열차에는 정차를 빼야 한다.
+
+    2026-12-24 정자: 앞 역을 떠난 신분당선 열차가 2분 늦게 보여, 믿으면 놓칠 뻔했다.
+    """
+    assert eta(pos(status=2), "C") == T + timedelta(seconds=190 - 76)  # 2호선 정차 76초
+
+
+def test_leaving_a_station_does_not_move_the_estimate():
+    """도착했을 때의 예상과, 보통만큼 서 있다가 떠난 뒤의 예상이 같다."""
+    left = T + timedelta(seconds=76)
+    assert eta(pos(status=2, seen=left), "C", now=left) == eta(pos(status=1), "C")
+
+
+def test_status_leads_follow_the_line():
+    assert lead_sec("신분당선", 2) == -90
+    assert lead_sec("신림선", 2) == -43
+    assert lead_sec("6호선", 3) == 40
+    assert lead_sec("모르는 노선", 2) == -60
 
 
 def test_train_at_target():

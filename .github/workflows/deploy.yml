@@ -1,0 +1,35 @@
+# Render에 서버를 배포한다. 손으로 시작할 때만 돌고(Actions 탭 또는 `gh workflow run deploy --ref develop`),
+# 서버 시험을 통과한 그 커밋을 올린 뒤 새 코드가 실제로 떴는지 확인한다.
+# RENDER_DEPLOY_HOOK은 Render의 Settings > Deploy Hook 주소다. 저장소 비밀 값에만 둔다.
+name: deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.ref == 'refs/heads/develop' # Render는 develop을 배포한다
+    uses: ./.github/workflows/server.yml
+  render:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: render
+    steps:
+      - name: 배포 시작
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          test -n "$HOOK" || { echo "RENDER_DEPLOY_HOOK 비밀 값이 없습니다."; exit 1; }
+          curl -sS --fail -o /dev/null -X POST "${HOOK}&ref=${GITHUB_SHA}"
+      - name: 새 코드가 뜰 때까지 기다리기
+        run: |
+          for _ in $(seq 60); do
+            if curl -s -m 60 https://jigeumchulbal-server.onrender.com/health | grep -q "$GITHUB_SHA"; then
+              echo "배포됨: $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "20분 안에 새 코드가 뜨지 않았습니다. Render의 Events를 보세요."
+          exit 1

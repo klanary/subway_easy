@@ -1,7 +1,7 @@
 # 지금출발
 
-![server](https://github.com/klanary/subway_easy/actions/workflows/server.yml/badge.svg)
-![android](https://github.com/klanary/subway_easy/actions/workflows/android.yml/badge.svg)
+![server](https://github.com/klanary/subway_easy/actions/workflows/server.yml/badge.svg?branch=develop)
+![android](https://github.com/klanary/subway_easy/actions/workflows/android.yml/badge.svg?branch=develop)
 
 **"지금 출발하면 어느 열차를 탈 수 있지?"에 바로 답하는 서울 지하철 앱.**
 
@@ -214,7 +214,7 @@ cd server
 python -m venv .venv
 .venv/Scripts/python -m pip install -c requirements.txt -e ".[dev]"   # macOS·Linux는 .venv/bin/python
 cp .env.example .env                              # 키를 채운다(아래)
-.venv/Scripts/python -m pytest -q                 # 테스트: 키 없이 돈다(기록한 응답 사용)
+.venv/Scripts/python -m pytest -q -n auto         # 테스트: 키 없이 돈다(기록한 응답 사용)
 .venv/Scripts/python -m uvicorn app.main:app --reload
 ```
 
@@ -277,7 +277,7 @@ subway_easy/
 | 실측 시간표는 어떻게 만들고 앱에 오나 | [열차 도착 예측·수집 설계](docs/ml/2026-11-13-train-eta-model-plan.md), [실측 시간표 연결 설계](docs/superpowers/specs/2026-11-17-measured-timetable-serving-design.md), [수집기 운영](docs/ml/collector.md), [시간표 변경 감지 운영](docs/ml/timetable-changes.md) |
 | 외부 API는 실제로 어떻게 응답하나 | [외부 API 확인 결과](docs/analysis/api-verification.md), [원본 앱 분석](docs/analysis/original-app.md) |
 | 어떤 순서로 만들었나 | [구현 계획 목록](docs/superpowers/plans/README.md), [학습 노트](docs/learning/README.md) |
-| 얼마나 빠른가 | [경로 검색 속도와 서버 부하](docs/measurements/2026-12-25-route-search-speed.md), [앱 용량과 켜지는 시간](docs/measurements/2026-12-25-app-size-and-start.md) |
+| 얼마나 빠른가 | [경로 검색 속도와 서버 부하](docs/measurements/2026-12-25-route-search-speed.md), [앱 용량과 켜지는 시간](docs/measurements/2026-12-25-app-size-and-start.md), [밤 작업과 도착 계산](docs/measurements/2026-12-25-less-repeated-work.md) |
 | 얼마가 드나 | [운영 비용](docs/cost.md) |
 | 써 보니 어땠나 | [원본 대비 UX 측정](docs/measurements/ux-comparison.md) |
 | 무엇이 남았나 | [남은 일과 새로 찾은 문제](docs/remaining-work.md), [서울시 지하철 API 알려진 이슈](docs/measurements/seoul-api-known-issues.md) |

@@ -33,17 +33,10 @@ class TrainLineTest {
 
     @Test fun noTimesNoLine() = assertNull(trainLine(step(departsAt = null)))
 
-    // 열차 고르기 줄(열차 고르기 설계 §5.3): 이전/다음 버튼 사이라 "열차"는 붙이지 않는다.
     private fun candidate(no: String? = "5301", express: Boolean = false, estimated: Boolean = false) = CandidateDto(
         trainNo = no, departsAt = "2026-11-18T08:05:00+09:00", arrivesAt = "2026-11-18T08:09:00+09:00",
         isExpress = express, estimated = estimated,
     )
-
-    @Test fun pickLineFormatsCandidate() {
-        assertEquals("08:05 출발 → 08:09 도착 · 5301", pickLine(candidate()))
-        assertEquals("08:05 출발 → 08:09 도착 · 5301 · 급행", pickLine(candidate(express = true)))
-        assertEquals("08:05 출발 → 08:09 도착 (어림)", pickLine(candidate(no = null, estimated = true)))
-    }
 
     // ── 미뤄 둔 문제 #8, #11 ──
     @Test fun departedWhenBeforeNow() {

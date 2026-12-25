@@ -25,11 +25,4 @@ class FormatTest {
         assertEquals("1시간", formatRemaining(3_600))
         assertEquals("4시간 5분", formatRemaining(245 * 60))
     }
-
-    @Test fun distanceAndAgo() {
-        assertEquals("320m", formatDistance(320))
-        assertEquals("1.2km", formatDistance(1234))
-        assertEquals("5초 전 갱신", formatUpdatedAgo(5))
-        assertEquals("1분 전 갱신", formatUpdatedAgo(75))
-    }
 }

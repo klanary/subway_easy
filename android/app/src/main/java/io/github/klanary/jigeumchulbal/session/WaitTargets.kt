@@ -1,6 +1,5 @@
 package io.github.klanary.jigeumchulbal.session
 
-import io.github.klanary.jigeumchulbal.data.remote.ArrivalGroupDto
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
 import java.time.OffsetDateTime
@@ -22,7 +21,3 @@ fun waitStartFromRoute(route: RouteDto): WaitStart? {
     val mode = if (boarding.allWalkBeforeBoarding) WaitMode.DEPARTURE_TIMING else WaitMode.MINUTES_BEFORE
     return WaitStart(WaitTarget(stationId, stationName, boarding.lineName, boarding.towards, null), mode, boarding.secToBoarding, chosen)
 }
-
-/** 역 상세의 호선·방향 묶음에서 시작한다. 이미 역에 있으므로 "도착 N분 전" 방식이다. */
-fun waitStartFromGroup(stationId: String, group: ArrivalGroupDto): WaitStart =
-    WaitStart(WaitTarget(stationId, stationId, group.line, group.towards, group.direction), WaitMode.MINUTES_BEFORE, 0)

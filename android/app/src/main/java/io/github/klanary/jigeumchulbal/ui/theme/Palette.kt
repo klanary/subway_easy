@@ -4,7 +4,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 
 /*
  * 2차 다듬기 색 구성(스펙 docs/superpowers/specs/2026-11-21-android-visual-refresh-design.md 6.1).
@@ -92,10 +91,3 @@ val DarkColors: ColorScheme = darkColorScheme(
     surfaceContainerHigh = DarkSurface,
     surfaceContainerHighest = DarkSurface,
 )
-
-/** WCAG 대비 비율(1~21). 글자와 바탕이 4.5 이상이면 AA. */
-fun contrastRatio(a: Color, b: Color): Double {
-    val la = a.luminance().toDouble()
-    val lb = b.luminance().toDouble()
-    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
-}

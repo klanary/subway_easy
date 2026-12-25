@@ -506,11 +506,5 @@ private fun RoutineRow(routine: RoutineEntity, onEdit: () -> Unit, onDelete: () 
     }
 }
 
-/** 접힌 패널에 보일 오늘의 다음 루틴 한 줄("08:10 마포 → 공덕"). */
-fun nextRoutineLine(routines: List<RoutineEntity>, nowMinute: Int, today: DayOfWeek): String? =
-    routines.filter { it.enabled && it.days and dayBit(today) != 0 && it.minuteOfDay > nowMinute }
-        .minByOrNull { it.minuteOfDay }
-        ?.let { "${minuteLabel(it.minuteOfDay)} ${it.title}" }
-
 /** 역까지 걷는 시간에서 바로 고르는 값(분). */
 private val WALK_CHOICES = listOf(0, 3, 5, 10, 15)

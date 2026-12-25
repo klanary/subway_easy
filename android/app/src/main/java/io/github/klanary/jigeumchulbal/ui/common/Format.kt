@@ -33,9 +33,3 @@ fun formatRemaining(sec: Int?): String = when {
     sec < 60 -> Copy.ARRIVING
     else -> formatMinutes(sec / 60L)
 }
-
-fun formatUpdatedAgo(sec: Long): String =
-    if (sec < 60) "${sec}초 전 갱신" else "${sec / 60}분 전 갱신"
-
-fun formatDistance(m: Int): String =
-    if (m < 1000) "${m}m" else String.format(Locale.US, "%.1fkm", m / 1000.0)

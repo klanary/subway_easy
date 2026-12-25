@@ -1,10 +1,8 @@
 package io.github.klanary.jigeumchulbal.data.remote
 
-import io.github.klanary.jigeumchulbal.data.model.GeoPoint
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import java.io.IOException
 import java.net.SocketTimeoutException
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -52,15 +50,5 @@ class ApiResultTest {
     @Test(expected = CancellationException::class)
     fun cancellationIsRethrown() = runTest {
         safeApiCall(json, online) { throw CancellationException("화면을 떠남") }
-    }
-
-    @Test fun queryUsesDotDecimalInAnyLocale() {
-        val saved = Locale.getDefault()
-        Locale.setDefault(Locale.GERMANY)
-        try {
-            assertEquals("37.5571,126.9245", GeoPoint(37.5571, 126.9245).toQuery())
-        } finally {
-            Locale.setDefault(saved)
-        }
     }
 }

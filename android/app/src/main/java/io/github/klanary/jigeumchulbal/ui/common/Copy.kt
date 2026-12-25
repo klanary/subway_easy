@@ -28,12 +28,8 @@ object Copy {
     const val NEXT_SHORT = "다음"
     const val PICK_STATION = "역 선택"
     const val CHOOSE_STATION = "노선도에서 역을 누르거나 검색해 고르세요"
-    const val MY_PLACES = "내 장소"
     const val RECENT_SEARCHES = "최근 찾은 역"
     const val STATIONS = "검색 결과"
-    const val PLACES = "장소"
-    const val REALTIME = "실시간"
-    const val PICK_ON_MAP = "지도에서 선택"
     const val NO_RESULTS = "검색 결과가 없어요"
     const val NO_RESULTS_HINT = "검색 결과가 없어요. 역 이름이나 초성을 확인해 주세요"
     const val SEARCH_START = "역 이름이나 초성(ㅅㅊ)으로 찾아보세요"
@@ -46,14 +42,9 @@ object Copy {
     const val REMOVE_VIA = "경유지 지우기"
     const val SWAP = "출발·도착 바꾸기"
 
-    // 지도 핀 선택
-    const val NO_ADDRESS = "주소 정보 없음"
     const val NO_STATION_NEARBY = "근처 2km 안에 역이 없어요"
-    const val PIN_LABEL = "지도에서 선택한 위치"
-    const val USE_THIS_PLACE = "이 위치로 지정"
 
     // 경로 결과
-    const val NO_ROUTES = "경로가 없어요"
     const val NO_ROUTES_HINT = "탈 수 있는 경로가 없어요. 출발·도착역을 바꾸거나 시각을 정해 보세요"
     const val NO_ROUTES_AT_TIME = "이 시각에 탈 수 있는 경로가 없어요. 출발 시각을 바꿔 보세요"
     // 구간별 열차 고르기(열차 고르기 설계 2026-11-18)
@@ -75,8 +66,6 @@ object Copy {
     const val FILTER_LOCAL = "일반"
 
     // 역 상세
-    const val NO_ARRIVALS = "도착 정보가 없어요"
-    const val FAVORITE = "즐겨찾기"
     const val EXPRESS = "급행"
     const val LAST_TRAIN = "막차"
     const val THIS_TRAIN = "이번 열차"
@@ -87,18 +76,8 @@ object Copy {
     const val SEARCH_BAR = "어디로 갈까요?"
     const val FAVORITE_STATIONS = "즐겨찾는 역"
     const val FAVORITE_ROUTES = "자주 가는 경로"
-    const val ADD_FAVORITE = "★ 자주 가는 경로"
-    const val REMOVE_FAVORITE = "★ 자주 가는 경로에서 빼기"
-    const val HOME = "집"
-    const val SCHOOL = "학교"
-    const val WORK = "회사"
-    const val CUSTOM_PLACE = "직접 추가"
 
     // 설정
-    const val ADD_CUSTOM_PLACE = "+ 직접 추가"
-    const val NOT_SET = "지정 안 됨"
-    const val SET_BY_SEARCH = "검색"
-    const val SET_ON_MAP = "지도"
     const val DELETE = "삭제"
     const val ALERT_TIMING = "언제 알려 드릴까요?"
     const val DEPART_MARGIN = "출발 여유 시간"
@@ -133,28 +112,11 @@ object Copy {
     const val NO_REALTIME_FOR_ROUTE = "이 경로는 실시간 열차 정보를 쓸 수 없어요"
     const val MAY_BE_LATE = "알림이 늦을 수 있어요"
 
-    /** 탄 열차를 3회 연속 못 찾았을 때 진행 중 알림 부제(위치 결합 스펙 7.2). */
-    const val TRACKING_LOST = "실시간 추적 끊김"
-
-    // 탄 열차 직접 고르기(위치 결합 스펙 7.1)
-    const val PICK_TRAIN_HINT = "탄 열차를 고르면 도착 시각을 맞춰 드려요"
-    const val PICK_TRAIN = "탄 열차 고르기"
-    const val CHANGE_TRAIN = "열차 바꾸기"
-    const val OTHER_TRAIN = "다른 열차였어요"
-    const val PICK_TRAIN_TITLE = "어느 열차에 탔나요?"
-    const val NO_NEAR_TRAINS = "근처에 고를 수 있는 열차가 없어요"
-    const val LOADING_TRAINS = "근처 열차를 불러오고 있어요"
-
-    // 경로 시트에서 탑승을 알아냈을 때 묻기(위치 결합 스펙 7.1)
-    const val BOARDED_QUESTION = "열차에 타셨나요?"
-    const val START_ALIGHT_ALERTS = "하차 알림 시작"
-    const val NOT_BOARDED = "아니에요"
     const val IN_APP_ONLY = "알림 권한이 없어 이 화면에서만 안내해요"
     fun alightAlert(minutes: Int) = "내리기 ${minutes}분 전에 진동으로 알려 드려요. 앱을 닫아도 괜찮아요."
     const val TRANSFER = "환승"
     const val SAME_TRAIN = "갈아타지 않고 타고 온 열차로 계속 가요"
     const val VIA_POINT = "경유지"
-    const val SAVED_LOCATION = "저장한 위치"
     const val FINAL_POINT = "도착"
     const val INTRO_TITLE = "알림을 허용해 주세요"
     const val INTRO_BODY = "출발할 시각과 내릴 역을 알림으로 알려드려요. 정확한 시각에 울리려면 '알람 및 리마인더' 권한도 필요해요."
@@ -185,16 +147,13 @@ object Copy {
     const val LOCATION_UNAVAILABLE = "현재 위치를 알 수 없어요"
     const val LOCATION_DENIED = "위치 권한이 없어 현재 위치를 찾을 수 없어요"
     const val MAP_PREPARING = "노선도를 준비하고 있어요"
-    const val NO_FAVORITE_ROUTES_HINT = "경로를 찾은 뒤 ★를 눌러 추가해 보세요"
     const val ROUTINES = "루틴"
     const val ALL_ROUTINES = "루틴 전체 보기"
     const val FAVORITE_ADD_ACTION = "자주 가는 경로에 추가"
     const val FAVORITE_REMOVE_ACTION = "자주 가는 경로에서 빼기"
     const val HOME_EMPTY_HINT = "역을 검색하거나 노선도에서 역을 눌러 보세요"
-    const val NO_ROUTINES = "등록한 루틴이 없어요"
     const val NO_ROUTINES_HINT = "등록한 루틴이 없어요. 경로를 찾은 뒤 [루틴]을 누르면 매번 켜지 않아도 정한 시각에 알려 드려요"
     const val PASSED = "지남"
-    const val NO_FAVORITE_ROUTES = "자주 가는 경로가 없어요"
     const val EXPAND = "펼치기"
     const val COLLAPSE = "접기"
     // 역 시트(재설계 스펙 4.2)
@@ -205,8 +164,6 @@ object Copy {
     const val BY_MEASURED = "운행 기록"
     const val NO_TIMETABLE_LINE = "시간표를 제공하지 않는 노선이에요"
     const val SHEET_NOW = "지금"
-    const val SHEET_PLUS_1H = "+1시간"
-    const val SHEET_PLUS_2H = "+2시간"
     const val SHEET_PICK_TIME = "시각 선택"
     const val SHEET_AT = "기준"
     const val CLOSE = "닫기"

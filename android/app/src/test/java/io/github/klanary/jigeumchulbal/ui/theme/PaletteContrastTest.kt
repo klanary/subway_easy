@@ -2,6 +2,7 @@ package io.github.klanary.jigeumchulbal.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,6 +11,13 @@ class PaletteContrastTest {
     private fun assertAA(fg: Color, bg: Color, name: String) {
         val r = contrastRatio(fg, bg)
         assertTrue("$name ${"%.2f".format(r)}", r >= 4.5)
+    }
+
+    /** WCAG 대비 비율(1~21). 글자와 바탕이 4.5 이상이면 AA. */
+    private fun contrastRatio(a: Color, b: Color): Double {
+        val la = a.luminance().toDouble()
+        val lb = b.luminance().toDouble()
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
     private fun checkAll(c: ColorScheme, theme: String) {

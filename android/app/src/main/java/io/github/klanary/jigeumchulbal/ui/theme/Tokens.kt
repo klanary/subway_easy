@@ -23,4 +23,3 @@ val AppShapes = Shapes(
 )
 
 val ButtonShape = RoundedCornerShape(14.dp)
-val PillShape = RoundedCornerShape(50)

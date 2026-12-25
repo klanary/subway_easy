@@ -23,17 +23,6 @@ fun trainLine(step: StepDto): String? {
     ).joinToString(" · ")
 }
 
-/** 열차 고르기 줄(열차 고르기 설계 §5.3): "08:05 출발 → 08:09 도착 · 5301 · 급행". 버튼 사이라 짧게 쓴다. */
-fun pickLine(train: CandidateDto): String {
-    val arrives = train.arrivesAt?.let { " → ${clockTime(it)} 도착" }.orEmpty()
-    val times = "${clockTime(train.departsAt)} 출발$arrives"
-    return listOfNotNull(
-        times + if (train.estimated) " (어림)" else "",
-        train.trainNo,
-        "급행".takeIf { train.isExpress },
-    ).joinToString(" · ")
-}
-
 /** ISO 시각의 "HH:mm"(그 시각의 오프셋 기준). 초·소수점이 있든 없든 읽는다. */
 fun clockTime(iso: String): String = OffsetDateTime.parse(iso).format(HH_MM)
 

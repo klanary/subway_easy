@@ -200,7 +200,7 @@ VM이 지워지면 백업도 함께 사라진다. PC의 `server/`에서 돌리�
 .venv\Scripts\python -m scripts.pull_backups azureuser@20.214.155.56 --key ~/.ssh/subway_vm
 ```
 
-하루치 파일 두 가지와 시간표 변경 판단(`change_state.json`)을 받는다. 받은 뒤 해시를 견주고, VM의 파일은 지우지 않는다. VM의 파일이 PC의 것보다 작으면 덮지 않고 알린다. 다른 곳에 두는 값은 [비용](../cost.md#기록-보관)에 적었다. 12-23에 옛 방식의 백업 하나(11-16~12-22 전체)를 PC의 `~/subway-backups`로 받아 두었다.
+하루치 파일 두 가지와 시간표 변경 판단(`change_state.json`)을 받는다. 받은 뒤 해시를 견주고, VM의 파일은 지우지 않는다. VM의 파일이 PC의 것보다 작으면 덮지 않고 알린다. 다른 곳에 두는 값은 [비용](../cost.md#기록-보관)에 적었다. PC의 `~/subway-backups`에는 옛 방식의 백업도 두 개 있다(`collector-20261216`, `collector-20261222`). 12-02~12-08의 원본 응답은 여기에만 있으니 `collector-20261216.sqlite.gz`는 지우지 않는다.
 
 ### 디스크
 

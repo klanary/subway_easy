@@ -144,8 +144,10 @@ flowchart LR
 - **실측 시간표.** 공식 시간표가 없는 노선은 위치 API의 도착·출발 이벤트를 모아 (요일 구분, 호선, 방향, 역)별 출발 시각표를 만듭니다. 열차 번호가 날마다 같은 노선은 번호로, 아닌 노선은 시각으로 묶습니다. 서서 가는 급행과 서지 않고 지나가는 급행도 가려냅니다. → `server/ml/b1.py`, `docs/ml/`
 - **시간표 변경 감지.** 공식 시간표가 없는 노선은 관측이 사흘 이어서 달라졌을 때 알립니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
+- **앱 용량.** 배포용 앱에서 안 쓰는 코드를 빼(R8) 설치 파일을 10.4MB에서 2.9MB로 줄였습니다. 다음 판부터 들어갑니다. 자주 쓰는 흐름의 코드 목록(기준 프로필)도 넣고, 켜지는 시간을 전후로 쟀습니다([결과](docs/measurements/2026-12-25-app-size-and-start.md)). → `android/baselineprofile/`
+- **비용.** 한 달 약 15.5달러이고 전부 수집용 VM의 값입니다. 서버는 기록을 저장하지 않아 무료로 돕니다([비용과 설계](docs/cost.md)).
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
-- **테스트.** 서버와 수집기 1,149개, 앱 541개(2026-12-25). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
+- **테스트.** 서버와 수집기 1,158개, 앱 541개(2026-12-25). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
 - **작게 나눈 기록.** 구현 작업마다 설계 → 계획 → 테스트 먼저(TDD) → 학습 노트 순으로 남깁니다. → `docs/superpowers/`, `docs/learning/`
 
 **다음 열차를 어디서 채우나** — 방향마다, 앞 단계에 없을 때만 다음 단계로 넘어갑니다. 응답의 `source`가 어느 단계였는지 알려 줍니다.
@@ -235,7 +237,7 @@ cp local.properties.example local.properties   # server.baseUrl을 서버 주소
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-배포용 설치 파일은 Windows에서 `.\android\release.ps1`로 만듭니다. 서명 키는 저장소 밖(`~/keys/jigeumchulbal.jks`)에 두고, 비밀번호는 실행할 때마다 묻습니다.
+배포용 설치 파일은 Windows에서 `.\android\release.ps1`로 만듭니다. 서명 키는 저장소 밖(`~/keys/jigeumchulbal.jks`)에 두고, 비밀번호는 실행할 때마다 묻습니다. 줄인 이름을 되돌리는 표(`mapping-<버전>.zip`)도 키 옆에 남깁니다.
 
 **수집 파이프라인**(`server/ml/`)은 VM에 올려 돌리는 용도입니다. 설치와 운영은 [수집기 안내](docs/ml/collector.md)와 [시간표 변경 감지 안내](docs/ml/timetable-changes.md)를 봅니다. 이 부분은 일반 인증키 말고도 위치 API 키가 따로 필요합니다.
 
@@ -275,7 +277,8 @@ subway_easy/
 | 실측 시간표는 어떻게 만들고 앱에 오나 | [열차 도착 예측·수집 설계](docs/ml/2026-11-13-train-eta-model-plan.md), [실측 시간표 연결 설계](docs/superpowers/specs/2026-11-17-measured-timetable-serving-design.md), [수집기 운영](docs/ml/collector.md), [시간표 변경 감지 운영](docs/ml/timetable-changes.md) |
 | 외부 API는 실제로 어떻게 응답하나 | [외부 API 확인 결과](docs/analysis/api-verification.md), [원본 앱 분석](docs/analysis/original-app.md) |
 | 어떤 순서로 만들었나 | [구현 계획 목록](docs/superpowers/plans/README.md), [학습 노트](docs/learning/README.md) |
-| 얼마나 빠른가 | [경로 검색 속도와 서버 부하](docs/measurements/2026-12-25-route-search-speed.md) |
+| 얼마나 빠른가 | [경로 검색 속도와 서버 부하](docs/measurements/2026-12-25-route-search-speed.md), [앱 용량과 켜지는 시간](docs/measurements/2026-12-25-app-size-and-start.md) |
+| 얼마가 드나 | [운영 비용](docs/cost.md) |
 | 써 보니 어땠나 | [원본 대비 UX 측정](docs/measurements/ux-comparison.md) |
 | 무엇이 남았나 | [남은 일과 새로 찾은 문제](docs/remaining-work.md), [서울시 지하철 API 알려진 이슈](docs/measurements/seoul-api-known-issues.md) |
 

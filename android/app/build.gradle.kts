@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 // 서버 주소와 지도 키는 커밋하지 않는 local.properties에서 읽는다(스펙 7.5).
@@ -57,7 +58,16 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
+            // 안 쓰는 코드와 리소스를 뺀다(R8)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+
+    // 앱은 한국어만 쓴다. 라이브러리에 든 다른 언어의 번역은 뺀다
+    androidResources {
+        localeFilters += "ko"
     }
 
     buildFeatures {
@@ -72,6 +82,15 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// 재는 앱은 이름을 달리해, 깔려 있는 앱(다른 키로 서명됨)을 덮거나 지우지 않는다.
+androidComponents {
+    onVariants { variant ->
+        if (variant.buildType in setOf("benchmarkRelease", "nonMinifiedRelease")) {
+            variant.applicationId.set("io.github.klanary.jigeumchulbal.bench")
+        }
     }
 }
 
@@ -108,6 +127,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.play.services.location)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

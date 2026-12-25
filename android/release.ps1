@@ -42,4 +42,10 @@ try {
     Remove-Item Env:JIGEUM_KEYSTORE -ErrorAction SilentlyContinue
     if ($asked) { Remove-Item Env:JIGEUM_KEY_PASSWORD -ErrorAction SilentlyContinue }
 }
+# 앱이 죽은 기록의 줄인 이름을 되돌릴 때 쓴다. 다음 빌드가 덮어쓰므로 판마다 따로 보관한다.
+$output = Join-Path $PSScriptRoot "app\build\outputs"
+$version = (Get-Content (Join-Path $output "apk\release\output-metadata.json") -Raw | ConvertFrom-Json).elements[0].versionName
+$mapping = Join-Path (Split-Path $KeyStore) "mapping-$version.zip"
+Compress-Archive (Join-Path $output "mapping\release\mapping.txt") $mapping -Force
+Write-Host "이름 되돌림표: $mapping"
 Write-Host "설치 파일: $(Join-Path $PSScriptRoot 'app\build\outputs\apk\release\app-release.apk')"

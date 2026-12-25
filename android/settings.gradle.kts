@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "jigeumchulbal"
-include(":app")
+include(":app", ":baselineprofile")

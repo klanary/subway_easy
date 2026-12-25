@@ -28,4 +28,5 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('android/gradle/libs.versions.toml', 'android/app/src/test/resources/robolectric.properties') }}
           restore-keys: robolectric-
-      - run: ./gradlew testDebugUnitTest assembleDebug
+      # assembleRelease: R8이 배포용 앱을 줄이지 못하는 변경을 여기서 잡는다(서명은 하지 않는다)
+      - run: ./gradlew testDebugUnitTest assembleDebug assembleRelease

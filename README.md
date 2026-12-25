@@ -145,7 +145,7 @@ flowchart LR
 - **시간표 변경 감지.** 공식 시간표가 없는 노선은 관측이 사흘 이어서 달라졌을 때 알립니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
 - **앱 용량.** 배포용 앱에서 안 쓰는 코드를 빼(R8) 설치 파일을 10.4MB에서 2.9MB로 줄였습니다. 다음 판부터 들어갑니다. 자주 쓰는 흐름의 코드 목록(기준 프로필)도 넣고, 켜지는 시간을 전후로 쟀습니다([결과](docs/measurements/2026-12-25-app-size-and-start.md)). → `android/baselineprofile/`
-- **비용.** 한 달 약 15.5달러이고 전부 수집용 VM의 값입니다. 서버는 기록을 저장하지 않아 무료로 돕니다([비용과 설계](docs/cost.md)).
+- **비용.** 한 달 18~19달러쯤(어림)이고 전부 수집용 VM의 값입니다. 서버는 기록을 저장하지 않아 무료로 돕니다([비용과 설계](docs/cost.md)).
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
 - **테스트.** 서버와 수집기 1,158개, 앱 541개(2026-12-25). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.
 - **작게 나눈 기록.** 구현 작업마다 설계 → 계획 → 테스트 먼저(TDD) → 학습 노트 순으로 남깁니다. → `docs/superpowers/`, `docs/learning/`

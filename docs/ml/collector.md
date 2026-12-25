@@ -23,7 +23,7 @@
 | VM | `subway-collector`, Korea Central(서울), Ubuntu 24.04, Standard_B2ts_v2(vCPU 2, 메모리 1GB) + 스왑 1GB, 표준 SSD 30GB |
 | 공인 IP | `20.214.155.56`(SSH 22번만 열림, 키로만 접속) |
 | 접속 | `ssh -i ~/.ssh/subway_vm azureuser@20.214.155.56` (계정은 `azureuser`, 키는 PC의 `C:\Users\klanary\.ssh\subway_vm`) |
-| 비용 | 화면 표시 VM 시간당 0.0130달러(월 약 9.5달러). 디스크·IP를 더해 월 약 15달러로 어림. 학생 크레딧에서 빠진다 |
+| 비용 | 화면 표시 VM 시간당 0.0130달러(월 약 9.5달러). 디스크(읽기·쓰기 포함)와 IP를 더해 월 18~19달러로 어림([자세히](../cost.md)). 학생 크레딧에서 빠진다 |
 
 - Oracle Cloud는 쓰지 못해 Azure로 정했다. 학생 구독의 서울 리전에서는 무료로 알려진 B1s·B2ats_v2를 고를 수 없어("사용할 수 없음") 가장 싼 B2ts_v2를 골랐다.
 - 크레딧이 떨어지면 VM이 멈춘다. Azure 포털의 구독 화면에서 남은 크레딧을 가끔 본다.

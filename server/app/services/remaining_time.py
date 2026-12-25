@@ -6,7 +6,7 @@
 import re
 from datetime import datetime
 
-from app.core.clock import KST
+from app.core.clock import kst_from_seoul
 
 # 해석 순서가 중요하다: 전역 패턴을 먼저 봐야 "전역 진입"이 "진입"(30초)으로 잡히지 않는다.
 _NTH_PREVIOUS = re.compile(r"\[(\d+)\]번째 전역")
@@ -53,7 +53,7 @@ def _to_int(value: object) -> int | None:
 def _parse_recptn(value: object) -> datetime | None:
     """생성 시각 "YYYY-MM-DD HH:MM:SS"(뒤에 ".N"이 붙을 수 있음)을 한국 시간으로 읽는다."""
     try:
-        return datetime.strptime(str(value)[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
+        return kst_from_seoul(value)
     except ValueError:
         return None
 

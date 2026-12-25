@@ -5,6 +5,7 @@
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import partial
 
 from app.models.schemas import TimetableTrain, Train
 from app.services.station_index import Station
@@ -104,12 +105,4 @@ class EveryBranch:
         ]
 
     def _passes(self, station: Station, line: str, direction: str) -> Passes:
-        answers: dict[tuple[str, str], bool] = {}
-
-        def passes(destination: str, via: str) -> bool:
-            key = (destination, via)
-            if key not in answers:
-                answers[key] = self._towards.passes(station, line, direction, destination, via)
-            return answers[key]
-
-        return passes
+        return partial(self._towards.passes, station, line, direction)

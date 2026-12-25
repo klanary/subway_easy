@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 from app.cache.ttl_cache import TtlCache
 from app.clients.seoul_position import SeoulPositionClient
-from app.core.clock import KST, kst_from_epoch
+from app.core.clock import kst_from_epoch, kst_from_seoul
 from app.core.errors import UpstreamFailure
 from app.services.measured import direction_name
 from app.services.station_index import StationIndex
@@ -118,13 +118,13 @@ class PositionService:
         try:
             status = int(str(row.get("trainSttus")))
             code = int(str(row.get("updnLine")))
-            seen = datetime.strptime(str(row.get("recptnDt"))[:19], "%Y-%m-%d %H:%M:%S")
+            seen = kst_from_seoul(row.get("recptnDt"))
         except ValueError:
             return None
         train_no = str(row.get("trainNo") or "")
         if status not in _STATUSES or code not in (0, 1) or not train_no:
             return None
-        seen = min(seen.replace(tzinfo=KST), now)  # 미래 시각이면 지금으로
+        seen = min(seen, now)  # 미래 시각이면 지금으로
         if (now - seen).total_seconds() > STALE_SEC:
             return None
         station = self._index.resolve(str(row.get("statnNm") or ""), line)

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 
 # 출처마다 다른 호선 표기를 하나로 맞춘다. P1 §2·§3의 호선 표기 목록으로 보탠다.
 LINE_ALIASES: dict[str, str] = {
@@ -105,6 +106,7 @@ def _strip_station_suffix(name: str) -> str:
     return name
 
 
+@lru_cache(maxsize=4096)  # 실시간 응답의 줄마다 같은 몇백 개 이름을 다시 묻는다
 def normalize_station_name(raw: str) -> NormalizedName:
     """규칙 1 → 3 → 2 순서로 정규화한다. 괄호를 먼저 떼야 "OO역(XX)"의 끝 "역"을 지울 수 있다."""
     full = _collapse_spaces(raw)

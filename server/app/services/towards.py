@@ -57,7 +57,9 @@ class Towards:
             trains = [
                 t
                 for t in group.trains
-                if self._goes_past(trips, station, group, target.id, t.destination)
+                if self._goes_past(
+                    trips, station, group.line, group.direction, target.id, t.destination
+                )
             ]
             if trains:
                 out.append(group.model_copy(update={"trains": trains}))
@@ -79,7 +81,11 @@ class Towards:
         if trips is None or target is None:
             return found
         return [
-            t for t in found if self._goes_past(trips, station, group, target.id, t.destination)
+            t
+            for t in found
+            if self._goes_past(
+                trips, station, group.line, group.direction, target.id, t.destination
+            )
         ] or found
 
     def passes(
@@ -90,23 +96,22 @@ class Towards:
         target = self._index.resolve(via, line)
         if trips is None or target is None:
             return False
-        group = ArrivalGroup(line=line, direction=direction, towards=None, trains=[])
-        return self._goes_past(trips, station, group, target.id, destination)
+        return self._goes_past(trips, station, line, direction, target.id, destination)
 
     def _goes_past(
         self,
         trips: TripsData,
         station: Station,
-        group: ArrivalGroup,
+        line: str,
+        direction: str | None,
         via_id: str,
         destination: str | None,
     ) -> bool:
-        """그 묶음의 `destination`행 열차가 `via_id`를 지나는지. 행선지를 모르면 아니라고 본다."""
-        dest = self._index.resolve(destination, group.line) if destination else None
-        if dest is None or group.direction is None:
+        """그 방향의 `destination`행 열차가 `via_id`를 지나는지. 행선지를 모르면 아니라고 본다."""
+        dest = self._index.resolve(destination, line) if destination else None
+        if dest is None or direction is None:
             return False
-        ends = (dest.id, ENDS_OUTSIDE_TRIPS.get((group.line, group.direction, dest.id)))
+        ends = (dest.id, ENDS_OUTSIDE_TRIPS.get((line, direction, dest.id)))
         return any(
-            end and goes_via(trips, group.line, group.direction, station.id, via_id, end)
-            for end in ends
+            end and goes_via(trips, line, direction, station.id, via_id, end) for end in ends
         )

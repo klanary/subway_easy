@@ -24,7 +24,6 @@ class Settings(BaseSettings):
     metrics_token: str = ""
 
     rate_limit_per_minute: int = 60
-    mock_upstream: bool = False
     stations_db_path: str = "data/stations.sqlite"
     # 운행표를 아직 받지 못했을 때(막 켜졌거나 GitHub 장애) 쓰는 사본. 비우면 쓰지 않는다.
     trips_seed_path: str = "data/trips_seed.json.gz"

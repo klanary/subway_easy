@@ -4,6 +4,8 @@
 찾지 못한다(2026-12-19). 갈라지는 지선과 그 역 전에 끝나는 열차도 여기서 걸러진다.
 """
 
+from functools import lru_cache
+
 from app.services.trips import TripsData
 
 _DAY_TYPES = (1, 2, 3)  # 지나는 길은 요일과 무관하므로 모두 본다
@@ -12,12 +14,14 @@ _DAY_TYPES = (1, 2, 3)  # 지나는 길은 요일과 무관하므로 모두 본�
 _MIN_SHARE = 0.1
 
 
+@lru_cache(maxsize=16_384)
 def goes_via(
     trips: TripsData, line: str, direction: str, from_id: str, via_id: str, dest_id: str
 ) -> bool:
     """`from_id`에서 탄 `dest_id`행 열차가 `via_id`를 지나는지(거기서 끝나는 것 포함).
 
     그 열차가 `via_id`에 서는지는 보지 않는다: 같은 길을 가는 열차 중 일부만 서도 된다.
+    도착 답 하나에 30번 넘게 묻고 운행표가 같으면 답도 같아 기억해 둔다.
     """
     total = via = 0
     for day_type in _DAY_TYPES:

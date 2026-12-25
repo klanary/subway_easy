@@ -93,6 +93,13 @@ class StationIndex:
         self._codes = codes or {}
         self._fr_codes = fr_codes or {}
         self._directions = directions or {}
+        # (역 id, 호선, 방향) → 다음 역 id. 둘 이상이면 표에서 앞선 것.
+        self._next: dict[tuple[str, str, str], str] = {}
+        # (역 id, 호선, 방향) → 그 방향으로 이 역에 닿는 역들
+        self._before: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+        for (station_id, line, next_id), direction in self._directions.items():
+            self._next.setdefault((station_id, line, direction), next_id)
+            self._before[(next_id, line, direction)].add(station_id)
         self._aliases = aliases
         # 정규화한 화면 이름 → 그 이름을 쓰는 역들(나뉜 역 포함, id순)
         self._by_name: dict[str, list[Station]] = defaultdict(list)
@@ -170,10 +177,7 @@ class StationIndex:
         역 시트의 이전역·다음역 표시에 쓴다(수동 검토 2026-11-22).
         이전 역은 반대 방향의 다음 역이다.
         """
-        for (sid, ln, next_id), d in self._directions.items():
-            if sid == station_id and ln == line and d == direction:
-                return next_id
-        return None
+        return self._next.get((station_id, line, direction))
 
     def previous(self, station_id: str, line: str, direction: str) -> str | None:
         """`direction` 방향 열차가 이 역 바로 앞에 서는 역 id. 모르면 None.
@@ -181,13 +185,9 @@ class StationIndex:
         같은 방향으로 이 역에 닿는 역이 하나면 그 역이다(반대 방향이 없는 6호선 응암 순환).
         없거나 둘 이상(지선이 갈리는 역)이면 반대 방향의 다음 역을 쓴다.
         """
-        back = {
-            sid
-            for (sid, ln, next_id), d in self._directions.items()
-            if ln == line and next_id == station_id and d == direction
-        }
+        back = self._before.get((station_id, line, direction), ())
         if len(back) == 1:
-            return back.pop()
+            return next(iter(back))
         opposite = _OPPOSITE.get(direction)
         return self.neighbor(station_id, line, opposite) if opposite else None
 

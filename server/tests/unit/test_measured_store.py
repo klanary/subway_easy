@@ -1,9 +1,11 @@
 """실측 결과물 받기(설계 2026-11-17 §4.2): 바뀌었을 때만 받고, 틀리면 지난 것을 둔다."""
 
 import asyncio
+import gc
 import gzip
 import hashlib
 import json
+import weakref
 from datetime import datetime
 
 import httpx
@@ -12,6 +14,8 @@ import respx
 
 from app.core.clock import KST
 from app.services.measured_store import MANIFEST_FILE, REFRESH_SEC, MeasuredStore
+from app.services.position_eta import path_between
+from app.services.stop_order import goes_via
 from app.services.trips import TripsData
 from ml.publish import server_b1, server_b2
 from tests.helpers import FIXTURES_DIR, FakeClock
@@ -283,6 +287,20 @@ async def test_seed_trips_answer_until_the_first_download(clock, tmp_path):
         assert store.current_trips().built_on.isoformat() == "2026-11-01"
         store.replace_trips(TripsData.from_artifact({**SEED_TRIPS, "built_on": "2026-11-18"}))
         assert store.current_trips().built_on.isoformat() == "2026-11-18"
+
+
+async def test_replaced_trips_leave_memory(clock):
+    # 운행표 하나가 19MB라, 기억해 둔 답이 옛것을 붙잡으면 512MB 서버에 쌓인다
+    async with httpx.AsyncClient() as http:
+        store = MeasuredStore(http, BASE, clock, "")
+        store.replace_trips(old := TripsData.from_artifact(SEED_TRIPS))
+        goes_via(old, "9호선", "상행", "A", "B", "C")
+        path_between(old.day(1), "9호선", "상행", "A", "B", dest_name=None, express=False)
+        gone = [weakref.ref(old), weakref.ref(old.day(1))]
+        del old
+        store.replace_trips(TripsData.from_artifact(SEED_TRIPS))
+        gc.collect()
+        assert [ref() for ref in gone] == [None, None]
 
 
 @pytest.mark.parametrize("body", [None, b"broken"])

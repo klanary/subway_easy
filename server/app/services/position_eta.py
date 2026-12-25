@@ -65,7 +65,8 @@ def day_type_at(now: datetime) -> int:
     return week_tag(day)
 
 
-def _find_path(
+@lru_cache(maxsize=8192)
+def path_between(
     day: DayTrips,
     line: str,
     direction: str,
@@ -75,7 +76,12 @@ def _find_path(
     dest_name: str | None,
     express: bool,
 ) -> list[str] | None:
-    """`from_id` → `to_id` 정차 목록(양 끝 포함). 없거나 갈래로 갈리면 None."""
+    """`from_id` → `to_id` 정차 목록(양 끝 포함). 없거나 갈래로 갈리면 None.
+
+    요청마다 노선의 열차 수만큼 부르므로 같은 질문은 기억해 둔다.
+    운행표가 바뀌면 다른 DayTrips라 새로 찾는다.
+    돌려준 목록은 고치지 않는다.
+    """
     start, end = day.stop_index(from_id), day.stop_index(to_id)
     if start is None or end is None:
         return None
@@ -103,38 +109,6 @@ def _find_path(
     ):
         return None
     return [day.station_id(s) for s in stops]
-
-
-@lru_cache(maxsize=8192)
-def _cached_path(
-    day: DayTrips,
-    line: str,
-    direction: str,
-    from_id: str,
-    to_id: str,
-    dest_name: str | None,
-    express: bool,
-) -> list[str] | None:
-    return _find_path(day, line, direction, from_id, to_id, dest_name=dest_name, express=express)
-
-
-def path_between(
-    day: DayTrips,
-    line: str,
-    direction: str,
-    from_id: str,
-    to_id: str,
-    *,
-    dest_name: str | None,
-    express: bool,
-) -> list[str] | None:
-    """`from_id` → `to_id` 정차 목록(양 끝 포함). 없거나 갈래로 갈리면 None.
-
-    요청마다 노선의 열차 수만큼 부르므로 같은 질문은 기억해 둔다.
-    운행표가 바뀌면 다른 DayTrips라 새로 찾는다.
-    돌려준 목록은 고치지 않는다.
-    """
-    return _cached_path(day, line, direction, from_id, to_id, dest_name, express)
 
 
 def estimate_arrival(

@@ -21,6 +21,8 @@ from app.core.clock import kst_from_epoch
 from app.models.schemas import AccuracyResponse
 from app.services.accuracy import summarize
 from app.services.measured import MeasuredData
+from app.services.position_eta import path_between
+from app.services.stop_order import goes_via
 from app.services.trips import TripsData
 
 logger = logging.getLogger("app.measured")
@@ -157,6 +159,9 @@ class MeasuredStore:
         if (today - trips.built_on).days > TRIPS_WARN_DAYS:
             logger.warning("운행표가 오래됐습니다: built_on=%s", trips.built_on)
         self._trips = trips
+        # 기억해 둔 답이 옛 운행표(19MB)를 붙잡고 있지 않게 한다
+        goes_via.cache_clear()
+        path_between.cache_clear()
 
     def current_trips(self) -> TripsData | None:
         """지금 가진 운행표. `current()`처럼 새로 받을 때가 됐으면 백그라운드 받기를 띄운다."""

@@ -47,7 +47,7 @@ class LineMapContentScreenshotTest {
     private val ready get() = LineMapUiState(map = map)
 
     private val favorites = listOf(
-        FavoriteRouteEntity(1, "마포", "마포", null, null, "강남", "강남", 0),
+        FavoriteRouteEntity(1, "마포", "마포", null, null, "노량진", "노량진", 0),
         FavoriteRouteEntity(2, "홍대입구", "홍대입구", "시청", "시청", "잠실", "잠실", 0),
     )
 

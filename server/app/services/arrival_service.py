@@ -16,7 +16,7 @@ from app.services.every_branch import ONE_WAY_LINES, EveryBranch
 from app.services.follow import Follow, find_followed
 from app.services.measured_store import MeasuredStore
 from app.services.normalize import bare_no, normalize_line
-from app.services.position_eta import estimate_arrival
+from app.services.position_eta import estimate_arrival, now_eta
 from app.services.position_service import PositionService
 from app.services.station_index import Station, StationIndex
 from app.services.timetable_fill import (
@@ -33,8 +33,6 @@ from app.services.towards import Towards
 logger = logging.getLogger("app.arrivals")
 
 ARRIVALS_TTL_SEC = 20
-# [지금]은 이보다 오래된 위치를 쓰지 않는다(문구 어림이 더 낫다, 최종 리뷰 사소한 것).
-NOW_POSITION_MAX_AGE_SEC = 120
 AT_TRAINS_PER_GROUP = 4  # [시각 선택]은 시간표처럼 4대(설계 2026-11-22 §7)
 AT_POSITION_WINDOW = timedelta(minutes=60)  # 이보다 먼 시각은 시간표만
 
@@ -379,14 +377,8 @@ class ArrivalService:
             trains = []
             for train in group.trains:
                 pos = None if train.exact else by_no.get(bare_no(train.train_no))
-                if (
-                    pos is not None
-                    and (now - (pos.stamped_at or pos.seen_at)).total_seconds()
-                    > NOW_POSITION_MAX_AGE_SEC
-                ):
-                    pos = None  # 오래된 위치는 "곧 도착"을 너무 이르게 보일 수 있다
                 eta = (
-                    estimate_arrival(pos, station.id, trips=trips, measured=data, now=now)
+                    now_eta(pos, station.id, trips=trips, measured=data, now=now)
                     if pos is not None
                     else None
                 )

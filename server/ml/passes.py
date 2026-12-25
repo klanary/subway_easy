@@ -120,8 +120,8 @@ def raw_rows(db_path: str | Path, line: str, day: date) -> int:
     return n
 
 
-def _raw_events(db_path: str | Path, line: str, day: date) -> Iterator[Event]:
-    """그 운행일의 정상 응답에서 읽은 기록, 받은 순서대로. 깨진 응답은 건너뛴다."""
+def raw_bodies(db_path: str | Path, line: str, day: date) -> list[tuple[datetime, bytes]]:
+    """그 운행일에 받은 정상 응답(받은 시각, 압축한 본문), 받은 순서대로."""
     start, end = _window(day)
     con = _open_ro(db_path)
     try:
@@ -133,13 +133,24 @@ def _raw_events(db_path: str | Path, line: str, day: date) -> Iterator[Event]:
         ).fetchall()
     finally:
         con.close()
-    for received_at, blob in rows:
-        try:
-            body = json.loads(zlib.decompress(blob))
-        except (zlib.error, ValueError):
-            continue
-        if isinstance(body, dict):
-            yield from parse_rows(body, line, datetime.fromisoformat(received_at))[0]
+    return [(datetime.fromisoformat(received_at), blob) for received_at, blob in rows]
+
+
+def unpack(blob: bytes) -> dict | None:
+    """압축한 본문을 푼다. 깨졌으면 None."""
+    try:
+        body = json.loads(zlib.decompress(blob))
+    except (zlib.error, ValueError):
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _raw_events(db_path: str | Path, line: str, day: date) -> Iterator[Event]:
+    """그 운행일의 정상 응답에서 읽은 기록, 받은 순서대로. 깨진 응답은 건너뛴다."""
+    for received_at, blob in raw_bodies(db_path, line, day):
+        body = unpack(blob)
+        if body is not None:
+            yield from parse_rows(body, line, received_at)[0]
 
 
 def pass_runs(db_path: str | Path, line: str, day: date) -> list[Run]:

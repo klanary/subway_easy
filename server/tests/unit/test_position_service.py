@@ -101,7 +101,7 @@ async def test_cached_for_20_seconds(positions, respx_mock, clock):
 
 
 def test_default_enabled_lines_match_eval():
-    """켜는 노선은 되돌려 보기 결과(시험 3일)의 제안과 같다.
+    """켜는 노선은 [지금] 재생 평가에서 문구 어림보다 나았던 노선과 같다.
 
     [시각 선택]은 아무 노선도 켜지 않는다.
     """
@@ -111,7 +111,7 @@ def test_default_enabled_lines_match_eval():
 
     from app.core.config import Settings
 
-    doc = (Path(__file__).parents[3] / "docs/ml/2026-11-22-position-eval.md").read_text(
+    doc = (Path(__file__).parents[3] / "docs/ml/2026-12-25-now-eval.md").read_text(
         encoding="utf-8"
     )
     suggested = json.loads(re.search(r"position_now_lines = (\[.*\])", doc).group(1))

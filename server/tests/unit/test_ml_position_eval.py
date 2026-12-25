@@ -1,4 +1,4 @@
-"""위치 계산 되돌려 보기(설계 2026-11-22 §9): 문구 어림·시간표와 노선별로 견준다."""
+"""[시각 선택] 위치 계산 되돌려 보기(설계 2026-11-22 §9): 시간표와 노선별로 견준다."""
 
 from app.services.trips import TripsData
 from ml.dataset import build_runs
@@ -38,11 +38,10 @@ def test_scores_on_synthetic_day():
     statn = {("9호선", s): f"S-{s}" for s in "ABCD"}
     measured = measured_from_runs(train, statn)
     scores = evaluate(test, measured=measured, trips=_trips(), statn_to_station=statn,
-                      timetable_first=lambda *a: None, hours=(7, 9))  # fmt: skip
+                      timetable_first=lambda *a: None, hours=(7, 9), horizons=(1,))  # fmt: skip
     line = scores["9호선"]
-    assert line[("position", 0)]["n"] > 0 and line[("position", 0)]["mae"] <= 5
-    assert line[("text", 0)]["mae"] <= 5
-    assert line.get(("timetable", 5)) is None  # 시간표가 없으면 그 칸은 비어 있다
+    assert line[("position", 1)]["n"] > 0 and line[("position", 1)]["mae"] <= 5
+    assert line.get(("timetable", 1)) is None  # 시간표가 없으면 그 칸은 비어 있다
 
 
 def test_report_suggests_lines():
@@ -50,13 +49,10 @@ def test_report_suggests_lines():
         return {"n": 100, "mae": mae, "p90": mae, "within60": within, "within120": within}
 
     scores = {
-        "1호선": {("position", 0): m(30, 0.9), ("text", 0): m(80, 0.5),
-                 ("combined", 15): m(60, 0.6), ("timetable", 15): m(90, 0.4)},
-        "2호선": {("position", 0): m(30, 0.9), ("text", 0): m(20, 0.95),
-                 ("combined", 15): m(60, 0.6), ("timetable", 15): m(40, 0.7)},
+        "1호선": {("combined", 15): m(60, 0.6), ("timetable", 15): m(90, 0.4)},
+        "2호선": {("combined", 15): m(60, 0.6), ("timetable", 15): m(40, 0.7)},
     }  # fmt: skip
-    now_lines, at_lines = suggest(scores)
-    assert now_lines == ["1호선"] and at_lines == ["1호선"]
+    assert suggest(scores) == ["1호선"]
 
 
 def test_combined_scores_same_questions_as_timetable():
@@ -86,8 +82,9 @@ def test_default_hours_cover_after_midnight():
     test = [r for r in runs if r.service_date == test_day]
     statn = {("9호선", s): f"S-{s}" for s in "ABCD"}
     scores = evaluate(test, measured=measured_from_runs(train, statn), trips=_trips(),
-                      statn_to_station=statn, timetable_first=lambda *a: None)  # fmt: skip
-    assert scores["9호선"][("position", 0)]["n"] > 0
+                      statn_to_station=statn, timetable_first=lambda *a: None,
+                      horizons=(1,))  # fmt: skip
+    assert scores["9호선"][("position", 1)]["n"] > 0
 
 
 def test_timetable_comes_from_training_days_only():

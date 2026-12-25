@@ -151,7 +151,7 @@ sudo systemctl disable --now subway-server-keepalive.timer   # 끄기
 3. 줄인 출발 기록(`points.sqlite`)도 날마다 `points-YYYYMMDD.sqlite.gz`로 만든다(하루 4.4MB). 밤 작업이 빠진 호선을 나중에 채우기도 하므로, 최근 14일의 파일은 매일 견주고 새 줄이 있으면 다시 만든다. `points.sqlite`에서는 아무것도 지우지 않는다. 백업(02:10)이 밤 작업(02:40)보다 먼저라 어제 몫은 다음 날 밤에 만든다.
 
 - **14일이 지난 날은 하루치 파일이 VM에 있는 유일한 사본이다.** 스크립트는 이 파일을 지우지 않는다. VM 밖으로 옮긴 것을 확인한 뒤에만 사람이 지운다.
-- 밤 작업은 많아야 14일 전까지만 읽으므로(`nightly.CATCH_UP_DAYS`) 시간표 계산은 같다. 더 오래된 기록이 필요한 `recover_passes`, `evaluate`, `position_eval`에는 되살린 DB를 준다.
+- 밤 작업은 많아야 14일 전까지만 읽으므로(`nightly.CATCH_UP_DAYS`) 시간표 계산은 같다. 더 오래된 기록이 필요한 `recover_passes`, `evaluate`, `position_eval`, `now_eval`에는 되살린 DB를 준다.
 - 되살리기: `python -m ml.backup --restore 새.sqlite`. 파일을 모두 모아 수집 DB 하나로 만든다. 이미 있는 파일에는 쓰지 않는다. 줄인 출발 기록은 `--restore-points 새.sqlite`로 되살린다.
 - `recover_passes`로 14일보다 오래된 날을 고쳤으면 그날의 `points-*.sqlite.gz`를 지우고 백업을 다시 돌린다. 오래된 파일은 저절로 견주지 않는다.
 - 지운 자리는 새 기록이 다시 쓴다. DB 파일은 더 커지지 않을 뿐 줄지는 않는다. 줄이려면 낮에 수집기를 잠깐 멈추고 `VACUUM`을 한 번 돌린다(DB만 한 빈 공간이 필요하다).

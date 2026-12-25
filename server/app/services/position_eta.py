@@ -1,7 +1,7 @@
 """열차 위치 + 실측 구간 시간으로 이 역 도착 시각을 계산한다(설계 2026-11-22 §6, 방식 A).
 
 외부 호출이 없는 순수 함수다.
-서버(`ArrivalService`)와 되돌려 보기(`ml/position_eval.py`)가 같이 쓴다.
+서버(`ArrivalService`)와 되돌려 보기(`ml/now_eval.py`, `ml/position_eval.py`)가 같이 쓴다.
 
 - 경로는 실측 운행 패턴(`TripsData`)으로 찾는다: 같은 호선·방향이고 지금 역 뒤에 목적역이 오며,
   그 패턴의 운행 중 급행 여부·행선지가 이 열차와 같은 것이 있는 패턴만 본다. 경로가 둘 이상 갈리면
@@ -38,6 +38,8 @@ _LEFT_PREVIOUS_SEC = 60  # 전역출발(3) → 도착. 5·6호선에만 온다(5
 _LEFT_PREVIOUS_BY_LINE: dict[str, int] = {"6호선": 40}
 _MAIN_PATH_SHARE = 0.95  # 이만큼의 운행이 같은 길이면 나머지의 빠진 역은 기록 누락으로 본다
 _SERVICE_DAY_START_HOUR = 1  # 01시 전은 전날 운행
+# [지금]은 이보다 오래된 위치를 쓰지 않는다. 값을 바꿔 잰 결과는 docs/ml/2026-12-25-now-eval.md
+NOW_POSITION_MAX_AGE_SEC = 300
 
 
 def _same_name(a: str | None, b: str | None) -> bool:
@@ -109,6 +111,26 @@ def path_between(
     ):
         return None
     return [day.station_id(s) for s in stops]
+
+
+def now_eta(
+    pos: TrainPosition,
+    target_id: str,
+    *,
+    trips: TripsData,
+    measured: MeasuredData,
+    now: datetime,
+) -> datetime | None:
+    """[지금]에 보일 도착 시각. 위치가 오래됐거나 계산할 수 없으면 None.
+
+    None이면 부르는 쪽은 문구 어림을 쓴다.
+
+    서버(`ArrivalService`)와 채점(`ml/now_eval.py`)이 같이 쓴다.
+    """
+    age = now - (pos.stamped_at or pos.seen_at)
+    if age.total_seconds() > NOW_POSITION_MAX_AGE_SEC:
+        return None
+    return estimate_arrival(pos, target_id, trips=trips, measured=measured, now=now)
 
 
 def estimate_arrival(

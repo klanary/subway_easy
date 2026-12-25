@@ -159,16 +159,17 @@ async def test_resorted_before_two_train_cut(pos_client, respx_mock):
     assert len(trains) == 2
 
 
-async def test_old_position_not_used_for_now(pos_client, respx_mock):
-    """[지금]은 2분 넘게 지난 위치를 쓰지 않는다(곧 도착을 너무 이르게 보이지 않게)."""
+@pytest.mark.parametrize(("age_sec", "basis"), [(240, "position"), (301, "realtime")])
+async def test_now_uses_positions_up_to_five_minutes_old(pos_client, respx_mock, age_sec, basis):
+    """[지금]은 5분 넘게 지난 위치를 쓰지 않고 문구 어림으로 돌아간다."""
     answer_arrivals(respx_mock, [arrival()])
     old = position_row()
-    old["recptnDt"] = (NOW - timedelta(seconds=300)).strftime(STAMP)
+    old["recptnDt"] = (NOW - timedelta(seconds=age_sec)).strftime(STAMP)
     answer_positions(respx_mock, [old])
     train = first_train(
         (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
     )
-    assert train["basis"] == "realtime"
+    assert train["basis"] == basis
 
 
 async def test_long_same_state_still_uses_position(pos_client, respx_mock, clock):

@@ -1,9 +1,9 @@
-"""위치 계산 되돌려 보기(설계 2026-11-22 열차 위치 도착 계산 §9).
+"""[시각 선택]의 위치 계산 되돌려 보기(설계 2026-11-22 열차 위치 도착 계산 §9).
 
 사용자가 보는 질문 그대로 견준다: "시각 t에 이 역에서 t+h 이후 처음 오는 열차는 언제?"
+지금 오는 열차(h=0)는 `ml/now_eval.py`가 잰다.
 
 - 위치 계산: t 직전(600초 안) 각 열차의 마지막 관측 → `estimate_arrival` → t+h 이후 첫 값.
-- 문구 어림(h=0만): 같은 열차들의 "이 역까지 남은 역 수 × 120초"(지금 서버의 `[N]번째 전역` 어림).
 - 시간표: t+h 이후 첫 시간표 출발(1~9호선 공식, 그 밖은 실측 B1).
 - 실제: 그 역·방향의 도착(1) 가운데 t+h 이후 첫 것(이 역이 종착인 열차는 뺀다).
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 from app.core.clock import KST
 from app.services.measured import B1_KIND, B1_VERSION, MeasuredData, direction_name
-from app.services.position_eta import estimate_arrival, path_between
+from app.services.position_eta import estimate_arrival
 from app.services.position_service import TrainPosition
 from app.services.station_index import StationIndex
 from app.services.timetable import OFFICIAL_LINES, week_tag
@@ -40,8 +40,7 @@ from ml.evaluate import NotEnoughDates, metrics, split_by_date
 from ml.passes import load_runs
 from ml.publish import server_b2
 
-HORIZONS = (0, 5, 15, 30, 60)  # 분
-TEXT_SEC_PER_STOP = 120  # 지금 서버의 문구 어림(remaining_time._SEC_PER_PREVIOUS_STATION)
+HORIZONS = (5, 15, 30, 60)  # 분
 LOOKBACK_SEC = 600  # 이보다 오래전 관측은 위치로 쓰지 않는다(서버와 같은 값)
 ACTUAL_WITHIN_SEC = 1800  # 실제 도착이 이보다 늦으면(운행 끝 등) 그 질문은 세지 않는다
 STEP_SEC = 600
@@ -146,26 +145,16 @@ def evaluate(
         stride = max(1, len(names) // stations_per_line)
         sample = names[::stride][:stations_per_line]
         timelines = [(run, _events(run)) for run in runs]
-        day_trips = trips.day(runs[0].day_type)
         for t in range(hours[0] * 3600, hours[1] * 3600, step_sec):
             now = base + timedelta(seconds=t)
             active = _positions_at(timelines, t, base, line, name, statn_to_station)
             for target in sample:
-                pos_etas, text_etas = [], []
+                pos_etas = []
                 for p in active:
                     eta = estimate_arrival(p, target, trips=trips, measured=measured, now=now)
                     if eta is not None:
                         pos_etas.append(int((eta - base).total_seconds()))
-                    path = path_between(
-                        day_trips, line, name, p.station_id, target,
-                        dest_name=p.dest_name, express=p.express,
-                    )  # fmt: skip
-                    if path is not None or p.station_id == target:
-                        stops = 0 if path is None else len(path) - 1
-                        seen = int((p.seen_at - base).total_seconds())
-                        text_etas.append(max(t, seen + stops * TEXT_SEC_PER_STOP))
                 pos_etas.sort()
-                text_etas.sort()
                 for h in horizons:
                     ask = t + h * 60
                     actual = _first_at_or_after(arrivals[target], ask)
@@ -173,12 +162,11 @@ def evaluate(
                         continue
                     predicted = {
                         "position": _first_at_or_after(pos_etas, ask),
-                        "text": _first_at_or_after(text_etas, ask) if h == 0 else None,
                         "timetable": timetable_first(line, name, target, day, ask),
                     }
                     # 서버가 보이는 것: 위치 계산, 없으면 시간표. 시간표와 같은 질문에서만 센다
                     # (최종 리뷰 Important 3: 위치가 답한 쉬운 질문만 세면 견줄 수 없다).
-                    if h > 0 and predicted["timetable"] is not None:
+                    if predicted["timetable"] is not None:
                         predicted["combined"] = predicted["position"] or predicted["timetable"]
                     for method, value in predicted.items():
                         if value is not None:
@@ -189,30 +177,25 @@ def evaluate(
     return out
 
 
-def suggest(scores: Scores, *, min_n: int = MIN_N) -> tuple[list[str], list[str]]:
+def suggest(scores: Scores, *, min_n: int = MIN_N) -> list[str]:
     """설계 §9의 켜기 기준.
 
-    [지금]: 위치 MAE < 문구 MAE이고 ±60초 비율이 같거나 높다.
-    [시각 선택]: 건수가 충분한 모든 지평(5·15·30·60분)에서 서버가 보일 것(위치, 없으면 시간표)의
+    건수가 충분한 모든 지평(5·15·30·60분)에서 서버가 보일 것(위치, 없으면 시간표)의
     MAE < 시간표 MAE(같은 질문).
     """
-    now_lines, at_lines = [], []
+    at_lines = []
     for line in sorted(scores):
         cells = scores[line]
-        pos, text = cells.get(("position", 0)), cells.get(("text", 0))
-        if pos and text and min(pos["n"], text["n"]) >= min_n:
-            if pos["mae"] < text["mae"] and pos["within60"] >= text["within60"]:
-                now_lines.append(line)
         compared = 0
         wins = True
-        for h in HORIZONS[1:]:
+        for h in HORIZONS:
             p, tt = cells.get(("combined", h)), cells.get(("timetable", h))
             if p and tt and min(p["n"], tt["n"]) >= min_n:
                 compared += 1
                 wins = wins and p["mae"] < tt["mae"]
         if compared and wins:
             at_lines.append(line)
-    return now_lines, at_lines
+    return at_lines
 
 
 def render(scores: Scores, *, note: str) -> str:
@@ -220,18 +203,17 @@ def render(scores: Scores, *, note: str) -> str:
     header = "| 호선 | 방법 | " + " | ".join(f"{h}분" for h in HORIZONS) + " |"
     lines += [header, "|---|---|" + "---|" * len(HORIZONS)]
     for line in sorted(scores):
-        for method in ("text", "position", "combined", "timetable"):
+        for method in ("position", "combined", "timetable"):
             cells = []
             for h in HORIZONS:
                 m = scores[line].get((method, h))
                 cells.append(f"{m['mae']:.0f}초 ±60 {m['within60']:.0%} ({m['n']})" if m else "-")
             lines.append(f"| {line} | {method} | " + " | ".join(cells) + " |")
-    now_lines, at_lines = suggest(scores)
+    at_lines = suggest(scores)
     lines += [
         "",
         "## 제안 켜기 목록",
         "",
-        f"position_now_lines = {json.dumps(now_lines, ensure_ascii=False)}",
         f"position_at_lines = {json.dumps(at_lines, ensure_ascii=False)}",
         "",
     ]
@@ -261,7 +243,7 @@ def timetable_from_runs(
     return first
 
 
-def _load_json(path: str | Path) -> dict:
+def load_artifact(path: str | Path) -> dict:
     raw = Path(path).read_bytes()
     if raw[:2] == b"\x1f\x8b":
         raw = gzip.decompress(raw)
@@ -297,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test-days", type=int, default=None)
     parser.add_argument("--out", default="ml_data/position_eval.md")
     args = parser.parse_args(argv)
-    trips = TripsData.from_artifact(_load_json(args.trips))
+    trips = TripsData.from_artifact(load_artifact(args.trips))
     official = _official_first(args.db, args.stations_db, args.timetable_cache)
     all_ids = station_ids(args.db)
     scores: Scores = {}
@@ -326,8 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         else "평가할 날짜 없음"
     )
     Path(args.out).write_text(render(scores, note=span), encoding="utf-8")
-    now_lines, at_lines = suggest(scores)
-    print(f"[지금] {now_lines}\n[시각 선택] {at_lines}\n→ {args.out}")
+    print(f"[시각 선택] {suggest(scores)}\n→ {args.out}")
     return 0
 
 

@@ -8,7 +8,9 @@ import ml.backup as backup
 from app.core.clock import KST
 from ml.backup import KEEP_DAYS, archive_day, day_file, main, prune_days, restore, stored_days
 from ml.nightly import CATCH_UP_DAYS
+from ml.points import PointStore
 from ml.store import Store
+from tests.ml_helpers import cover, timetable, write_db
 from tests.unit.test_ml_store import _event
 
 FIRST = date(2026, 11, 1)
@@ -228,3 +230,76 @@ def test_restore_refuses_to_overwrite(tmp_path):
 
 def test_main_without_db_fails_clearly(tmp_path):
     assert main(["--db", str(tmp_path / "없음.sqlite"), "--out", str(tmp_path / "b")]) == 2
+
+
+# ---- 줄인 출발 기록(points.sqlite) ------------------------------------------------
+
+POINT_TABLES = ("departures", "coverage")
+
+
+def _points(tmp_path, days):
+    """날마다 9호선 열차 두 대의 출발과 수집 횟수."""
+    trains = {"100": 8 * 3600, "101": 8 * 3600 + 600}
+    db = write_db(tmp_path / "source.sqlite", timetable(days, trains))
+    path = tmp_path / "points.sqlite"
+    store = PointStore(path)
+    for day in days:
+        store.extract_day(db, day)
+        cover(store, [day])
+    store.close()
+    return path
+
+
+def _with_points(tmp_path, days):
+    db, points, out = _db(tmp_path), _points(tmp_path, days), tmp_path / "b"
+    return points, out, ["--db", str(db), "--out", str(out)]
+
+
+def test_departure_records_are_archived_by_day_and_restored(tmp_path):
+    days = [LAST - timedelta(days=i) for i in range(20)]  # 수집 DB에서 지워지는 날까지
+    points, out, args = _with_points(tmp_path, days)
+    before = {t: _rows(points, t) for t in POINT_TABLES}
+    assert all(before.values())
+    assert main(args, now=NOW) == 0
+    assert len(list(out.glob("points-*.sqlite.gz"))) == 20
+    assert {t: _rows(points, t) for t in POINT_TABLES} == before  # 원본은 지우지 않는다
+    target = tmp_path / "restored-points.sqlite"
+    assert main(["--out", str(out), "--restore-points", str(target)]) == 0
+    assert {t: _rows(target, t) for t in POINT_TABLES} == before
+
+
+def test_departure_files_do_not_mix_into_the_collector_restore(tmp_path):
+    _, out, args = _with_points(tmp_path, [LAST])
+    main(args, now=NOW)
+    target = tmp_path / "restored.sqlite"
+    assert main(["--out", str(out), "--restore", str(target)]) == 0
+    assert len(_rows(target, "events")) == 40
+
+
+def test_a_line_extracted_later_reaches_the_departure_file(tmp_path):
+    points, out, args = _with_points(tmp_path, [LAST - timedelta(days=1), LAST])
+    main(args, now=NOW)
+    kept = day_file(out, LAST - timedelta(days=1), "points")
+    untouched = kept.stat().st_mtime_ns
+    _run("INSERT INTO coverage VALUES (?, '5호선', 8, 120)", points, LAST.isoformat())
+    assert main(args, now=NOW) == 0
+    plain = _unpack(day_file(out, LAST, "points"), tmp_path)
+    assert ("2026-11-20", "5호선", 8, 120) in _rows(plain, "coverage")
+    assert kept.stat().st_mtime_ns == untouched
+
+
+def test_a_departure_file_keeps_rows_the_store_has_lost(tmp_path):
+    points, out, args = _with_points(tmp_path, [LAST])
+    main(args, now=NOW)
+    path = day_file(out, LAST, "points")
+    kept = path.read_bytes()
+    _run("DELETE FROM departures WHERE train_no = '100'", points)
+    _run("UPDATE departures SET secs = secs + 1", points)
+    assert main(args, now=NOW) == 1
+    assert path.read_bytes() == kept
+
+
+def test_backup_works_before_the_first_departure_record(tmp_path):
+    db = _db(tmp_path)
+    assert main(["--db", str(db), "--out", str(tmp_path / "b")], now=NOW) == 0
+    assert not (tmp_path / "points.sqlite").exists()

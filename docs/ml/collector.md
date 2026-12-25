@@ -144,14 +144,16 @@ sudo systemctl disable --now subway-server-keepalive.timer   # 끄기
 
 ## 4. 매일 백업
 
-`python -m ml.backup`은 두 가지를 한다.
+`python -m ml.backup`은 세 가지를 한다.
 
 1. 끝난 운행일(01:00부터 다음 날 01:00)마다 파일 하나를 `server/ml_data/backups/day-YYYYMMDD.sqlite.gz`로 만든다. 이미 있는 날은 건너뛴다. 그날의 이벤트와 원본 응답, 그리고 작은 표(`station_map`, `key_usage`) 전체가 들어 있다.
 2. 수집 DB에는 최근 14일만 남긴다(`--keep-days`). 지우기 직전에 하루치 파일을 풀어 DB와 줄마다 견준다. 파일이 깨졌거나 DB가 그 뒤에 바뀌었으면 다시 만들고, 그래도 다르면 지우지 않고 종료 코드 1로 끝난다(Discord로 알린다).
+3. 줄인 출발 기록(`points.sqlite`)도 날마다 `points-YYYYMMDD.sqlite.gz`로 만든다(하루 4.4MB). 밤 작업이 빠진 호선을 나중에 채우기도 하므로, 최근 14일의 파일은 매일 견주고 새 줄이 있으면 다시 만든다. `points.sqlite`에서는 아무것도 지우지 않는다. 백업(02:10)이 밤 작업(02:40)보다 먼저라 어제 몫은 다음 날 밤에 만든다.
 
 - **14일이 지난 날은 하루치 파일이 VM에 있는 유일한 사본이다.** 스크립트는 이 파일을 지우지 않는다. VM 밖으로 옮긴 것을 확인한 뒤에만 사람이 지운다.
 - 밤 작업은 많아야 14일 전까지만 읽으므로(`nightly.CATCH_UP_DAYS`) 시간표 계산은 같다. 더 오래된 기록이 필요한 `recover_passes`, `evaluate`, `position_eval`에는 되살린 DB를 준다.
-- 되살리기: `python -m ml.backup --restore 새.sqlite`. 파일을 모두 모아 수집 DB 하나로 만든다. 이미 있는 파일에는 쓰지 않는다.
+- 되살리기: `python -m ml.backup --restore 새.sqlite`. 파일을 모두 모아 수집 DB 하나로 만든다. 이미 있는 파일에는 쓰지 않는다. 줄인 출발 기록은 `--restore-points 새.sqlite`로 되살린다.
+- `recover_passes`로 14일보다 오래된 날을 고쳤으면 그날의 `points-*.sqlite.gz`를 지우고 백업을 다시 돌린다. 오래된 파일은 저절로 견주지 않는다.
 - 지운 자리는 새 기록이 다시 쓴다. DB 파일은 더 커지지 않을 뿐 줄지는 않는다. 줄이려면 낮에 수집기를 잠깐 멈추고 `VACUUM`을 한 번 돌린다(DB만 한 빈 공간이 필요하다).
 
 12-23까지는 매일 DB 전체를 `collector-YYYYMMDD.sqlite.gz`로 복사하고 7개를 두었다. 하나가 1.3GB까지 커졌고, 만들 때마다 5GB쯤이 비어 있어야 해서 바꿨다. 새 스크립트는 옛 파일을 건드리지 않는다.
@@ -192,7 +194,13 @@ systemctl list-timers subway-collector-backup.timer
 
 ### 백업을 VM 밖으로 옮기기 (사용자가 할 일)
 
-VM이 지워지면 백업도 함께 사라진다. 하루치 파일은 한 번 만들면 거의 바뀌지 않으므로 PC에 없는 것만 가져오면 된다. 자동으로 옮길 곳은 아직 정하지 않았다. 12-23에 옛 방식의 백업 하나(11-16~12-22 전체)를 PC의 `~/subway-backups`로 받아 두었다.
+VM이 지워지면 백업도 함께 사라진다. PC의 `server/`에서 돌리면 없거나 바뀐 파일만 `~/subway-backups`로 받는다.
+
+```powershell
+.venv\Scripts\python -m scripts.pull_backups azureuser@20.214.155.56 --key ~/.ssh/subway_vm
+```
+
+하루치 파일 두 가지와 시간표 변경 판단(`change_state.json`)을 받는다. 받은 뒤 해시를 견주고, VM의 파일은 지우지 않는다. VM의 파일이 PC의 것보다 작으면 덮지 않고 알린다. 다른 곳에 두는 값은 [비용](../cost.md#기록-보관)에 적었다. 12-23에 옛 방식의 백업 하나(11-16~12-22 전체)를 PC의 `~/subway-backups`로 받아 두었다.
 
 ### 디스크
 
@@ -262,7 +270,8 @@ sqlite3 ml_data/collector.sqlite "SELECT line, statn_id, statn_nm FROM station_m
    - 하루치 파일(`day-*.sqlite.gz`)은 `ml_data/backups/`에 넣고 `nice -n 19 .venv/bin/python -m ml.backup --restore ml_data/restored.sqlite`.
    - 옛 방식의 백업(`collector-*.sqlite.gz`)은 DB 전체라 `gunzip -c`로 `ml_data/restored.sqlite`에 풀면 된다.
    - `sudo systemctl stop subway-collector`로 멈추고, 새로 모은 `ml_data/collector.sqlite`(와 `-wal`, `-shm`)를 다른 이름으로 옮긴 뒤 `restored.sqlite`를 그 자리에 놓고 다시 켠다. 옮겨 둔 파일에는 새 VM이 그사이 모은 자료가 있다. 합치는 스크립트는 없다.
-   - `points.sqlite`(날마다 줄인 출발 기록)는 백업하지 않는다. 밤 작업은 많아야 14일 전까지만 다시 만들므로, 그 전의 관측은 실측 시간표에서 빠진다.
+   - 줄인 출발 기록은 `points-*.sqlite.gz`를 `ml_data/backups/`에 넣고 `nice -n 19 .venv/bin/python -m ml.backup --restore-points ml_data/points.sqlite`. 새 VM의 밤 작업이 이미 `points.sqlite`를 만들었으면 먼저 다른 이름으로 옮긴다.
+   - `change_state.json`은 `ml_data/`에 그대로 놓는다. 없으면 시간표 변경 판단을 처음부터 다시 쌓는다.
 6. **결과물을 만든다.** `sudo systemctl start subway-ml-nightly`가 끝난 뒤 `nice -n 19 .venv/bin/python -m ml.publish --rebuild`. 자료가 사흘보다 적으면 실측 시간표가 비므로, 되살린 자료가 없으면 `--rebuild`를 하지 말고 며칠 기다린다. 그동안 서버는 릴리스의 지난 결과를 쓴다. 그사이에는 `sudo systemctl disable --now subway-ml-publish.timer`로 내보내기를 멈춰 둔다(수·일에는 저절로 새로 만든다). 사흘치가 모이면 `enable --now`로 다시 켠다.
 7. **확인한다.** §5의 질의, `systemctl list-timers 'subway-*'`(타이머 다섯 개), 다음 날 아침 `journalctl -u subway-ml-nightly -n 20`. 옛 VM이 살아 있으면 그쪽 수집기를 끈다(같은 키로 두 배를 부르지 않게).
 

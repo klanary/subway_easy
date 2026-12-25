@@ -17,3 +17,9 @@ async def home() -> FileResponse:
 @router.get("/logo.png", include_in_schema=False)
 async def logo() -> FileResponse:
     return FileResponse(WEB_DIR / "logo.png", media_type="image/png")
+
+
+@router.get("/og.png", include_in_schema=False)
+async def link_preview() -> FileResponse:
+    """메신저에 주소를 붙였을 때 보이는 그림."""
+    return FileResponse(WEB_DIR / "og.png", media_type="image/png")

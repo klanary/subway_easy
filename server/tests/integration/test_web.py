@@ -1,10 +1,12 @@
 import json
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 from typing import get_args
 
+import httpx
 import pytest
 
 from app.models.schemas import ArrivalGroup
@@ -28,6 +30,20 @@ async def test_logo_is_served(client):
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/png"
     assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+async def test_shared_link_shows_a_preview(client):
+    """메신저에 주소를 붙이면 제목·설명·그림이 보인다. 그림은 절대 주소여야 읽는다."""
+    page = (await client.get("/")).text
+    tags = dict(re.findall(r'<meta property="og:([\w:]+)" content="([^"]+)">', page))
+    assert "지금출발" in tags["title"] and tags["description"]
+    image = httpx.URL(tags["image"])
+    assert image.scheme == "https" and image.host == httpx.URL(tags["url"]).host
+    r = await client.get(image.path)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    size = struct.unpack(">II", r.content[16:24])  # PNG 머리의 너비와 높이
+    assert size == (int(tags["image:width"]), int(tags["image:height"])) == (1200, 630)
+    assert len(r.content) < 300_000
 
 
 def run_api(answers: list, *, wanted_until: int = 99) -> dict:

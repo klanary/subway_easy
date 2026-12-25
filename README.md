@@ -24,7 +24,7 @@
 
 <sub>화면 테스트가 만든 사진이라 역과 시각은 예시입니다. 어두운 화면을 포함한 전체 사진은 <a href="android/app/src/test/screenshots/">여기</a>에 있습니다.</sub>
 
-**[웹에서 바로 써 보기](https://jigeumchulbal-server.onrender.com/?station=시청)** · **[안드로이드 앱 받기](https://github.com/klanary/subway_easy/releases/tag/v0.1.5)** · [얼마나 맞나](#얼마나-맞나) · [구성](#구성) · [실행해 보기](#실행해-보기)
+**[웹에서 바로 써 보기](https://jigeumchulbal-server.onrender.com/?station=시청)** · **[안드로이드 앱 받기](https://github.com/klanary/subway_easy/releases/tag/v0.1.6)** · [얼마나 맞나](#얼마나-맞나) · [구성](#구성) · [실행해 보기](#실행해-보기)
 
 ## 이게 뭔가요? (처음 보시는 분께)
 
@@ -51,7 +51,7 @@ flowchart LR
 
 - **웹 화면(설치 불필요):** <https://jigeumchulbal-server.onrender.com/> — 역 이름을 검색하면 다음 열차가 나옵니다. 예: [시청역](https://jigeumchulbal-server.onrender.com/?station=시청)
   - 무료 서버라서 한동안 아무도 안 들어오면 잠이 듭니다. 첫 화면이 뜨기까지 30~60초 걸릴 수 있습니다.
-- **안드로이드 앱(안드로이드 8.0 이상):** [설치 파일 받기](https://github.com/klanary/subway_easy/releases/download/v0.1.5/jigeumchulbal-0.1.5.apk) (약 10MB) · [릴리스 설명](https://github.com/klanary/subway_easy/releases/tag/v0.1.5)
+- **안드로이드 앱(안드로이드 8.0 이상):** [설치 파일 받기](https://github.com/klanary/subway_easy/releases/download/v0.1.6/jigeumchulbal-0.1.6.apk) (약 3MB) · [릴리스 설명](https://github.com/klanary/subway_easy/releases/tag/v0.1.6)
   - 스토어에는 올라 있지 않습니다. 폰에서 받은 파일을 열고, 물어보면 "출처를 알 수 없는 앱 설치"를 허용합니다. 소스에서 직접 빌드할 수도 있습니다([실행해 보기](#실행해-보기)).
 
 ### 알아 둘 점
@@ -149,7 +149,7 @@ flowchart LR
 - **실측 시간표.** 공식 시간표가 없는 노선은 위치 API의 도착·출발 이벤트를 모아 (요일 구분, 호선, 방향, 역)별 출발 시각표를 만듭니다. 열차 번호가 날마다 같은 노선은 번호로, 아닌 노선은 시각으로 묶습니다. 서서 가는 급행과 서지 않고 지나가는 급행도 가려냅니다. → `server/ml/b1.py`, `docs/ml/`
 - **시간표 변경 감지.** 공식 시간표가 없는 노선은 관측이 사흘 이어서 달라졌을 때 알립니다. 1~9호선은 공식 시간표를 매일 받아 달라진 단위를 후보로 두고, 그날 관측이 옛·새 시간표 가운데 어느 쪽에 맞는지 표를 세어 확정합니다. → `server/ml/changes.py`, `server/ml/official.py`, `docs/ml/timetable-changes.md`
 - **데이터 출처 폴백.** 한 방향이 실시간이 없으면 공식 시간표로, 그것도 없으면 실측 시간표로 채우고 응답에 출처(`realtime`·`timetable`·`measured`)를 표시합니다.
-- **앱 용량.** 배포용 앱에서 안 쓰는 코드를 빼(R8) 설치 파일을 10.4MB에서 2.9MB로 줄였습니다. 다음 판부터 들어갑니다. 자주 쓰는 흐름의 코드 목록(기준 프로필)도 넣고, 켜지는 시간을 전후로 쟀습니다([결과](docs/measurements/2026-12-25-app-size-and-start.md)). → `android/baselineprofile/`
+- **앱 용량.** 배포용 앱에서 안 쓰는 코드를 빼(R8) 설치 파일을 10.4MB에서 2.9MB로 줄였습니다. 자주 쓰는 흐름의 코드 목록(기준 프로필)도 넣고, 켜지는 시간을 전후로 쟀습니다([결과](docs/measurements/2026-12-25-app-size-and-start.md)). → `android/baselineprofile/`
 - **비용.** 한 달 18~19달러쯤(어림)이고 전부 수집용 VM의 값입니다. 서버는 기록을 저장하지 않아 무료로 돕니다([비용과 설계](docs/cost.md)).
 - **외부 API 예절.** 일일 호출 한도 보호(`QuotaGuard`), TTL 캐시, 요청 제한, 키를 가린 로그. → `server/app/cache/`, `server/app/clients/http.py`
 - **테스트.** 서버와 수집기 1,168개, 앱 535개(2026-12-25). 올릴 때마다 GitHub Actions에서 돕니다. 앱 화면은 상태마다 밝은·어두운 사진을 남깁니다.

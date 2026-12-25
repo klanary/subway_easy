@@ -5,7 +5,7 @@ import pytest
 
 from app.core.clock import KST
 from ml.b1 import departure_points
-from ml.dataset import build_runs, load_events, service_dates
+from ml.dataset import build_runs, event_lines, load_events, service_dates
 from ml.points import PointStore
 from ml.store import Store
 from tests.ml_helpers import add_raw, cover, timetable, trip, weekdays, write_db
@@ -46,6 +46,15 @@ def test_load_events_filters_by_date_and_line(db):
 def test_service_dates_lists_days_with_events(db):
     assert service_dates(db, date_from=D1, date_to=D3) == [D1, D2, D3]
     assert service_dates(db, date_from=D2, date_to=D2) == [D2]
+    assert service_dates(db) == [D1, D2, D3]
+    assert service_dates(db, date_from=D2) == [D2, D3]
+    assert service_dates(db, date_to=D2) == [D1, D2]
+
+
+def test_event_lines_lists_only_that_day(db):
+    assert event_lines(db, D1) == ["9호선"]
+    assert event_lines(db, D2) == ["5호선", "9호선"]
+    assert event_lines(db, D3 + timedelta(days=1)) == []
     assert service_dates(db, date_from=D3 + timedelta(days=1), date_to=D3 + timedelta(days=9)) == []
 
 

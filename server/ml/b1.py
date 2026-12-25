@@ -488,13 +488,6 @@ class MeasuredTimetable:
         self._cells: dict[str, list[Entry]] = {
             key: [Entry(**e) for e in entries] for key, entries in artifact["cells"].items()
         }
-        self._scopes: dict[str, dict] = artifact.get("scopes") or {}
-
-    def scope_state(self, day_type: int, line: str, direction: int, secs: int) -> str:
-        """그 시각이 속한 단위의 상태: retraining(다시 배우는 중), suspect(변경 의심), ok."""
-        found = self._scopes.get(scope_key((day_type, line, direction, band_of(secs))))
-        state = found.get("state") if found else None
-        return state if state in ("retraining", "suspect") else "ok"
 
     def _cell(self, day_type: int, line: str, direction: int, statn_id: str) -> list[Entry]:
         return self._cells.get(f"{day_type}|{line}|{direction}|{statn_id}", [])

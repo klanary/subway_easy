@@ -92,15 +92,6 @@ def test_missing_station_in_the_middle_still_links_its_neighbours():
     assert _eta(model, "A", 1, H8, "B") is None
 
 
-def test_outlier_check():
-    model = _model()
-    assert model.is_outlier("9호선", 0, "A", "B", 60, express=0) is False
-    assert model.is_outlier("9호선", 0, "A", "B", 23, express=0) is True  # 0.4배 미만
-    assert model.is_outlier("9호선", 0, "A", "B", 211, express=0) is True  # 2.5배 + 60초 초과
-    assert model.is_outlier("9호선", 0, "A", "B", 210, express=0) is False
-    assert model.is_outlier("9호선", 0, "A", "없는역", 999, express=0) is False
-
-
 def test_artifact_has_stats_and_metadata():
     events = [
         o for i, d in enumerate(weekdays(6)) for o in trip(d, H8 + 10 * i, hop=60 + i, dwell=30)

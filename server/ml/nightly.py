@@ -36,7 +36,7 @@ from ml.changes import (
     official_fit,
     render,
 )
-from ml.dataset import _open_ro, service_dates, station_ids, station_names
+from ml.dataset import event_lines, service_dates, station_ids, station_names
 from ml.official import (
     candidate_lines,
     ingest_candidates,
@@ -54,17 +54,6 @@ KEEP_POINTS_DAYS = 70  # 창이 가장 긴 토·휴일 8주를 덮는다(하루 
 
 GAP_LOOKBACK_DAYS = 7  # 평소 모으던 시간대를 정할 때 보는 날
 GAP_MIN_OK = 60  # 한 시간의 정상 응답이 이보다 적으면(기대 120회의 절반) 끊긴 것으로 본다
-
-
-def _event_lines(db: Path, day: date) -> list[str]:
-    con = _open_ro(db)
-    try:
-        rows = con.execute(
-            "SELECT DISTINCT line FROM events WHERE service_date = ? ORDER BY 1", (day.isoformat(),)
-        ).fetchall()
-    finally:
-        con.close()
-    return [line for (line,) in rows]
 
 
 def _active_dates(
@@ -97,7 +86,7 @@ def collection_gaps(store: PointStore, as_of: date) -> list[str]:
 
     노선마다 지난 며칠의 절반 넘는 날에 모으던 시간대와 견준다. 견줄 날이 없으면 말하지 않는다.
     """
-    lines = sorted(store.all_lines())
+    lines = store.all_lines()
     if not store.has_day(as_of):
         return [f"⚠️ {as_of.isoformat()}에 수집된 자료가 없습니다. 수집기가 멈췄는지 확인하세요."]
     by_hours: dict[tuple[int, ...], list[str]] = defaultdict(list)
@@ -229,7 +218,7 @@ def run_nightly(
         for day in days:
             try:
                 have = set() if reextract else {line for line, _ in store.lines(day)}
-                missing = [line for line in _event_lines(db, day) if line not in have]
+                missing = [line for line in event_lines(db, day) if line not in have]
                 if missing:
                     store.extract_day(db, day, lines=missing)
                 # 후보 판정이 먼저다. 확정되면 그 단위의 기준일이 그 날이 되어, 아래 실측
@@ -267,7 +256,7 @@ def run_nightly(
         epochs = state.epochs() if enforce else None
         parts: dict[str, dict] = {}
         failed_lines: list[str] = []
-        for line in sorted(store.all_lines()):
+        for line in store.all_lines():
             try:
                 parts[line] = _build_line(store, line, as_of, epochs, th)
                 if enforce and b0 is not None and codes is not None:

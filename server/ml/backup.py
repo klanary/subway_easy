@@ -26,7 +26,7 @@ from pathlib import Path
 
 from app.core.clock import KST
 from ml.alerts import run_with_alert
-from ml.dataset import _open_ro
+from ml.dataset import _open_ro, distinct
 from ml.parse import SERVICE_DAY_START_HOUR, service_date, service_day_bounds
 
 KEEP_DAYS = 14  # 밤 작업이 따라잡는 날 수(nightly.CATCH_UP_DAYS)보다 짧으면 안 된다
@@ -53,15 +53,7 @@ def stored_days(db_path: str | Path) -> list[date]:
     """이벤트나 원본이 있는 운행일, 오름차순. 색인에서 다음 날로 건너뛰며 찾는다."""
     days: set[date] = set()
     with closing(_open_ro(db_path)) as con:
-        last = ""
-        while True:
-            (text,) = con.execute(
-                "SELECT MIN(service_date) FROM events WHERE service_date > ?", (last,)
-            ).fetchone()
-            if text is None:
-                break
-            days.add(date.fromisoformat(text))
-            last = text
+        days.update(date.fromisoformat(day) for day in distinct(con, "events", "service_date"))
         after = ""
         while True:
             (text,) = con.execute(

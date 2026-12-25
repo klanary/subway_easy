@@ -10,6 +10,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from app.core.clock import KST
+from ml.dataset import distinct
 from ml.parse import Event
 
 _SCHEMA = """
@@ -146,24 +147,12 @@ class Store:
         )
         # 운행일마다 나눠 고친다. 기본 키가 운행일부터라, 날짜를 주지 않으면 표 전체를 훑는다
         # (2026-12-19 VM 1,400만 줄에서 찾는 데만 57초, 나누면 14초. 그동안 수집이 멈춘다).
-        for day in self._service_dates():
+        for day in distinct(self._con, "events", "service_date"):
             self._con.execute(
                 "UPDATE events SET station_id = ?"
                 " WHERE service_date = ? AND line = ? AND statn_id = ?",
                 (station_id, day, line, statn_id),
             )
-
-    def _service_dates(self) -> list[str]:
-        """이벤트가 있는 운행일, 오름차순. 색인에서 다음 날짜로 건너뛰며 찾는다."""
-        days: list[str] = []
-        while True:
-            (day,) = self._con.execute(
-                "SELECT MIN(service_date) FROM events WHERE service_date > ?",
-                (days[-1] if days else "",),
-            ).fetchone()
-            if day is None:
-                return days
-            days.append(day)
 
     def station_links(self) -> list[tuple[str, str, str, str | None]]:
         """모든 역 연결: (호선, statnId, 실시간 이름, 역 id). 잇지 못한 역의 id는 None."""

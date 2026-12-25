@@ -25,7 +25,8 @@ from ml.dataset import (
     DEPART,
     ENTER,
     Run,
-    _open_ro,
+    event_lines,
+    service_dates,
 )
 from ml.passes import load_runs
 
@@ -140,17 +141,8 @@ def build_b2_by_line(
     키에 호선이 들어 있어 겹치지 않는다.
     호선 전체를 묶은 "*" 칸은 표본이 가장 많은 호선의 것을 남긴다.
     """
-    con = _open_ro(db)
-    try:
-        lines = [
-            line
-            for (line,) in con.execute(
-                "SELECT DISTINCT line FROM events WHERE service_date BETWEEN ? AND ? ORDER BY 1",
-                (date_from.isoformat(), date_to.isoformat()),
-            )
-        ]
-    finally:
-        con.close()
+    days = service_dates(db, date_from=date_from, date_to=date_to)
+    lines = sorted({line for day in days for line in event_lines(db, day)})
     merged = build_b2([], min_n=min_n, now=now)
     dates: set[str] = set()
     for line in lines:
@@ -263,15 +255,6 @@ class SegmentModel:
                 return None
             at += took
         return at
-
-    def is_outlier(
-        self, line: str, direction: int, a: str, b: str, seconds: float, *, express: int
-    ) -> bool:
-        """배운 구간 시간에서 크게 벗어났는가(중앙값의 0.4배 미만 또는 2.5배 + 60초 초과)."""
-        median = self._median("hops", f"{line}|{direction}|{a}|{b}|{_exp(express)}")
-        if median is None:
-            return False
-        return seconds < 0.4 * median or seconds > 2.5 * median + 60
 
 
 def main(argv: list[str] | None = None) -> int:

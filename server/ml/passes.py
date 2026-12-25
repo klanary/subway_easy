@@ -17,7 +17,17 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 from app.core.clock import KST
-from ml.dataset import ARRIVE, DEPART, Obs, Run, _open_ro, build_runs, load_events
+from ml.dataset import (
+    ARRIVE,
+    DEPART,
+    Obs,
+    Run,
+    _open_ro,
+    build_runs,
+    event_lines,
+    load_events,
+    service_dates,
+)
 from ml.parse import CODE_OK, Event, parse_rows, service_day_bounds
 
 PASS_LINES: frozenset[str] = frozenset({"신분당선"})
@@ -164,28 +174,6 @@ def origin_departures(runs: list[Run]) -> list[Run]:
     return out
 
 
-def _event_dates(
-    db_path: str | Path, line: str, date_from: date | None, date_to: date | None
-) -> list[date]:
-    """이벤트 표에 그 호선 기록이 있는 운행일(양 끝 포함), 오름차순."""
-    conditions, params = ["line = ?"], [line]
-    if date_from is not None:
-        conditions.append("service_date >= ?")
-        params.append(date_from.isoformat())
-    if date_to is not None:
-        conditions.append("service_date <= ?")
-        params.append(date_to.isoformat())
-    con = _open_ro(db_path)
-    try:
-        rows = con.execute(
-            f"SELECT DISTINCT service_date FROM events WHERE {' AND '.join(conditions)} ORDER BY 1",
-            params,
-        ).fetchall()
-    finally:
-        con.close()
-    return [date.fromisoformat(d) for (d,) in rows]
-
-
 def load_runs(
     db_path: str | Path,
     *,
@@ -205,6 +193,7 @@ def load_runs(
             events = [o for o in events if o.line not in PASS_LINES]
         runs = build_runs(events)
     for pass_line in sorted(PASS_LINES if line is None else PASS_LINES & {line}):
-        for day in _event_dates(db_path, pass_line, date_from, date_to):
-            runs += pass_runs(db_path, pass_line, day)
+        for day in service_dates(db_path, date_from=date_from, date_to=date_to):
+            if pass_line in event_lines(db_path, day):
+                runs += pass_runs(db_path, pass_line, day)
     return sorted(runs, key=lambda r: (r.service_date, r.line, r.direction, r.train_no))

@@ -230,10 +230,6 @@ def test_scope_with_one_day_after_change_is_retraining():
     assert "100" not in _a(art)
     assert "300" in _a(art)  # 다른 시간대(10시)는 그대로
     assert art["scopes"]["1|9호선|0|8"] == {"state": "retraining", "since": days[5].isoformat()}
-    table = MeasuredTimetable(art)
-    assert table.scope_state(1, "9호선", 0, 28900) == "retraining"
-    assert table.scope_state(1, "9호선", 0, 10 * 3600) == "ok"
-    assert table.scope_state(2, "9호선", 0, 28900) == "ok"
 
 
 def test_epoch_margin_covers_trains_near_band_edge():
@@ -253,7 +249,6 @@ def test_version1_artifact_still_loads():
     ]}}  # fmt: skip
     table = MeasuredTimetable(old)
     assert table.departures(1, "9호선", 0, "A", after_secs=0, count=1)[0].first_seen is None
-    assert table.scope_state(1, "9호선", 0, H8) == "ok"
 
 
 def test_slots_mode_entries_carry_last_seen_and_obey_stale_days():

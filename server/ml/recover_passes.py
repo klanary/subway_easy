@@ -30,7 +30,7 @@ def best_sources(sources: Sequence[Path], line: str, *, before: date) -> dict[da
     """`before` 전 운행일마다 그 호선의 정상 응답이 가장 많은 수집 DB. 같으면 앞의 것."""
     best: dict[date, tuple[int, Path]] = {}
     for source in sources:
-        for day in service_dates(source, date_from=date.min, date_to=before - timedelta(days=1)):
+        for day in service_dates(source, date_to=before - timedelta(days=1)):
             n = raw_rows(source, line, day)
             if n > best.get(day, (0, source))[0]:
                 best[day] = (n, source)
@@ -48,8 +48,7 @@ def forget(state: ChangeState, line: str) -> Counter[str]:
 
 
 def _stored_dates(store: PointStore, line: str) -> set[date]:
-    # n=-1: SQLite의 LIMIT -1은 개수 제한이 없다.
-    return {d for day_type in (1, 2, 3) for d in store.dates(line, day_type, upto=date.max, n=-1)}
+    return {d for day_type in (1, 2, 3) for d in store.dates(line, day_type, upto=date.max)}
 
 
 def recover(sources: Sequence[Path], points_path: Path, state_path: Path, *, today: date) -> int:

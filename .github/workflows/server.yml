@@ -1,6 +1,8 @@
 name: server
 on:
   push:
+    # main과 태그는 develop에서 시험한 커밋을 그대로 옮긴 것이라 다시 돌리지 않는다
+    branches-ignore: [main]
     paths: ["server/**", "android/app/src/test/resources/contract/**", ".github/workflows/server.yml"]
   workflow_dispatch:
   workflow_call: # deploy.yml이 배포 전에 부른다
@@ -16,8 +18,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -26,4 +28,4 @@ jobs:
             server/requirements.txt
       - run: pip install -c requirements.txt -e ".[dev]"
       - run: ruff check .
-      - run: pytest -q
+      - run: pytest -q -n auto

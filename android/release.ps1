@@ -36,7 +36,8 @@ try {
     }
     $env:JIGEUM_KEYSTORE = $KeyStore
     Push-Location $PSScriptRoot
-    try { & .\gradlew.bat :app:assembleRelease } finally { Pop-Location }
+    # 설정을 저장해 두는 기능은 환경 변수의 비밀번호까지 파일에 남기므로 여기서는 끈다
+    try { & .\gradlew.bat :app:assembleRelease --no-configuration-cache } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "빌드하지 못했습니다. 비밀번호가 맞는지도 확인하세요." }
 } finally {
     Remove-Item Env:JIGEUM_KEYSTORE -ErrorAction SilentlyContinue

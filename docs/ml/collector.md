@@ -2,7 +2,7 @@
 
 설계는 `docs/ml/2026-11-13-train-eta-model-plan.md` §2, 코드는 `server/ml/`에 있다. 이 문서는 수집기를 **무료 상시 VM**(리눅스)에 띄우는 방법과, VM이 준비되기 전에 **개발 PC**(Windows)에서 돌리는 방법을 적는다.
 
-> **2026-11-15 첫 실행에서 확인한 것:** 위치 키가 정상 호출 1,000회에서 `ERROR-337`로 막혔다(`docs/ml/2026-11-15-first-run-observations.md` §0). 같은 날 키를 바꾼 뒤에는 66분 동안 2,508회를 오류 없이 불렀다(같은 문서 §8). 하루 4.6만 회를 버티는지는 아직 모르므로 처음 며칠은 `key_usage.quota_hit_at`을 본다. 한도에 걸리면 `--lines`·`--period`로 줄인다(예: `--lines 경의중앙선,수인분당선 --period 60`이면 하루 약 2,400회). 2026-11-15 사용자 결정으로 지금은 수집기와 서버가 **같은 키 값**을 쓴다. 이 경우 수집기가 한도에 걸리면 앱의 실시간 도착도 자정까지 멈추므로, 수집을 시작한 첫날은 `key_usage.quota_hit_at`을 꼭 본다. 걸리면 수집기 전용 키를 따로 넣는다.
+> **2026-11-15 첫 실행에서 확인한 것:** 위치 키가 정상 호출 1,000회에서 `ERROR-337`로 막혔다(`docs/ml/2026-11-15-first-run-observations.md` §0). 같은 날 키를 바꾼 뒤에는 66분 동안 2,508회를 오류 없이 불렀다(같은 문서 §8). 그 뒤 12월 26일까지 하루 4.6만 회를 매일 불러도 막히지 않았다. 아래는 다시 막힐 때를 위한 안내다. 한도에 걸리면 `--lines`·`--period`로 줄인다(예: `--lines 경의중앙선,수인분당선 --period 60`이면 하루 약 2,400회). 2026-11-15 사용자 결정으로 지금은 수집기와 서버가 **같은 키 값**을 쓴다. 이 경우 수집기가 한도에 걸리면 앱의 실시간 도착도 자정까지 멈추므로, 수집을 시작한 첫날은 `key_usage.quota_hit_at`을 꼭 본다. 걸리면 수집기 전용 키를 따로 넣는다.
 
 ## 1. 수집기가 하는 일
 
@@ -21,14 +21,14 @@
 |---|---|
 | 클라우드 | Azure, 구독 Azure for Students(학교 계정), 리소스 그룹 `subway-collector-rg` |
 | VM | `subway-collector`, Korea Central(서울), Ubuntu 24.04, Standard_B2ts_v2(vCPU 2, 메모리 1GB) + 스왑 1GB, 표준 SSD 30GB |
-| 공인 IP | `20.214.155.56`(SSH 22번만 열림, 키로만 접속) |
-| 접속 | `ssh -i ~/.ssh/subway_vm azureuser@20.214.155.56` (계정은 `azureuser`, 키는 PC의 `C:\Users\klanary\.ssh\subway_vm`) |
+| 주소 | Azure 포털의 VM 화면에 있다. 저장소에는 적지 않는다. SSH 22번만 열려 있고 키로만 접속한다 |
+| 접속 | `ssh -i ~/.ssh/subway_vm <계정>@<VM 주소>` (키는 처음 만든 PC에만 있다) |
 | 비용 | 화면 표시 VM 시간당 0.0130달러(월 약 9.5달러). 디스크(읽기·쓰기 포함)와 IP를 더해 월 18~19달러로 어림([자세히](../cost.md)). 학생 크레딧에서 빠진다 |
 
 - Oracle Cloud는 쓰지 못해 Azure로 정했다. 학생 구독의 서울 리전에서는 무료로 알려진 B1s·B2ats_v2를 고를 수 없어("사용할 수 없음") 가장 싼 B2ts_v2를 골랐다.
 - 크레딧이 떨어지면 VM이 멈춘다. Azure 포털의 구독 화면에서 남은 크레딧을 가끔 본다.
-- 코드를 고친 뒤 VM에 반영: `ssh -i ~/.ssh/subway_vm azureuser@20.214.155.56 'cd ~/subway_easy && git pull && sudo systemctl restart subway-collector'`.
-- 아래 명령의 `ubuntu`는 이 VM에서는 `azureuser`로 바꿔 읽는다.
+- 코드를 고친 뒤 VM에 반영: `ssh -i ~/.ssh/subway_vm <계정>@<VM 주소> 'cd ~/subway_easy && git pull && sudo systemctl restart subway-collector'`.
+- 아래 명령의 `ubuntu`는 이 VM의 계정 이름으로 바꿔 읽는다.
 
 ### 빠른 설치 — 스크립트 한 번
 
@@ -197,7 +197,7 @@ systemctl list-timers subway-collector-backup.timer
 VM이 지워지면 백업도 함께 사라진다. PC의 `server/`에서 돌리면 없거나 바뀐 파일만 `~/subway-backups`로 받는다.
 
 ```powershell
-.venv\Scripts\python -m scripts.pull_backups azureuser@20.214.155.56 --key ~/.ssh/subway_vm
+.venv\Scripts\python -m scripts.pull_backups <계정>@<VM 주소> --key ~/.ssh/subway_vm
 ```
 
 하루치 파일 두 가지와 시간표 변경 판단(`change_state.json`)을 받는다. 받은 뒤 해시를 견주고, VM의 파일은 지우지 않는다. VM의 파일이 PC의 것보다 작으면 덮지 않고 알린다. 다른 곳에 두는 값은 [비용](../cost.md#기록-보관)에 적었다. PC의 `~/subway-backups`에는 옛 방식의 백업도 두 개 있다(`collector-20261216`, `collector-20261222`). 12-02~12-08의 원본 응답은 여기에만 있으니 `collector-20261216.sqlite.gz`는 지우지 않는다.

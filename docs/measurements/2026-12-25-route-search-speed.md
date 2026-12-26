@@ -62,8 +62,11 @@
 
 ## 다시 재기
 
+첫 명령은 저장소의 운행표에서 역 500쌍을 무작위로 물어 경로 검색 시간만 잰다. 12-26에 돌려 중앙값 2.8ms, 95번째 백분위 5.2ms를 얻었다.
+
 ```powershell
 cd server
+python -m scripts.measure_raptor
 python scripts/load_test.py --users 0
 python scripts/load_test.py --users 50 --seconds 600 --workers 0
 ```

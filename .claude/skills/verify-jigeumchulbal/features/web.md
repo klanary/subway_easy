@@ -7,7 +7,7 @@
 - `web-home`: 앱 소개와 검색 칸을 보인다.
 - `web-search`: 이름·초성으로 역을 찾는다.
 - `web-station`: 고른 역의 방향별 다음 열차를 보이고 20초마다 새로 읽는다.
-- `web-fallback`: 실시간이 끊기면 "시간표"로 보인다.
+- `web-fallback`: 실시간이 끊기면 "시간표"로 보인다. 새로 읽기가 실패하면 보던 열차를 남기고 "정보가 늦어지고 있어요 다시 시도"를 보인다.
 
 ## How to get to it (user POV)
 
@@ -23,7 +23,7 @@ Preconditions:
 - **첫 화면.** `$V web web-home`. "앱 받기"와 "여기서는 다음 열차만 맛보기로 볼 수 있어요"가 있다.
 - **역 주소.** `$V web web-sicheong 시청`. `시청`, "HH:MM:SS 기준", 네 방향과 "실시간" 표시가 있고, 앱 소개는 사라진다.
 - **검색 조작.** 브라우저 도구로 `http://127.0.0.1:18000/`을 연다. `find`로 `역 이름 검색` 칸의 ref를 얻어 누르고 `ㄱㄴ`을 친다. 1초 뒤 `강남`, `가능` 버튼이 나온다. `강남`을 누르면 주소가 `?station=강남`이 되고 2호선과 신분당선 열차가 나온다. `get_page_text`로 읽어 보고에 옮긴다.
-- **실시간이 끊김.** `$V fault refused; $V web web-refused 충무로; $V fault live`. 표시가 "시간표"이고 시각이 "HH:MM"이다.
+- **실시간이 끊김.** `$V fault refused; $V web web-refused 충무로; $V fault live`. 표시가 "시간표"이고 "HH:MM 도착"이 함께 보인다.
 
 ## Gotchas
 

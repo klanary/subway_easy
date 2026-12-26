@@ -50,10 +50,10 @@ def _to_int(value: object) -> int | None:
         return None
 
 
-def _parse_recptn(value: object) -> datetime | None:
-    """생성 시각 "YYYY-MM-DD HH:MM:SS"(뒤에 ".N"이 붙을 수 있음)을 한국 시간으로 읽는다."""
+def made_at(item: dict) -> datetime | None:
+    """서울시가 이 줄을 만든 때(recptnDt). 못 읽으면 None."""
     try:
-        return kst_from_seoul(value)
+        return kst_from_seoul(item.get("recptnDt"))
     except ValueError:
         return None
 
@@ -72,7 +72,7 @@ def compute_remaining_sec(item: dict, now: datetime) -> int | None:
     """
     barvl = _to_int(item.get("barvlDt"))
     if barvl is not None and barvl > 0:
-        generated = _parse_recptn(item.get("recptnDt"))
+        generated = made_at(item)
         # 생성 시각이 미래로 오면(최대 +160초 실측) 지금 만든 것으로 본다.
         elapsed = max(0.0, (now - generated).total_seconds()) if generated is not None else 0
         sec: int | None = round(barvl - elapsed)
@@ -93,7 +93,7 @@ def is_stale(item: dict, now: datetime) -> bool:
 
     생성 시각을 모르면 버리지 않는다.
     """
-    generated = _parse_recptn(item.get("recptnDt"))
+    generated = made_at(item)
     return generated is not None and (now - generated).total_seconds() > STALE_SEC
 
 

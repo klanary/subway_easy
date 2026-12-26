@@ -8,8 +8,8 @@ def test_band_is_the_service_day_hour():
 
 
 def test_scope_key_round_trip():
-    scope = (1, "9호선", 1, 6)
-    assert scope_key(scope) == "1|9호선|1|6"
+    scope = (1, "7호선", 1, 6)
+    assert scope_key(scope) == "1|7호선|1|6"
     assert parse_scope_key(scope_key(scope)) == scope
 
 

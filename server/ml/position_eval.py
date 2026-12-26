@@ -26,7 +26,13 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from app.core.clock import KST
-from app.services.measured import B1_KIND, B1_VERSION, MeasuredData, direction_name
+from app.services.measured import (
+    B1_KIND,
+    B1_VERSION,
+    MeasuredData,
+    direction_code,
+    direction_name,
+)
 from app.services.position_eta import estimate_arrival
 from app.services.position_service import TrainPosition
 from app.services.station_index import StationIndex
@@ -237,7 +243,7 @@ def timetable_from_runs(
         statn = statn_of.get((line, station_id))
         if statn is None:
             return None
-        code = 0 if direction in ("상행", "내선") else 1
+        code = direction_code(line, direction)
         return _first_at_or_after(table.get(f"{week_tag(day)}|{line}|{code}|{statn}", []), after)
 
     return first
@@ -263,7 +269,7 @@ def _official_first(db: str, stations_db: str, cache_dir: str) -> TimetableFirst
         statn = statn_of[line].get(station_id)
         if b0 is None or statn is None:
             return None
-        code = 0 if direction in ("상행", "내선") else 1
+        code = direction_code(line, direction)
         deps = [dep for _, dep in b0.departures(week_tag(day), line, code, statn)]
         return _first_at_or_after(deps, after)
 
@@ -307,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
         if train_dates and test_dates
         else "평가할 날짜 없음"
     )
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(render(scores, note=span), encoding="utf-8")
     print(f"[시각 선택] {suggest(scores)}\n→ {args.out}")
     return 0

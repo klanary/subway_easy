@@ -158,7 +158,7 @@ def test_uncovered_day_does_not_count_toward_the_three_days(store):
 def test_lines_with_an_official_timetable_are_not_detected(store):
     # 1~9호선은 공식 시간표를 쓰고, 그 변경은 후보 판정(ml.official)이 본다.
     for i, day in enumerate(DAYS[:8]):
-        put(store, day, line="9호선", shift=180 if i >= 5 else 0)
+        put(store, day, line="7호선", shift=180 if i >= 5 else 0)
     state = ChangeState()
     run(store, state, 7)
     assert state.records == [] and state.checked == {}
@@ -170,12 +170,12 @@ def test_open_suspects_of_official_lines_are_closed(store):
     state = ChangeState()
     run(store, state, 5)
     old = only(state)
-    old.scope = (1, "9호선", 0, 6)  # 예전 규칙이 남긴 의심
-    mark(state, [(1, "9호선", 0, 7)], DAYS[4], today=DAYS[5], note="공지")
-    put(store, DAYS[6], line="9호선")
+    old.scope = (1, "7호선", 0, 6)  # 예전 규칙이 남긴 의심
+    mark(state, [(1, "7호선", 0, 7)], DAYS[4], today=DAYS[5], note="공지")
+    put(store, DAYS[6], line="7호선")
     assert detect_day(store, state, DAYS[6]) == [old]
     assert (old.status, old.decided_date, old.note) == ("cleared", DAYS[6], "실측으로 보지 않음")
-    assert state.epochs() == {(1, "9호선", 0, 7): DAYS[4]}  # 확정은 건드리지 않는다
+    assert state.epochs() == {(1, "7호선", 0, 7): DAYS[4]}  # 확정은 건드리지 않는다
 
 
 def test_renumber_confirms_as_renumber(store):
@@ -328,13 +328,13 @@ def test_render_merges_adjacent_bands():
     assert render([]) == []
 
 
-def test_render_shows_signals_and_direction_names(store):
+def test_render_shows_signals(store):
     base(store)
     put(store, DAYS[5], shift=180)
     state = ChangeState()
     (record,) = run(store, state, 5)
-    (line,) = render([record], direction_names={("서해선", 0): "개화 방면"})
-    assert "의심" in line and "서해선 개화 방면 평일 06시" in line
+    (line,) = render([record])
+    assert "의심" in line and "서해선 상행 평일 06시" in line
     assert "어긋남 100%" in line and "retime" in line
 
 

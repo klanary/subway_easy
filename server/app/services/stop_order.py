@@ -14,7 +14,7 @@ _DAY_TYPES = (1, 2, 3)  # 지나는 길은 요일과 무관하므로 모두 본�
 _MIN_SHARE = 0.1
 
 
-@lru_cache(maxsize=16_384)
+@lru_cache(maxsize=32_768)  # 전 역의 [지금]이 묻는 것은 17,000가지다(2026-12-24 낮)
 def goes_via(
     trips: TripsData, line: str, direction: str, from_id: str, via_id: str, dest_id: str
 ) -> bool:

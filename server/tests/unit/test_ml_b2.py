@@ -15,7 +15,7 @@ def _model(n_days: int = 6, **kw) -> SegmentModel:
 
 
 def _eta(model: SegmentModel, statn: str, status: int, secs: int, target: str, **kw):
-    return model.eta("9호선", 0, statn, status, secs, target, day_type=1, **kw)
+    return model.eta("7호선", 0, statn, status, secs, target, day_type=1, **kw)
 
 
 def test_eta_adds_segment_medians_from_an_arrival():
@@ -46,19 +46,19 @@ def test_hop_falls_back_from_hour_to_day_type_to_any_day():
     events = [o for d in weekdays(6) for o in trip(d, H8, hop=HOPS)]
     events += trip(date(2026, 11, 7), H8, hop=HOPS)  # 토요일 하루
     model = SegmentModel(build_b2(build_runs(events)))
-    assert model.hop("9호선", 0, "A", "B", express=0, day_type=1, hour=8) == 60
-    assert model.hop("9호선", 0, "A", "B", express=0, day_type=1, hour=18) == 60  # 시간대 없음
-    assert model.hop("9호선", 0, "A", "B", express=0, day_type=2, hour=8) == 60  # 토요일 표본 1개
-    assert model.hop("9호선", 0, "B", "A", express=0, day_type=1, hour=8) is None
+    assert model.hop("7호선", 0, "A", "B", express=0, day_type=1, hour=8) == 60
+    assert model.hop("7호선", 0, "A", "B", express=0, day_type=1, hour=18) == 60  # 시간대 없음
+    assert model.hop("7호선", 0, "A", "B", express=0, day_type=2, hour=8) == 60  # 토요일 표본 1개
+    assert model.hop("7호선", 0, "B", "A", express=0, day_type=1, hour=8) is None
 
 
 def test_hour_specific_median_wins_when_it_has_enough_samples():
     events = [o for d in weekdays(6) for o in trip(d, H8, hop=60)]
     events += [o for d in weekdays(6) for o in trip(d, 18 * 3600, hop=80, train_no="200")]
     model = SegmentModel(build_b2(build_runs(events)))
-    assert model.hop("9호선", 0, "A", "B", express=0, day_type=1, hour=8) == 60
-    assert model.hop("9호선", 0, "A", "B", express=0, day_type=1, hour=18) == 80
-    assert model.hop("9호선", 0, "A", "B", express=0, day_type=1, hour=12) == 70
+    assert model.hop("7호선", 0, "A", "B", express=0, day_type=1, hour=8) == 60
+    assert model.hop("7호선", 0, "A", "B", express=0, day_type=1, hour=18) == 80
+    assert model.hop("7호선", 0, "A", "B", express=0, day_type=1, hour=12) == 70
 
 
 def test_too_long_or_backward_segments_are_dropped():
@@ -76,10 +76,10 @@ def test_express_and_local_are_learned_apart():
         for o in trip(d, H8 + 600, stations=("A", "D"), hop=150, express=1, train_no="E1")
     ]
     model = SegmentModel(build_b2(build_runs(events)))
-    assert model.eta("9호선", 0, "A", 1, H8, "D", express=1, day_type=1) == H8 + 150
-    assert model.eta("9호선", 0, "A", 1, H8, "D", express=0, day_type=1) == H8 + 270
-    assert model.path("9호선", 0, "A", "D", express=1) == ["A", "D"]
-    assert model.path("9호선", 0, "A", "D", express=0) == ["A", "B", "C", "D"]
+    assert model.eta("7호선", 0, "A", 1, H8, "D", express=1, day_type=1) == H8 + 150
+    assert model.eta("7호선", 0, "A", 1, H8, "D", express=0, day_type=1) == H8 + 270
+    assert model.path("7호선", 0, "A", "D", express=1) == ["A", "D"]
+    assert model.path("7호선", 0, "A", "D", express=0) == ["A", "B", "C", "D"]
 
 
 def test_missing_station_in_the_middle_still_links_its_neighbours():
@@ -98,9 +98,9 @@ def test_artifact_has_stats_and_metadata():
     ]
     art = build_b2(build_runs(events))
     assert (art["kind"], art["version"], art["n_dates"]) == ("b2", 1, 6)
-    stat = art["hops"]["9호선|0|A|B|0"]
+    stat = art["hops"]["7호선|0|A|B|0"]
     assert stat == {"median": 62.5, "p10": 60.5, "p90": 64.5, "n": 6}
-    assert art["dwell"]["9호선|A"]["median"] == 30
+    assert art["dwell"]["7호선|A"]["median"] == 30
     assert build_b2([])["hops"] == {}
 
 
@@ -119,12 +119,12 @@ def test_b2_by_line_merges_lines(tmp_path):
     days = weekdays(6)
     events = []
     for day in days:
-        events += trip(day, 8 * 3600, line="9호선", train_no="901")
+        events += trip(day, 8 * 3600, line="7호선", train_no="901")
         events += trip(day, 9 * 3600, line="5호선", train_no="501", stations=("P", "Q", "R"))
     db = write_db(tmp_path / "c.sqlite", events)
     merged = build_b2_by_line(db, date_from=days[0], date_to=days[-1])
     lines = {key.split("|")[0] for key in merged["hops"]}
-    assert lines == {"9호선", "5호선"}
+    assert lines == {"7호선", "5호선"}
     whole = build_b2(build_runs(events))
     assert merged["hops"] == whole["hops"] and merged["hops_hour"] == whole["hops_hour"]
     assert merged["kind"] == "b2" and merged["n_dates"] == 6

@@ -31,7 +31,7 @@ def trip(
     start_secs: int,
     *,
     train_no: str = "100",
-    line: str = "9호선",
+    line: str = "7호선",
     direction: int = 0,
     stations: tuple[str, ...] = STATIONS,
     hop: int | tuple[int, ...] = 120,
@@ -146,7 +146,7 @@ def timetable(days: list[date], starts: dict[str, int], **trip_kw) -> list[Obs]:
     ]
 
 
-def cover(store, days: list[date], line: str = "9호선", n: int = 120) -> None:
+def cover(store, days: list[date], line: str = "7호선", n: int = 120) -> None:
     """그 날들의 5~24시대 수집 횟수를 모두 n으로 채운다(PointStore)."""
     for day in days:
         store.set_coverage(line, day, {band: n for band in range(5, 25)})

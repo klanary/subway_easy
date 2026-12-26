@@ -27,15 +27,15 @@ def test_report_has_the_five_sections(tmp_path):
     text = analyze(_db(tmp_path))
     for heading in HEADINGS:
         assert heading in text
-    assert "9호선" in text
+    assert "7호선" in text
     assert "stale" in text
     assert "시간표 캐시가 없어" in text
 
 
 def test_report_shows_stability_dwell_and_gaps(tmp_path):
     text = analyze(_db(tmp_path))
-    assert "| 9호선 | 6 | 100.0% |" in text  # (역, 열차 번호) 6쌍이 3일 모두 같은 시각
-    assert "| 9호선 | 30 (30~30, n=24) |" in text  # 정차 30초
+    assert "| 7호선 | 6 | 100.0% |" in text  # (역, 열차 번호) 6쌍이 3일 모두 같은 시각
+    assert "| 7호선 | 30 (30~30, n=24) |" in text  # 정차 30초
     assert "9시" in text  # 8시와 10시 사이 빈 시간대
 
 
@@ -61,9 +61,9 @@ def test_delay_against_official_timetable(tmp_path):
             "DESTSTATION": "cd-D",
         }
         cache.save(f"cd-{station}", 1, 1, [row])
-    b0 = B0(cache, {("9호선", s): f"cd-{s}" for s in STATIONS})
+    b0 = B0(cache, {("7호선", s): f"cd-{s}" for s in STATIONS})
     text = analyze(_db(tmp_path), b0=b0)
-    assert "| 9호선 | 9 | 100.0% | 30 |" in text  # 3일 × 출발역 3곳, 번호 일치, 지연 중앙값 30초
+    assert "| 7호선 | 9 | 100.0% | 30 |" in text  # 3일 × 출발역 3곳, 번호 일치, 지연 중앙값 30초
 
 
 def test_cli_writes_report(tmp_path, capsys):

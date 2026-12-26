@@ -1,7 +1,7 @@
 """서버용 열차 운행표 만들기(설계 2026-11-18 §5.1).
 
 - 공식(1~9호선): 시간표 캐시 행을 (요일, 호선, 방향, TRAIN_NO)로 묶어 운행 하나로.
-  급행은 서는 역에만 행이 있으므로 자연히 서는 역만 남는다.
+  급행은 서는 역만 남긴다. 9호선은 서는 역에만 행이 있고, 1호선은 지나가는 역에도 있다.
   같은 번호가 3시간 넘게 끊기면 운행을 나눈다.
   6호선 상행은 응암에서 번호를 바꿔 들어가는 순환까지 이어 붙인다(`_ride_into_loop`).
 - 실측(그 밖 노선): B1 칸을 열차 번호로 묶는다(도착 = 출발 − 그 역 평소 정차. 다만 앞 역에서
@@ -23,8 +23,8 @@ from itertools import pairwise, takewhile
 from pathlib import Path
 
 from app.services.geo import haversine_m
-from app.services.measured import direction_code, direction_name
-from app.services.timetable import OFFICIAL_LINES, is_express_row, is_stray_row
+from app.services.measured import direction_code, direction_name, directions
+from app.services.timetable import OFFICIAL_LINES, is_express_row, is_passed_row, is_stray_row
 from ml.corrections import AVG_SPEED_MPS, DEFAULT_DWELL_SEC
 
 KIND, VERSION = "trips-server", 1
@@ -116,10 +116,12 @@ def _official(cache_dir: Path, stations_db: Path) -> list[_Trip]:
         station_id, line = mapped
         if line not in OFFICIAL_LINES:
             continue
-        direction = direction_name(line, 0 if inout == "1" else 1)
+        direction = directions(line)[int(inout) - 1]
         for r in json.loads(path.read_text(encoding="utf-8")):
             arr, dep = _secs(r.get("ARRIVETIME")), _secs(r.get("LEFTTIME"))
-            if (arr is None and dep is None) or is_stray_row(code, r):
+            if arr is None and dep is None:
+                continue
+            if is_stray_row(code, r) or is_passed_row(line, code, r):
                 continue
             if arr is not None and dep is not None and arr - dep > TRIP_GAP_SEC:
                 arr = None  # 07:32:30에 떠나는데 도착이 "24:00:00"인 줄(4호선 K4310 안산)
@@ -291,7 +293,7 @@ def _measured(
         target = statn_by_name.get((trip.line, trip.dest))
         if target is None or target == last_statn:
             return
-        code = direction_code(trip.direction)
+        code = direction_code(trip.line, trip.direction)
         # B2 구간은 도착 → 도착이므로 늦추기 전의 도착(출발 - 정차)에서 잇는다.
         previous = trip.stops[-1]
         arr = previous.dep - dwell_of(trip.line, last_statn)

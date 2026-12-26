@@ -354,7 +354,7 @@ def test_yesterdays_timetable_is_scored_and_published(workdir):
     row = ["100", 0, "S-D", 0, 0, [t for k in range(4) for t in (28800 + 120 * k, 28830 + 120 * k)]]
     yesterday = {
         "kind": "trips-server", "version": 1, "built_on": day.isoformat(), "stations": stops,
-        "day_types": {"1": [{"line": "9호선", "direction": "상행", "stops": [0, 1, 2, 3],
+        "day_types": {"1": [{"line": "7호선", "direction": "상행", "stops": [0, 1, 2, 3],
                              "trips": [row] * 10}]},
     }  # fmt: skip
     (tmp_path / "published.json.gz").write_bytes(gzip.compress(json.dumps(yesterday).encode()))
@@ -365,7 +365,7 @@ def test_yesterdays_timetable_is_scored_and_published(workdir):
     sent = _publish_on(workdir, (day + timedelta(days=1)).isoformat())
     got = json.loads(gzip.decompress(sent[ACCURACY_PREFIX[:-1]]))
     assert [d["date"] for d in got["days"]] == [day.isoformat()]
-    counts = got["days"][0]["lines"]["9호선"]
+    counts = got["days"][0]["lines"]["7호선"]
     assert counts["n"] > 0 and counts["within60"] == counts["n"]
     assert "accuracy" in json.loads(sent[MANIFEST_FILE])
     # 내일은 오늘 올린 운행표를 채점한다.

@@ -7,12 +7,12 @@ from tests.ml_helpers import trip, weekdays
 
 H6 = 6 * 3600
 DAYS = weekdays(6)
-SCOPE = (1, "9호선", 0, 6)
+SCOPE = (1, "7호선", 0, 6)
 TH = Thresholds()
 
 
 def day_events(
-    day, *, n=10, gap=360, shift=0, first_no=9001, express=frozenset(), start=H6, line="9호선",
+    day, *, n=10, gap=360, shift=0, first_no=9001, express=frozenset(), start=H6, line="7호선",
     late=None,
 ):  # fmt: skip
     """그 날 06:00부터 gap초 간격으로 n대. 4역 노선이라 열차마다 출발역은 3곳이다.
@@ -123,7 +123,7 @@ def test_scope_with_too_few_reference_departures_is_left_out():
     obs = day_points(DAYS[5]) + day_points(DAYS[5], n=3, start=10 * 3600, first_no=7001)
     stats = scope_stats(ref, obs, mode="train_no", th=TH)
     assert SCOPE in stats
-    assert (1, "9호선", 0, 10) not in stats  # 3대 × 3역 = 9 < 20
+    assert (1, "7호선", 0, 10) not in stats  # 3대 × 3역 = 9 < 20
 
 
 def test_missing_trains_count_as_number_and_time_changes():

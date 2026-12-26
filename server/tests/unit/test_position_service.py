@@ -61,6 +61,13 @@ async def test_parses_rows_into_positions(positions, respx_mock):
     )
 
 
+@pytest.mark.parametrize(("raw", "name"), [("성수종착", "성수"), ("신도림지선", "신도림")])
+async def test_line_2_destination_is_read_as_a_station(positions, respx_mock, raw, name):
+    answer(respx_mock, [row(statnTnm=raw)])
+    (got,) = await positions.positions("2호선")
+    assert got.dest_name == name
+
+
 async def test_itx_counts_as_express(positions, respx_mock):
     answer(respx_mock, [row(directAt="9")])
     (got,) = await positions.positions("2호선")
@@ -111,9 +118,7 @@ def test_default_enabled_lines_match_eval():
 
     from app.core.config import Settings
 
-    doc = (Path(__file__).parents[3] / "docs/ml/2026-12-25-now-eval.md").read_text(
-        encoding="utf-8"
-    )
+    doc = (Path(__file__).parents[3] / "docs/ml/2026-12-25-now-eval.md").read_text(encoding="utf-8")
     suggested = json.loads(re.search(r"position_now_lines = (\[.*\])", doc).group(1))
     defaults = Settings(_env_file=None)
     assert defaults.position_now_lines == suggested

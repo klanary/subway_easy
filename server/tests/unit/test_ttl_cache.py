@@ -102,7 +102,7 @@ async def test_non_upstream_errors_are_not_masked(cache, clock):
     await cache.get_or_fetch("k", counting("old")[0])
     clock.advance(25)
     with pytest.raises(NoRoute):
-        await cache.get_or_fetch("k", AsyncMock(side_effect=NoRoute("NO_RESULTS")))
+        await cache.get_or_fetch("k", AsyncMock(side_effect=NoRoute()))
 
 
 async def test_failures_are_not_cached(cache):

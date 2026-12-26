@@ -38,7 +38,7 @@ def test_missing_db_table_or_empty_db_gives_empty_list(tmp_path):
 def test_run_groups_statuses_into_visits_in_time_order():
     events = trip(MON, 8 * 3600, statuses=(0, 1, 2, 3), hop=120, dwell=30)
     (run,) = build_runs(list(reversed(events)))
-    assert (run.line, run.direction, run.train_no, run.service_date) == ("9호선", 0, "100", MON)
+    assert (run.line, run.direction, run.train_no, run.service_date) == ("7호선", 0, "100", MON)
     assert [v.statn_id for v in run.visits] == ["A", "B", "C", "D"]
     first = run.visits[0]
     assert (first.approach, first.enter, first.arr, first.dep) == (28740, 28785, 28800, 28830)
@@ -76,4 +76,4 @@ def test_express_run_is_marked():
 
 def test_station_names_come_from_station_map(tmp_path):
     db = write_db(tmp_path / "c.sqlite", trip(MON, 8 * 3600, stations=("A",)))
-    assert station_names(db) == {("9호선", "A"): "A역"}
+    assert station_names(db) == {("7호선", "A"): "A역"}

@@ -47,7 +47,7 @@ def _b0(tmp_path, *, early: int = 20) -> B0:
             for train_no, start in (("100", H8), ("101", H8 + 600))
         ]
         cache.save(f"cd-{station}", 1, 1, rows)
-    return B0(cache, {("9호선", s): f"cd-{s}" for s in STATIONS})
+    return B0(cache, {("7호선", s): f"cd-{s}" for s in STATIONS})
 
 
 def test_metrics_use_absolute_errors():
@@ -128,10 +128,10 @@ def test_reports_break_down_by_line_and_day_type():
         events += trip(day, H8 + 900, train_no="500", line="5호선")
     train, test = split_by_date(build_runs(events), test_days=2)
     report = evaluate_b1(train, test)
-    assert set(report.by_line) == {"5호선", "9호선"}
+    assert set(report.by_line) == {"5호선", "7호선"}
     assert set(report.by_day_type) == {2}  # 뒤 이틀은 토요일
     text = render([report], title="평가", note="테스트")
-    assert "## B1" in text and "9호선" in text and "토요일" in text and "MAE" in text
+    assert "## B1" in text and "7호선" in text and "토요일" in text and "MAE" in text
 
 
 def test_cli_reports_not_enough_dates_and_offers_same_day_check(tmp_path, capsys):
@@ -170,7 +170,7 @@ def test_lines_that_never_report_departures_are_scored_on_arrival_plus_dwell():
 
 # --- 변경 전후·하루짜리 이상을 나눠 보기(시간표 변경 계획 Task 8) ---
 
-SCOPE_8 = (1, "9호선", 0, 8)
+SCOPE_8 = (1, "7호선", 0, 8)
 
 
 def _changed_runs(n_old: int, n_new: int, shift: int = 300):

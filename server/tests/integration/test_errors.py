@@ -16,7 +16,7 @@ async def probe_client(test_settings, clock):
     async def probe(n: int, kind: str = "ok"):
         errors = {
             "notfound": NotFound(),
-            "noroute": NoRoute("NO_START_STOP"),
+            "noroute": NoRoute("NO_SUBWAY"),
             "quota": QuotaExceeded(),
         }
         if kind in errors:
@@ -46,9 +46,35 @@ async def test_app_error_uses_spec_format(probe_client):
     assert r.status_code == 404
     assert r.json()["error"] == {
         "code": "NO_ROUTE",
-        "reason": "NO_START_STOP",
-        "message": "출발지 근처에서 탈 수 있는 대중교통이 없어요.",
+        "reason": "NO_SUBWAY",
+        "message": "지하철로 갈 수 있는 경로가 없어요.",
     }
+
+
+@pytest.mark.parametrize("huge", ["1" * 5000, "(" * 16_000])
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("/v1/stations/HUGE/arrivals", {}),
+        ("/v1/stations/시청/arrivals", {"line": "HUGE"}),
+        ("/v1/stations/시청/arrivals", {"towards": "HUGE"}),
+        ("/v1/stations/시청/arrivals", {"departsAt": "2026-11-03T08:00", "trainNo": "HUGE"}),
+        ("/v1/stations/시청/arrivals", {"departsAt": "2026-11-03T08:00", "liveNo": "HUGE"}),
+        ("/v1/stations/HUGE/timetable", {"line": "1호선", "direction": "상행"}),
+        ("/v1/stations/시청/timetable", {"line": "HUGE", "direction": "상행"}),
+        ("/v1/stations/시청/timetable", {"line": "1호선", "direction": "HUGE"}),
+        ("/v1/routes", {"from": "HUGE", "to": "시청"}),
+        ("/v1/routes", {"from": "시청", "to": "HUGE"}),
+        ("/v1/routes", {"from": "시청", "to": "강남", "via": "HUGE"}),
+    ],
+)
+async def test_names_far_longer_than_any_station_are_refused(client, path, params, huge):
+    """숫자 5,000자는 노선 이름을 읽다 500이 났고, 괄호 16,000자는 0.5초가 걸렸다(2026-12-25)."""
+    r = await client.get(
+        path.replace("HUGE", huge),
+        params={k: v.replace("HUGE", huge) for k, v in params.items()},
+    )
+    assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_REQUEST"
 
 
 async def test_reason_omitted_when_absent(probe_client):

@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.core.clock import KST
+from app.services.measured import direction_name
 from ml.b0 import B0, TIMETABLE_LINES
 from ml.b1 import WINDOW, Departure, Entry, build_b1_from_points
 from ml.passes import PASS_LINES
@@ -667,14 +668,6 @@ def _bands_text(first: int, last: int) -> str:
     return f"{first:02d}시" if first == last else f"{first:02d}~{last:02d}시"
 
 
-def _direction_name(line: str, direction: int, names: dict[tuple[str, int], str] | None) -> str:
-    if names and (line, direction) in names:
-        return names[(line, direction)]
-    if line == "2호선":
-        return "내선" if direction == 0 else "외선"
-    return "상행" if direction == 0 else "하행"
-
-
 def _signals_text(record: ChangeRecord) -> str:
     parts = [
         label.format(record.signals[name])
@@ -700,9 +693,7 @@ def _grouped(records: Iterable[ChangeRecord]) -> list[tuple[ChangeRecord, int, i
     return out
 
 
-def render(
-    records: list[ChangeRecord], *, direction_names: dict[tuple[str, int], str] | None = None
-) -> list[str]:
+def render(records: list[ChangeRecord]) -> list[str]:
     """기록을 사람이 읽는 줄로. 이어진 시간대는 한 줄로 합친다."""
     lines: list[str] = []
     for record, first, last in _grouped(records):
@@ -710,7 +701,7 @@ def render(
         when = record.decided_date or record.days[-1]
         text = (
             f"- {when.isoformat()} {STATUS_NAMES[record.status]}"
-            f" | {line} {_direction_name(line, direction, direction_names)}"
+            f" | {line} {direction_name(line, direction)}"
             f" {DAY_TYPE_NAMES.get(day_type, str(day_type))} {_bands_text(first, last)}"
             f" | {record.kind} | {_signals_text(record)}"
             f" | {record.first_date.isoformat()}부터 | {record.source}"

@@ -6,7 +6,7 @@
     python -m tests.replay --update      (server/에서)
 
 - 도착·위치: `scripts/record_replay.py`가 녹화한 서울시 응답.
-- 운행표·실측 결과물: `artifacts.json.xz`(운행표 2026-12-22, B1·B2 2026-12-18). 녹화본이 함께 쓴다.
+- 운행표·실측 결과물: `artifacts.json.xz`(운행표 2026-12-24, B1·B2 2026-12-18). 녹화본이 함께 쓴다.
 """
 
 import argparse
@@ -23,6 +23,7 @@ from urllib.parse import unquote
 import httpx
 
 from app.core.config import Settings
+from app.core.container import AppServices
 from app.main import create_app
 from app.models.schemas import ArrivalsResponse, Train
 from app.services.measured import MeasuredData
@@ -46,8 +47,12 @@ def baseline_path(name: str) -> Path:
     return REPLAY_DIR / f"{name}.txt"
 
 
-def _load(name: str) -> dict:
-    return json.loads(lzma.decompress((REPLAY_DIR / f"{name}.json.xz").read_bytes()))
+def recording_path(name: str) -> Path:
+    return REPLAY_DIR / f"{name}.json.xz"
+
+
+def load(path: Path) -> dict:
+    return json.loads(lzma.decompress(path.read_bytes()))
 
 
 def _hms(secs: int) -> str:
@@ -90,11 +95,9 @@ def _lines(label: str, answer: ArrivalsResponse) -> Iterator[str]:
         yield f"{label} | {way} | {g.source} | " + " / ".join(map(_train, g.trains))
 
 
-async def replay(name: str) -> list[str]:
-    """녹화한 순간의 모든 역을 세 가지로 묻는다: 지금, 30분 뒤 시각, 방면마다 통학 알림."""
-    recording, artifacts = _load(name), _load(ARTIFACTS)
-    now = datetime.fromisoformat(recording["at"])
-    # 노선별 위치 계산 설정은 배포 서버와 같은 기본값을 쓴다.
+def services_at(recording: dict) -> AppServices:
+    """녹화한 순간의 서버. 노선별 위치 계산 설정은 배포 서버와 같은 기본값을 쓴다."""
+    now, artifacts = datetime.fromisoformat(recording["at"]), load(recording_path(ARTIFACTS))
     settings = Settings(
         _env_file=None,
         seoul_realtime_api_key="TESTSEOULKEY",
@@ -106,6 +109,13 @@ async def replay(name: str) -> list[str]:
     services = app.state.services
     services.measured.replace(MeasuredData.from_artifacts(artifacts["b1"], artifacts["b2"]))
     services.measured.replace_trips(TripsData.from_artifact(artifacts["trips"]))
+    return services
+
+
+async def replay(name: str) -> list[str]:
+    """녹화한 순간의 모든 역을 세 가지로 묻는다: 지금, 30분 뒤 시각, 방면마다 통학 알림."""
+    recording = load(recording_path(name))
+    now, services = datetime.fromisoformat(recording["at"]), services_at(recording)
     out: list[str] = []
     # 요청 수 제한에 걸리지 않게 서비스를 바로 부른다.
     ask = services.arrivals.get_arrivals

@@ -18,7 +18,7 @@ def _trips() -> TripsData:
             "built_on": "2026-11-02",
             "stations": stations,
             "day_types": {
-                "1": [{"line": "9호선", "direction": "상행", "stops": [0, 1, 2, 3], "trips": [row]}]
+                "1": [{"line": "7호선", "direction": "상행", "stops": [0, 1, 2, 3], "trips": [row]}]
             },
         }
     )
@@ -35,11 +35,11 @@ def _runs(days):
 def test_scores_on_synthetic_day():
     train_day, test_day = weekdays(2)
     train, test = _runs([train_day]), _runs([test_day])
-    statn = {("9호선", s): f"S-{s}" for s in "ABCD"}
+    statn = {("7호선", s): f"S-{s}" for s in "ABCD"}
     measured = measured_from_runs(train, statn)
     scores = evaluate(test, measured=measured, trips=_trips(), statn_to_station=statn,
                       timetable_first=lambda *a: None, hours=(7, 9), horizons=(1,))  # fmt: skip
-    line = scores["9호선"]
+    line = scores["7호선"]
     assert line[("position", 1)]["n"] > 0 and line[("position", 1)]["mae"] <= 5
     assert line.get(("timetable", 1)) is None  # 시간표가 없으면 그 칸은 비어 있다
 
@@ -60,12 +60,12 @@ def test_combined_scores_same_questions_as_timetable():
     시간표와 같은 질문에서 견준다(최종 리뷰)."""
     train_day, test_day = weekdays(2)
     train, test = _runs([train_day]), _runs([test_day])
-    statn = {("9호선", s): f"S-{s}" for s in "ABCD"}
+    statn = {("7호선", s): f"S-{s}" for s in "ABCD"}
     scores = evaluate(
         test, measured=measured_from_runs(train, statn), trips=_trips(), statn_to_station=statn,
         timetable_first=lambda line, d, sid, day, ask: ask + 600, hours=(7, 9),
     )  # fmt: skip
-    line = scores["9호선"]
+    line = scores["7호선"]
     for h in (5, 15):
         assert line[("combined", h)]["n"] == line[("timetable", h)]["n"]
 
@@ -80,11 +80,11 @@ def test_default_hours_cover_after_midnight():
     runs = build_runs(events)
     train = [r for r in runs if r.service_date == train_day]
     test = [r for r in runs if r.service_date == test_day]
-    statn = {("9호선", s): f"S-{s}" for s in "ABCD"}
+    statn = {("7호선", s): f"S-{s}" for s in "ABCD"}
     scores = evaluate(test, measured=measured_from_runs(train, statn), trips=_trips(),
                       statn_to_station=statn, timetable_first=lambda *a: None,
                       horizons=(1,))  # fmt: skip
-    assert scores["9호선"][("position", 1)]["n"] > 0
+    assert scores["7호선"][("position", 1)]["n"] > 0
 
 
 def test_timetable_comes_from_training_days_only():
@@ -94,6 +94,6 @@ def test_timetable_comes_from_training_days_only():
     from ml.position_eval import timetable_from_runs
 
     train_day, _ = weekdays(2)
-    first = timetable_from_runs(_runs([train_day]), {("9호선", s): f"S-{s}" for s in "ABCD"})
-    got = first("9호선", "상행", "S-A", _date(2026, 11, 10), H7)
+    first = timetable_from_runs(_runs([train_day]), {("7호선", s): f"S-{s}" for s in "ABCD"})
+    got = first("7호선", "상행", "S-A", _date(2026, 11, 10), H7)
     assert got == H7 + 30  # 첫 열차 07:00 도착 + 정차 30초 출발

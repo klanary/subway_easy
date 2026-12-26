@@ -42,6 +42,7 @@ from app.services.remaining_time import compute_remaining_sec
 from app.services.station_index import StationIndex
 from app.services.timetable import week_tag
 from app.services.trips import DayTrips, TripsData
+from ml.b1 import is_pass, passed_stations
 from ml.dataset import APPROACH, ARRIVE, DEPART, ENTER, Run, station_ids
 from ml.passes import load_runs, raw_bodies, unpack
 from ml.position_eval import load_artifact, measured_from_runs
@@ -52,9 +53,7 @@ STEP_SEC = 600
 STATIONS_PER_LINE = 20
 ACTUAL_WITHIN_SEC = 1800  # 실제 도착이 이보다 늦으면(운행 끝 등) 그 질문은 세지 않는다
 FRESH_SEC = 60  # 마지막 응답이 이보다 오래됐으면 수집이 끊긴 때라 묻지 않는다
-# 서울시가 초 단위 시간을 거의 모두 주는 노선(2026-12-18 전 역 응답의 94~100%).
-# 켜 두었지만 위치 계산을 쓸 일이 드물어 대표 숫자에서 뺀다.
-EXACT_LINES = frozenset({"5호선", "6호선", "7호선"})
+FAR_OFF_SEC = 180  # 이보다 크게 틀린 안내는 이른 것과 늦은 것을 따로 센다
 
 
 class Snapshot(NamedTuple):
@@ -129,7 +128,7 @@ class _Stops:
 
 def score_day(
     snapshots: Sequence[Snapshot],
-    runs: Iterable[Run],
+    runs: list[Run],
     *,
     line: str,
     day: date,
@@ -144,10 +143,13 @@ def score_day(
     stops: dict[str, dict[str, list[tuple[int, int | None]]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    passed = passed_stations(runs)
     for run in runs:
         for v in run.visits:
             sid = statn_to_station.get((line, v.statn_id))
-            if sid and v.arr is not None and v.statn_id != run.dest_statn_id:
+            if sid is None or v.arr is None or v.statn_id == run.dest_statn_id:
+                continue
+            if not is_pass(run, v, passed):
                 stops[direction_name(line, run.direction)][sid].append((v.arr, v.dep))
     asked: dict[str, dict[str, _Stops]] = {}
     for direction, by_station in stops.items():
@@ -275,7 +277,7 @@ def _within(errors: Sequence[int], sec: int = 60) -> float:
 
 def _row(name: str, score: DayScore) -> str:
     if not score.app:
-        return f"| {name} | 0 | - | - | - | - | - | - | - |"
+        return f"| {name} | 0 |" + " - |" * 10
     cells = [name, f"{len(score.app):,}"]
     for errors in (score.text, score.app):
         sizes = [abs(e) for e in errors]
@@ -284,25 +286,25 @@ def _row(name: str, score: DayScore) -> str:
             f"{statistics.median(sizes):.0f}초",
             f"{statistics.fmean(sizes):.0f}초",
         ]
+    cells.append(f"{sum(e < -FAR_OFF_SEC for e in score.app) / len(score.app):.1%}")
+    cells.append(f"{sum(e > FAR_OFF_SEC for e in score.app) / len(score.app):.1%}")
     cells.append(f"{score.by_position / len(score.app):.0%}")
     cells.append(f"{score.unanswered / (score.unanswered + len(score.app)):.0%}")
     return "| " + " | ".join(cells) + " |"
 
 
 def render(results: Results) -> str:
-    main = {line: days for line, days in results.items() if line not in EXACT_LINES}
     lines = [
         "| 노선 | 질문 | 문구 1분 안 | 문구 중앙값 | 문구 평균 | 앱 1분 안 | 앱 중앙값 | 앱 평균"
-        " | 위치로 답함 | 안내 없음 |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        " | 앱 3분 넘게 이름 | 앱 3분 넘게 늦음 | 위치로 답함 | 안내 없음 |",
+        "|" + "---|" * 12,
     ]
     for line in sorted(results):
         lines.append(_row(line, _pool({line: results[line]})))
-    lines.append(_row(f"**대표 {len(main)}개 노선**", _pool(main)))
-    lines.append(_row(f"전체 {len(results)}개 노선", _pool(results)))
+    lines.append(_row(f"**전부 {len(results)}개 노선**", _pool(results)))
     lines += ["", "| 시험한 날 | 질문 | 문구 1분 안 | 앱 1분 안 |", "|---|---|---|---|"]
-    for day in sorted({day for days in main.values() for day in days}):
-        score = _pool(main, day)
+    for day in sorted({day for days in results.values() for day in days}):
+        score = _pool(results, day)
         if score.app:
             lines.append(
                 f"| {day} ({'월화수목금토일'[day.weekday()]}) | {len(score.app):,}"
@@ -336,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
             repeat(days),
         )  # fmt: skip
         report = render(dict(zip(lines, scores, strict=True)))
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(report, encoding="utf-8")
     print(f"→ {args.out}")
     return 0

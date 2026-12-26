@@ -2,6 +2,7 @@
 
 import logging
 import re
+from collections import defaultdict
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
@@ -14,21 +15,23 @@ from app.services.arrival_rows import ArrivalRows
 from app.services.branches import BRANCH_STARTS, Branches
 from app.services.every_branch import ONE_WAY_LINES, EveryBranch
 from app.services.follow import Follow, find_followed
+from app.services.live_train import corrected, unlisted, yet_to_leave
+from app.services.measured import MeasuredData, directions
 from app.services.measured_store import MeasuredStore
 from app.services.normalize import bare_no, normalize_line
-from app.services.position_eta import estimate_arrival, now_eta
-from app.services.position_service import PositionService
+from app.services.position_eta import estimate_arrival
+from app.services.position_service import PositionService, TrainPosition
 from app.services.station_index import Station, StationIndex
 from app.services.timetable_fill import (
     AT_SAME_TRAIN_SEC,
     BRANCH_LOOKAHEAD,
     TRAINS_PER_GROUP,
     TimetableFill,
-    directions,
     timetable_train,
 )
 from app.services.timetable_service import TimetableService
 from app.services.towards import Towards
+from app.services.trips import TripsData
 
 logger = logging.getLogger("app.arrivals")
 
@@ -53,12 +56,14 @@ class ArrivalService:
         measured: MeasuredStore,
         now_lines: frozenset[str],
         at_lines: frozenset[str],
+        first_lines: frozenset[str],
     ):
         self._at_lines = at_lines
-        # 열차 위치 계산(설계 2026-11-22): now_lines 노선의 barvlDt 0 열차만 위치로 바꾼다.
+        # 열차 위치 계산(설계 2026-11-22): now_lines 노선의 열차만 위치와 운행표로 바로잡는다.
         self._positions = positions
         self._measured = measured
         self._now_lines = now_lines
+        self._first_lines = first_lines
         self._client = client
         self._index = index
         self._cache = cache
@@ -99,12 +104,12 @@ class ArrivalService:
             logger.warning("실시간 실패, 시간표로 답한다 %s: %s", station.id, type(e).__name__)
             answers, cached, failure = [], None, e
         wanted = normalize_line(line) if line else None
-        # 자르기 전에 위치로 고쳐 다시 정렬한다(앞당겨진 세 번째 열차도 보이게). 묻지 않은 호선은
+        # 자르기 전에 바로잡아 다시 정렬한다(앞당겨진 세 번째 열차도 보이게). 묻지 않은 호선은
         # 위치를 받지 않도록 호선을 먼저 거른다(최종 리뷰 사소한 것).
         groups = self._rows.groups(answers, station, kst_from_epoch(self._clock()))
         if wanted:
             groups = [g for g in groups if g.line == wanted]
-        groups = await self._apply_positions(groups, station)
+        groups = await self._corrected(groups, station)
         # 호선을 거른 뒤에 채운다: 묻지 않은 호선의 시간표는 부르지 않는다.
         groups += self._fill.missing(groups, station, wanted, kst_from_epoch(self._clock()))
         if towards:
@@ -162,7 +167,7 @@ class ArrivalService:
                             direction=direction,
                             towards=None,
                             trains=[],
-                            source=train.basis,
+                            source="realtime" if train.basis == "position" else train.basis,
                         )
                     )
                 trains = [*out[home].trains, train]
@@ -284,7 +289,7 @@ class ArrivalService:
                     destination=pos.dest_name,
                     remaining_sec=int((when - now).total_seconds()),
                     message="",
-                    is_last=False,
+                    is_last=pos.last,
                     is_express=pos.express,
                     train_no=pos.train_no,
                 )
@@ -352,45 +357,126 @@ class ArrivalService:
             answers.append((name, lines, extra.value))
         return answers, cached
 
-    async def _apply_positions(
-        self, groups: list[ArrivalGroup], station: Station
-    ) -> list[ArrivalGroup]:
-        """켠 노선에서 초 단위 값이 없는 열차의 남은 시간을 열차 위치로 계산한다.
+    async def _corrected(self, groups: list[ArrivalGroup], station: Station) -> list[ArrivalGroup]:
+        """켠 노선의 열차를 위치와 운행표로 바로잡고, 도착 API가 빠뜨린 열차를 채운다.
 
-        위치를 못 받거나 계산하지 못하면 그 열차는 그대로(문구 어림, realtime)다.
+        탈 열차가 없는 묶음은 뺀다.
         """
-        lines = {
-            g.line
-            for g in groups
-            if g.line in self._now_lines and any(not t.exact and t.train_no for t in g.trains)
-        }
         data, trips = self._measured.current(), self._measured.current_trips()
-        if not lines or data is None or trips is None:
+        if data is None or trips is None:
             return groups
         now = kst_from_epoch(self._clock())
+        known: dict[tuple[str, str | None], set[str]] = {}  # 도착 API가 말한 열차 번호
+        for g in groups:
+            numbers = known.setdefault((g.line, g.direction), set())
+            numbers |= {bare_no(t.train_no) for t in g.trains}
+        # (호선, 방향) → 열차 번호 → 지금 달리는 열차. 위치는 호선마다 한 번만 읽는다.
+        running: dict[tuple[str, str], dict[str, TrainPosition]] = defaultdict(dict)
+        for line in {g.line for g in groups if g.direction} & self._now_lines:
+            for pos in await self._positions.positions(line):
+                running[line, pos.direction][bare_no(pos.train_no)] = pos
         out = []
         for group in groups:
-            if group.line not in lines:
+            if group.line not in self._now_lines or group.direction is None:
                 out.append(group)
                 continue
-            by_no = {bare_no(p.train_no): p for p in await self._positions.positions(group.line)}
+            way = group.line, group.direction
             trains = []
             for train in group.trains:
-                pos = None if train.exact else by_no.get(bare_no(train.train_no))
-                eta = (
-                    now_eta(pos, station.id, trips=trips, measured=data, now=now)
-                    if pos is not None
-                    else None
+                at = train.current_station
+                fixed = corrected(
+                    train,
+                    station.id,
+                    *way,
+                    here.id if at and (here := self._index.resolve(at, group.line)) else None,
+                    running[way].get(bare_no(train.train_no)),
+                    trips=trips,
+                    measured=data,
+                    now=now,
+                    keep_seconds=group.line not in self._first_lines,
                 )
-                if eta is not None:
-                    remaining = int((eta - now).total_seconds())
-                    train = train.model_copy(
-                        update={"remaining_sec": remaining, "basis": "position"}
-                    )
-                trains.append(train)
-            trains.sort(key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0))
-            out.append(group.model_copy(update={"trains": trains}))
+                if fixed is not None:
+                    trains.append(fixed)
+            trains += self._on_the_way(
+                group, station, trains, known[way], running[way], trips, data, now
+            )
+            seen = known[way] | running[way].keys()
+            trains += self._yet_to_leave(group, station, trains, seen, trips, now)
+            if trains:
+                trains.sort(key=lambda t: (t.remaining_sec is None, t.remaining_sec or 0))
+                out.append(group.model_copy(update={"trains": trains}))
         return out
+
+    def _on_the_way(
+        self,
+        group: ArrivalGroup,
+        station: Station,
+        listed: list[Train],
+        known: set[str],
+        running: dict[str, TrainPosition],
+        trips: TripsData,
+        data: MeasuredData,
+        now: datetime,
+    ) -> list[Train]:
+        """도착 API가 빠뜨린, 이리로 달려오는 열차.
+
+        도착 API가 말한 마지막 열차(`listed`)까지만 준다. 두 대가 안 되면 두 대까지 채운다.
+        `known`은 도착 API가 말한 열차 번호다. 채운 열차의 번호도 여기에 더한다.
+        """
+        line, direction = group.line, group.direction or ""
+        on_branch = self._branches.starts_here(group, station)
+        found = []
+        for number, pos in running.items():
+            if number in known:
+                continue
+            if self._branches.on_branch(station, line, direction, pos.dest_name) != on_branch:
+                continue
+            train = unlisted(pos, station.id, trips=trips, measured=data, now=now)
+            if train is None or not self._fits(group, station, train):
+                continue
+            place = self._index.get(pos.station_id)
+            train.current_station = place.name if place else None
+            found.append(train)
+        found.sort(key=lambda t: t.remaining_sec or 0)
+        last = max((t.remaining_sec or 0 for t in listed), default=0)
+        missing = max(0, TRAINS_PER_GROUP - len(listed))
+        found = [t for i, t in enumerate(found) if i < missing or (t.remaining_sec or 0) <= last]
+        known |= {bare_no(t.train_no) for t in found}
+        return found
+
+    def _yet_to_leave(
+        self,
+        group: ArrivalGroup,
+        station: Station,
+        coming: list[Train],
+        seen: set[str],
+        trips: TripsData,
+        now: datetime,
+    ) -> list[Train]:
+        """아직 첫 역을 떠나지 않은 시간표 열차 가운데 `coming`의 두 번째보다 먼저 올 것.
+
+        `seen`은 도착 API나 위치에 있는 열차 번호다.
+        """
+        live = [
+            (now + timedelta(seconds=t.remaining_sec), t)
+            for t in coming
+            if t.remaining_sec is not None
+        ]
+        live.sort(key=lambda x: x[0])
+        if not live:
+            return []
+        until = live[1][0] if len(live) > 1 else None
+        line, direction = group.line, group.direction or ""
+        on_branch = self._branches.starts_here(group, station)
+        planned = self._fill.departures(station, line, direction, on_branch, now, BRANCH_LOOKAHEAD)
+        found = [
+            timetable_train(t, now)
+            for t in self._fill.not_live(planned, live)
+            if (until is None or t.departs_at < until)
+            and bare_no(t.train_no) not in seen
+            and yet_to_leave(line, direction, t.train_no, trips=trips, now=now)
+        ]
+        return [t for t in found if self._fits(group, station, t)][:TRAINS_PER_GROUP]
 
     def _reach(
         self,

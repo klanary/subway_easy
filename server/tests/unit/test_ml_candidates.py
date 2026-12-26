@@ -17,7 +17,7 @@ from tests.ml_helpers import cover, trip, weekdays
 from tests.unit.test_ml_changes_signals import day_points
 from tests.unit.test_ml_official import CODES, _hms, cache_with, rows
 
-SCOPE = (1, "9호선", 0, 6)
+SCOPE = (1, "7호선", 0, 6)
 ENTRY = {
     "checked_on": "2026-11-18",
     "changed": {scope_key(SCOPE): 0.12},
@@ -27,12 +27,12 @@ ENTRY = {
 
 
 def test_state_round_trips_candidates_and_delays(tmp_path):
-    state = ChangeState(delays={"9호선|0": 40})
+    state = ChangeState(delays={"7호선|0": 40})
     ingest_candidates(state, [ENTRY])
     state.candidates[0].tries.append((date(2026, 11, 18), "hold:few_votes"))
     state.save(tmp_path / "s.json")
     loaded = ChangeState.load(tmp_path / "s.json")
-    assert loaded.candidates == state.candidates and loaded.delays == {"9호선|0": 40}
+    assert loaded.candidates == state.candidates and loaded.delays == {"7호선|0": 40}
     assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["version"] == 2
 
 
@@ -279,7 +279,7 @@ def test_hold_is_retried_and_expires_after_five_weekdays(tmp_path, store):
     assert [result for _, result in candidate.tries] == ["early"] * 5
     assert "후보 보류" in lines[0] and "공식 시간표가 먼저 바뀜" in lines[0]
     assert "후보 만료" in lines[-1] and "5번 보고도 정하지 못함" in lines[-1]
-    assert "9호선 상행 평일 06시" in lines[-1]
+    assert "7호선 상행 평일 06시" in lines[-1]
 
 
 def test_day_without_coverage_is_not_counted_as_a_try(tmp_path, store):
@@ -299,7 +299,7 @@ def test_same_day_is_not_judged_twice(tmp_path, store):
 
 
 def test_other_day_type_is_left_alone(tmp_path, store):
-    state = scene(tmp_path, scope=(2, "9호선", 0, 6))  # 토요일 후보
+    state = scene(tmp_path, scope=(2, "7호선", 0, 6))  # 토요일 후보
     store.put(day_points(DAY, shift=180))  # 평일 관측
     cover(store, [DAY])
     assert judge(state, store, tmp_path) == ([], [])
@@ -338,7 +338,7 @@ def test_delay_falls_back_to_the_stored_value_when_nothing_is_unchanged(tmp_path
     assert state.candidates[0].tries == [(DAY, "early")]
 
     state = scene(tmp_path, new_shift=-60)
-    state.delays = {"9호선|0": 50}
+    state.delays = {"7호선|0": 50}
     (record,) = judge(state, store, tmp_path)[0]
     assert record.status == "confirmed"
 
@@ -372,18 +372,18 @@ def test_delay_is_measured_from_unchanged_trains_and_stored(tmp_path, store):
     cover(store, [DAY])
     (record,) = judge(state, store, tmp_path)[0]
     assert record.note == "새 21표·옛 0표"
-    assert state.delays == {"9호선|0": 40}
+    assert state.delays == {"7호선|0": 40}
 
 
 def test_candidate_lines_merge_neighbouring_bands():
     state = ChangeState()
-    changed = {scope_key((1, "9호선", 0, band)): 0.2 for band in (6, 7, 9)}
+    changed = {scope_key((1, "7호선", 0, band)): 0.2 for band in (6, 7, 9)}
     found = ingest_candidates(
         state, [{"checked_on": "2026-11-18", "changed": changed, "old_cache": "tt-old"}]
     )
     assert candidate_lines(found) == [
-        "- 2026-11-18 후보 | 9호선 상행 평일 06~07시 | 공식 시간표가 달라짐",
-        "- 2026-11-18 후보 | 9호선 상행 평일 09시 | 공식 시간표가 달라짐",
+        "- 2026-11-18 후보 | 7호선 상행 평일 06~07시 | 공식 시간표가 달라짐",
+        "- 2026-11-18 후보 | 7호선 상행 평일 09시 | 공식 시간표가 달라짐",
     ]
 
 
@@ -402,7 +402,7 @@ def retraining_part(tmp_path, *, source, delay):
         scope=SCOPE, status="confirmed", first_date=DAY, days=[DAY], missed=[], decided_date=DAY,
         kind="official", triggers=(), signals={}, source=source,
     )  # fmt: skip
-    state = ChangeState(records=[record], delays={"9호선|0": delay})
+    state = ChangeState(records=[record], delays={"7호선|0": delay})
     return part, state, B0(cache_with(tmp_path / "tt", shift=180), CODES)
 
 
@@ -410,8 +410,8 @@ def test_retraining_scope_confirmed_by_official_is_filled_with_official_times_pl
     from ml.official import official_fill
 
     part, state, b0 = retraining_part(tmp_path, source="official", delay=40)
-    n = official_fill(part, state, b0, ["A", "B", "C"], line="9호선")
-    cell = part["cells"]["1|9호선|0|A"]
+    n = official_fill(part, state, b0, ["A", "B", "C"], line="7호선")
+    cell = part["cells"]["1|7호선|0|A"]
     assert n == sum(len(c) for c in part["cells"].values()) == 29  # 06시대에 드는 출발
     assert all(e["official"] and e["train_no"] is None and e["n_days"] == 0 for e in cell)
     assert cell[0]["secs"] == H6 + 30 + 180 + 40
@@ -424,9 +424,9 @@ def test_fill_keeps_measured_entries_of_other_bands_in_the_same_cell(tmp_path):
 
     part, state, b0 = retraining_part(tmp_path, source="official", delay=0)
     measured = {"secs": 8 * 3600, "train_no": "9099", "n_days": 5, "official": False}
-    part["cells"]["1|9호선|0|A"] = [measured]
-    official_fill(part, state, b0, ["A"], line="9호선")
-    cell = part["cells"]["1|9호선|0|A"]
+    part["cells"]["1|7호선|0|A"] = [measured]
+    official_fill(part, state, b0, ["A"], line="7호선")
+    cell = part["cells"]["1|7호선|0|A"]
     assert cell[-1] == measured and len(cell) == 11
 
 
@@ -434,7 +434,7 @@ def test_scope_confirmed_by_measurement_only_is_not_filled(tmp_path):
     from ml.official import official_fill
 
     part, state, b0 = retraining_part(tmp_path, source="measured", delay=40)
-    assert official_fill(part, state, b0, ["A"], line="9호선") == 0 and part["cells"] == {}
+    assert official_fill(part, state, b0, ["A"], line="7호선") == 0 and part["cells"] == {}
 
 
 def test_entry_default_is_not_official():

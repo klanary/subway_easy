@@ -16,6 +16,7 @@ from app.services.remaining_time import (
     is_express,
     is_last,
     is_stale,
+    made_at,
     parse_train_line_nm,
 )
 from app.services.station_index import NEXT_STATION_FIXES, Station, StationIndex
@@ -103,6 +104,7 @@ class ArrivalRows:
                     continue  # 이미 이 역을 떠난 열차(스펙 6.7 규칙 5)
                 if is_stale(item, now):
                     continue  # 너무 오래전에 만든 정보: 이미 지나간 열차일 수 있다
+                exact = has_exact_seconds(item)
                 train = Train(
                     destination=dest,
                     remaining_sec=compute_remaining_sec(item, now),
@@ -111,7 +113,9 @@ class ArrivalRows:
                     is_express=is_express(item),
                     train_no=str(item.get("btrainNo") or "") or None,
                     current_station=readable(item.get("arvlMsg3")),
-                    exact=has_exact_seconds(item),
+                    basis="realtime" if exact else "position",
+                    exact=exact,
+                    made_at=made_at(item),
                 )
                 made = str(item.get("recptnDt") or "")
                 if train.train_no:

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from app.models.schemas import FollowedTrain, Train
+from app.services.normalize import bare_no
 
 # 고른 시각에서 이만큼 안에 오는 열차만 그 열차로 본다.
 # 2호선 본선은 평일 엿새 기록의 82~91%가 4분 안이다.
@@ -34,8 +35,8 @@ def find_followed(
     ]
     if line == "2호선" and (follow.train_no or "").startswith("2"):
         return _by_time(live, follow, now)
-    key = _digits(follow.train_no)
-    return _answer(next((x for x in live if key and _digits(x[1].train_no) == key), None), now)
+    key = bare_no(follow.train_no)
+    return _answer(next((x for x in live if key and bare_no(x[1].train_no) == key), None), now)
 
 
 def _by_time(live: list[tuple[datetime, Train]], follow: Follow, now: datetime) -> FollowedTrain:
@@ -70,12 +71,3 @@ def _answer(found: tuple[datetime, Train] | None, now: datetime) -> FollowedTrai
         destination=train.destination,
         live_no=train.train_no,
     )
-
-
-def _digits(train_no: str | None) -> str:
-    """견줄 때 쓰는 번호: 글자와 앞의 0을 뗀다("E9730" = "9730", "K142" = "0142").
-
-    운행표 번호에만 글자가 붙는 노선이 있다(1·3·4·9호선). 한 노선 안에서 숫자가 겹치는 열차는
-    없다(2026-12-22 운행표).
-    """
-    return "".join(c for c in train_no or "" if c.isdigit()).lstrip("0")

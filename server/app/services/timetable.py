@@ -28,6 +28,20 @@ def is_express_row(line: str, row: dict) -> bool:
     )
 
 
+def is_passed_row(line: str, station_cd: str, row: dict) -> bool:
+    """급행이 서지 않고 지나가는 역의 줄인가.
+
+    1호선 급행은 지나가는 역에도 줄이 있다. 도착은 비어 있고(00:00:00) 출발에 지나가는 시각이 있다.
+    도착이 비는 것은 시작역도 같아 함께 본다. 2026-12-26 1호선 평일·휴일 시간표에서 이런 줄이
+    4,923개였고, 12월 14~25일 기록에서 급행이 그 역에 선 것은 0.3%였다.
+    """
+    return (
+        is_express_row(line, row)
+        and row.get("ARRIVETIME") == "00:00:00"
+        and row.get("ORIGINSTATION") not in (None, "", station_cd)
+    )
+
+
 def is_stray_row(station_cd: str, row: dict) -> bool:
     """그 열차가 서지 않는 역에 잘못 들어온 줄인가.
 

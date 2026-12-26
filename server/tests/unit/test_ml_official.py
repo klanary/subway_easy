@@ -33,7 +33,7 @@ from tests.unit.test_ml_changes_signals import day_points
 TIMETABLE_URL = re.compile(r"http://openapi\.seoul\.go\.kr:8088/[^/]+/json/SearchSTNTimeTable.*")
 DAYS = weekdays(8)
 H6 = 6 * 3600
-SCOPE = (1, "9호선", 0, 6)
+SCOPE = (1, "7호선", 0, 6)
 TODAY = date(2026, 11, 23)
 
 
@@ -63,8 +63,8 @@ def cache_with(directory, **kw) -> TimetableCache:
 
 
 TARGETS = [(f"cd-{s}", 1, 1) for s in STATIONS[:3]]
-LINES = {f"cd-{s}": "9호선" for s in STATIONS}
-CODES = {("9호선", s): f"cd-{s}" for s in STATIONS}
+LINES = {f"cd-{s}": "7호선" for s in STATIONS}
+CODES = {("7호선", s): f"cd-{s}" for s in STATIONS}
 
 
 def test_same_caches_have_no_diff(tmp_path):
@@ -169,7 +169,7 @@ def refresh_with(tmp_path, *, n_targets, empty=(), shift=0, **kw) -> RefreshResu
         with httpx.Client() as http:
             return refresh(
                 http, "GENERALKEY", [(code, 1, 1) for code in codes], cache_dir,
-                today=kw.pop("today", TODAY), lines_by_code=dict.fromkeys(codes, "9호선"),
+                today=kw.pop("today", TODAY), lines_by_code=dict.fromkeys(codes, "7호선"),
                 sleep=lambda s: None, **kw,
             )  # fmt: skip
 
@@ -289,7 +289,7 @@ def refresh_flaky(tmp_path, failures, *, old=None, n=60, empty=(), streaks=None,
         with httpx.Client() as http:
             result = refresh(
                 http, "GENERALKEY", [(code, 1, 1) for code in codes], tmp_path / "tt",
-                today=TODAY, lines_by_code=lines or dict.fromkeys(codes, "9호선"),
+                today=TODAY, lines_by_code=lines or dict.fromkeys(codes, "7호선"),
                 empty_streaks=streaks, sleep=waits.append,
             )  # fmt: skip
     return result, calls, [w for w in waits if w >= 1]
@@ -318,7 +318,7 @@ def test_no_waiting_when_nothing_failed(tmp_path):
 
 def test_target_that_never_comes_keeps_its_whole_direction_old(tmp_path):
     """한 역만 옛것이면 시간표가 바뀐 날 열차가 그 역을 건너뛴다. 그 방향을 통째로 둔다."""
-    lines = {f"s{i:02d}": "9호선" if i < 30 else "8호선" for i in range(60)}
+    lines = {f"s{i:02d}": "7호선" if i < 30 else "8호선" for i in range(60)}
     result, _, waits = refresh_flaky(tmp_path, {"s03": ALWAYS}, lines=lines)
     assert (result.failed, result.unfetched) == (0, ["s03_1_1"])
     assert waits == list(RETRY_WAITS_SEC)
@@ -380,10 +380,10 @@ def test_cli_tells_discord_when_old_rows_were_kept(tmp_path, monkeypatch, unfetc
 
 def test_b0_departures_lists_trains_leaving_the_station(tmp_path):
     b0 = B0(cache_with(tmp_path / "tt"), CODES)
-    table = b0.departures(1, "9호선", 0, "A")
+    table = b0.departures(1, "7호선", 0, "A")
     assert table[0] == ("9001", H6 + 30) and len(table) == 10
-    assert b0.departures(1, "9호선", 1, "A") == []
-    assert b0.departures(1, "9호선", 0, "모르는역") == []
+    assert b0.departures(1, "7호선", 1, "A") == []
+    assert b0.departures(1, "7호선", 0, "모르는역") == []
 
 
 @pytest.fixture
@@ -438,7 +438,7 @@ def test_cli_refresh_needs_the_general_key(tmp_path, monkeypatch):
 def test_targets_cover_lines_1_to_9_and_all_three_day_types():
     from ml.b0 import TIMETABLE_LINES, targets_for
 
-    codes = {("1호선", "s1"): "0150", ("9호선", "s9"): "4101", ("경의중앙선", "k"): "1219"}
+    codes = {("1호선", "s1"): "0150", ("7호선", "s9"): "4101", ("경의중앙선", "k"): "1219"}
     targets = targets_for(codes, set(TIMETABLE_LINES))
     assert "1호선" in TIMETABLE_LINES and len(TIMETABLE_LINES) == 9
     assert targets == sorted(

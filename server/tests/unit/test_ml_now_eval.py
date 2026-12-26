@@ -46,7 +46,7 @@ def feed(obs, seconds, *, late=0):
                 "trainNo": o.train_no,
                 "updnLine": "0",
                 "trainSttus": str(o.status),
-                "directAt": "0",
+                "directAt": str(o.express),
                 "statnTnm": STATIONS[-1],
                 "recptnDt": f"{base + timedelta(seconds=o.secs):%Y-%m-%d %H:%M:%S}",
             }
@@ -98,6 +98,17 @@ def test_train_at_the_platform_is_not_counted_as_an_answer():
     assert abs(got.app[0]) <= 5  # 다음 열차는 암사에 서 있고 70초 뒤에 온다
 
 
+def test_an_express_running_through_is_not_the_train_that_came():
+    """급행은 서지 않는 역에도 기록을 남긴다. 그 역의 실제 도착은 서는 열차로 센다."""
+    local = trains(DAY, [H7 - 20], hop=90)  # 천호에 70초 뒤에 온다
+    express = trip(
+        DAY, H7 - 40, train_no="900", line=LINE, stations=STATIONS, hop=60, dwell=5, express=1
+    )  # 천호를 20초 뒤에 5초 만에 지나간다
+    got = score([*local, *express], hop=90, stations=("천호",))
+    assert len(got.app) == 1
+    assert abs(got.app[0]) <= 5
+
+
 def test_question_without_a_coming_train_is_unanswered():
     """서 있는 열차뿐이면 맞은 것이 아니라 답이 없는 것이다."""
     later = H7 + 300  # 07:00에는 아직 응답에 없는 열차
@@ -127,11 +138,14 @@ def test_skips_questions_while_collection_was_down():
     assert got.app == [] and got.unanswered == 0
 
 
-def test_report_leaves_exact_lines_out_of_the_headline():
-    """서울시가 초 단위로 주는 5호선은 대표 숫자에 넣지 않고, 문구보다 나은 노선만 켜자고 한다."""
+def test_report_pools_every_line_and_picks_the_better_ones():
+    """크게 틀린 것도 적고, 문구보다 나은 노선만 켜자고 한다."""
     good = DayScore(app=[0, 10], text=[100, 10], by_position=2)
-    exact = DayScore(app=[500, 500], text=[500, 500])
-    report = render({"8호선": {DAY: good}, "5호선": {DAY: exact}})
-    assert "| **대표 1개 노선** | 2 | 50% | 55초 | 55초 | 100% | 5초 | 5초 | 100% | 0% |" in report
-    assert "| 전체 2개 노선 | 4 | 25% |" in report
+    bad = DayScore(app=[500, -500], text=[500, 500])
+    report = render({"8호선": {DAY: good}, "5호선": {DAY: bad}})
+    assert (
+        "| 8호선 | 2 | 50% | 55초 | 55초 | 100% | 5초 | 5초 | 0.0% | 0.0% | 100% | 0% |" in report
+    )
+    assert "| **전부 2개 노선** | 4 | 25% |" in report
+    assert "| 50% | 255초 | 252초 | 25.0% | 25.0% | 50% | 0% |" in report
     assert 'position_now_lines = ["8호선"]' in report

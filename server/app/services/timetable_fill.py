@@ -4,6 +4,7 @@ from datetime import datetime
 
 from app.models.schemas import ArrivalGroup, TimetableTrain, Train
 from app.services.branches import BRANCH_STARTS, Branches
+from app.services.measured import directions
 from app.services.normalize import bare_no
 from app.services.station_index import Station, StationIndex
 from app.services.timetable_service import TimetableService
@@ -18,11 +19,6 @@ SAME_TRAIN_MAX_SEC = 180
 SAME_TRAIN_HEADWAY_SHARE = 1 / 3
 SAME_NUMBER_SEC = 600  # 번호가 같으면 이만큼 늦거나 일러도 같은 열차다
 BRANCH_LOOKAHEAD = 40  # 본선과 지선이 섞인 시간표에서 이만큼 받아 가른다(지선은 10~20분 간격)
-
-
-def directions(line: str) -> tuple[str, str]:
-    """2호선은 내선·외선, 그 밖은 상행·하행(서울시 실시간 updnLine 표기)."""
-    return ("내선", "외선") if line == "2호선" else ("상행", "하행")
 
 
 def timetable_train(t: TimetableTrain, now: datetime) -> Train:

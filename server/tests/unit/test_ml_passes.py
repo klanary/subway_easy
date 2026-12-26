@@ -135,10 +135,10 @@ def test_load_runs_keeps_other_lines_as_they_are(tmp_path):
     back = trip(d1, H6 + 600, train_no="14", line=LINE, direction=0, stations=("D", "C", "B", "A"))
     db = write_db(tmp_path / "c.sqlite", nine + there)  # 이벤트 표에는 첫 운행만 있다
     add_raw(db, [o for o in there if o.service_date == d1] + back)  # d2는 원본이 없다
-    expected = build_runs(load_events(db, line="9호선"))
-    assert load_runs(db, line="9호선") == expected
+    expected = build_runs(load_events(db, line="7호선"))
+    assert load_runs(db, line="7호선") == expected
     runs = load_runs(db)
-    assert [r for r in runs if r.line == "9호선"] == expected
+    assert [r for r in runs if r.line == "7호선"] == expected
     assert {(r.service_date, r.train_no) for r in runs if r.line == LINE} == {
         (d1, "14-01"),
         (d1, "14-02"),
@@ -170,7 +170,7 @@ def test_raw_rows_counts_normal_responses_of_the_service_day(tmp_path):
     raw.add_snapshot(LINE, six + timedelta(minutes=1), "ERROR-500", "{}")
     raw.add_snapshot(LINE, six + timedelta(hours=18, minutes=30), "INFO-000", "{}")  # 00:30
     raw.add_snapshot(LINE, six + timedelta(hours=19, minutes=10), "INFO-000", "{}")  # 다음날 01:10
-    raw.add_snapshot("9호선", six, "INFO-000", "{}")
+    raw.add_snapshot("7호선", six, "INFO-000", "{}")
     raw.close()
     assert raw_rows(db, LINE, DAY) == 2
     assert raw_rows(db, LINE, DAY + timedelta(days=1)) == 1

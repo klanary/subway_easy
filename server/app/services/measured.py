@@ -17,14 +17,24 @@ B2_KIND, B2_VERSION = "b2-server", 1
 _HOP_SERVICE_DAY_START_HOUR = 1  # 수집기는 01시 전 이벤트를 전날 운행일로 센다
 
 
+# 위치 API만 방향을 거꾸로 적는 노선. 개화행을 도착 API와 시간표는 하행, 위치 API는 0(상행)이라고
+# 한다. 2026-12-23~25에 다닌 1,274편 가운데 1,271편이 그랬고, 다른 노선은 한 편도 없었다.
+_REVERSED_IN_POSITIONS = frozenset({"9호선"})
+
+
+def directions(line: str) -> tuple[str, str]:
+    """2호선은 내선·외선, 그 밖은 상행·하행(도착 API와 시간표의 표기)."""
+    return ("내선", "외선") if line == "2호선" else ("상행", "하행")
+
+
 def direction_name(line: str, code: int) -> str:
-    if line == "2호선":
-        return "내선" if code == 0 else "외선"
-    return "상행" if code == 0 else "하행"
+    """위치 API의 방향 번호를 도착 API와 시간표의 이름으로 바꾼다."""
+    return directions(line)[code ^ (line in _REVERSED_IN_POSITIONS)]
 
 
-def direction_code(direction: str) -> int:
-    return 0 if direction in ("상행", "내선") else 1
+def direction_code(line: str, direction: str) -> int:
+    """`direction_name`의 반대. 수집 기록과 구간 시간은 위치 API의 번호로 적혀 있다."""
+    return directions(line).index(direction) ^ (line in _REVERSED_IN_POSITIONS)
 
 
 @dataclass(frozen=True)
@@ -61,7 +71,7 @@ class MeasuredData:
         day = local.date()
         if local.hour < _HOP_SERVICE_DAY_START_HOUR:
             day -= timedelta(days=1)
-        base = f"{line}|{direction_code(direction)}|{a}|{b}|{1 if express else 0}"
+        base = f"{line}|{direction_code(line, direction)}|{a}|{b}|{1 if express else 0}"
         day_type = week_tag(day)
         for table, key in (
             ("hops_hour", f"{base}|{day_type}|{local.hour}"),

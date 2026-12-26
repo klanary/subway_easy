@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.params import parse_time
+from app.api.params import MAX_NAME_LENGTH, Name, parse_time
 from app.core.container import AppServices, get_services
 from app.models.schemas import RoutesResponse
 
@@ -13,9 +13,9 @@ router = APIRouter()
 async def search_routes(
     request: Request,
     services: Annotated[AppServices, Depends(get_services)],
-    from_: Annotated[str, Query(alias="from")],
-    to: str,
-    via: str | None = None,
+    from_: Annotated[str, Query(alias="from", max_length=MAX_NAME_LENGTH)],
+    to: Name,
+    via: Name | None = None,
     depart_at: Annotated[str | None, Query(alias="departAt")] = None,
 ) -> RoutesResponse:
     """역 id에서 역 id까지 지하철 경로 최대 5개(재설계 스펙 5.3).

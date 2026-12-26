@@ -18,11 +18,11 @@ from tests.unit.test_ml_changes_signals import day_events
 DAYS = weekdays(8)
 LINE = "서해선"  # 공식 시간표가 없어 실측으로 변경을 감지하는 노선
 CELL_A = f"1|{LINE}|0|A"
-CELL_A9 = "1|9호선|0|A"
+CELL_A9 = "1|7호선|0|A"
 H6 = 6 * 3600
 
 
-def add_raw(db, days, line="9호선", bands=(6, 7), n=120):
+def add_raw(db, days, line="7호선", bands=(6, 7), n=120):
     """그 날들의 시간대마다 정상 응답 n건(30초 간격)."""
     store = Store(db)
     for day in days:
@@ -277,9 +277,9 @@ def test_official_fit_is_logged_when_a_timetable_cache_is_given(tmp_path, paths)
     from ml.b0 import B0
     from tests.unit.test_ml_official import CODES, cache_with
 
-    db = make_db(tmp_path, [0] * 3 + [180] * 5, line="9호선")
+    db = make_db(tmp_path, [0] * 3 + [180] * 5, line="7호선")
     state = ChangeState()
-    mark(state, [(1, "9호선", 0, 6)], DAYS[3], today=DAYS[3], note="공지")
+    mark(state, [(1, "7호선", 0, 6)], DAYS[3], today=DAYS[3], note="공지")
     state.save(paths["state_path"])
     b0 = B0(cache_with(tmp_path / "tt"), CODES)  # 공식 시간표는 옛 시각 그대로
     assert night(db, paths, 8, b0=b0) == 0
@@ -356,22 +356,22 @@ def _diff(tmp_path, entries):
 
 
 def test_official_candidate_confirms_in_one_night_and_is_logged(tmp_path, paths):
-    db = make_db(tmp_path, [0] * 5 + [180], line="9호선")
-    diff = _diff(tmp_path, [(DAYS[5], [(1, "9호선", 0, 6)])])
+    db = make_db(tmp_path, [0] * 5 + [180], line="7호선")
+    diff = _diff(tmp_path, [(DAYS[5], [(1, "7호선", 0, 6)])])
     assert night(db, paths, 6, official_diff_path=diff, **_caches(tmp_path)) == 0
     state = ChangeState.load(paths["state_path"])
     (record,) = state.records
     assert (record.status, record.source, record.first_date) == ("confirmed", "official", DAYS[5])
     assert [c.status for c in state.candidates] == ["confirmed"]
     log = paths["log_path"].read_text(encoding="utf-8")
-    assert "후보 | 9호선 상행 평일 06시 | 공식 시간표가 달라짐" in log
-    assert "확정 | 9호선 상행 평일 06시 | official" in log
+    assert "후보 | 7호선 상행 평일 06시 | 공식 시간표가 달라짐" in log
+    assert "확정 | 7호선 상행 평일 06시 | official" in log
     assert a_entry(paths, cell=CELL_A9)["secs"] == H6 + 30  # 관찰 모드: 결과물의 시각은 그대로
 
 
 def test_catch_up_ingests_every_missed_diff_entry_in_date_order(tmp_path, paths):
-    db = make_db(tmp_path, [0] * 3 + [180] * 3, line="9호선")
-    diff = _diff(tmp_path, [(DAYS[3], [(1, "9호선", 0, 6)]), (DAYS[5], [(1, "9호선", 0, 7)])])
+    db = make_db(tmp_path, [0] * 3 + [180] * 3, line="7호선")
+    diff = _diff(tmp_path, [(DAYS[3], [(1, "7호선", 0, 6)]), (DAYS[5], [(1, "7호선", 0, 7)])])
     assert night(db, paths, 6, official_diff_path=diff, **_caches(tmp_path)) == 0
     first, second = ChangeState.load(paths["state_path"]).candidates
     assert (first.scope[3], first.status) == (6, "confirmed")
@@ -381,16 +381,16 @@ def test_catch_up_ingests_every_missed_diff_entry_in_date_order(tmp_path, paths)
 
 
 def test_without_timetable_cache_candidates_are_ingested_but_not_judged(tmp_path, paths):
-    db = make_db(tmp_path, [0] * 5 + [180], line="9호선")
-    diff = _diff(tmp_path, [(DAYS[5], [(1, "9호선", 0, 6)])])
+    db = make_db(tmp_path, [0] * 5 + [180], line="7호선")
+    diff = _diff(tmp_path, [(DAYS[5], [(1, "7호선", 0, 6)])])
     assert night(db, paths, 6, official_diff_path=diff) == 0
     (candidate,) = ChangeState.load(paths["state_path"]).candidates
     assert (candidate.status, candidate.tries) == ("open", [])
 
 
 def test_rerun_with_candidates_writes_nothing_new(tmp_path, paths):
-    db = make_db(tmp_path, [0] * 5 + [180], line="9호선")
-    diff = _diff(tmp_path, [(DAYS[5], [(1, "9호선", 0, 6)])])
+    db = make_db(tmp_path, [0] * 5 + [180], line="7호선")
+    diff = _diff(tmp_path, [(DAYS[5], [(1, "7호선", 0, 6)])])
     kw = {"official_diff_path": diff, **_caches(tmp_path)}
     assert night(db, paths, 6, **kw) == 0
     before = (paths["state_path"].read_text("utf-8"), paths["log_path"].read_text("utf-8"))
@@ -403,8 +403,8 @@ def test_judging_failure_is_reported_and_the_night_still_finishes(tmp_path, path
         raise RuntimeError("x")
 
     monkeypatch.setattr(nightly, "judge_candidates", boom)
-    db = make_db(tmp_path, [0] * 5 + [180], line="9호선")
-    diff = _diff(tmp_path, [(DAYS[5], [(1, "9호선", 0, 6)])])
+    db = make_db(tmp_path, [0] * 5 + [180], line="7호선")
+    diff = _diff(tmp_path, [(DAYS[5], [(1, "7호선", 0, 6)])])
     assert night(db, paths, 6, official_diff_path=diff, **_caches(tmp_path)) == 1
     (candidate,) = ChangeState.load(paths["state_path"]).candidates
     assert (candidate.status, candidate.tries) == ("open", [])
@@ -417,7 +417,7 @@ def _fill_kw(tmp_path):
 
     kw = _caches(tmp_path)
     return {
-        "official_diff_path": _diff(tmp_path, [(DAYS[5], [(1, "9호선", 0, 6)])]),
+        "official_diff_path": _diff(tmp_path, [(DAYS[5], [(1, "7호선", 0, 6)])]),
         "b0": B0(TimetableCache(tmp_path / "tt"), CODES),
         **kw,
     }
@@ -425,14 +425,14 @@ def _fill_kw(tmp_path):
 
 def test_enforce_fills_officially_confirmed_scope_until_two_days_are_observed(tmp_path, paths):
     kw = _fill_kw(tmp_path)
-    db = make_db(tmp_path, [0] * 5 + [180], line="9호선")
+    db = make_db(tmp_path, [0] * 5 + [180], line="7호선")
     assert night(db, paths, 6, enforce=True, **kw) == 0
     cell = artifact(paths)["cells"][CELL_A9]
     assert len(cell) == 10 and all(e["official"] and e["n_days"] == 0 for e in cell)
     assert cell[0]["secs"] == H6 + 180 + 30
-    assert artifact(paths)["scopes"]["1|9호선|0|6"]["state"] == "retraining"
+    assert artifact(paths)["scopes"]["1|7호선|0|6"]["state"] == "retraining"
 
-    later = make_db(tmp_path, [0] * 5 + [180, 180], name="later.sqlite", line="9호선")
+    later = make_db(tmp_path, [0] * 5 + [180, 180], name="later.sqlite", line="7호선")
     assert night(later, paths, 7, enforce=True, **kw) == 0
     cell = artifact(paths)["cells"][CELL_A9]
     assert not any(e["official"] for e in cell)
@@ -443,7 +443,7 @@ def test_enforce_fills_officially_confirmed_scope_until_two_days_are_observed(tm
 
 
 def test_observe_mode_never_fills(tmp_path, paths):
-    db = make_db(tmp_path, [0] * 5 + [180], line="9호선")
+    db = make_db(tmp_path, [0] * 5 + [180], line="7호선")
     assert night(db, paths, 6, **_fill_kw(tmp_path)) == 0
     cells = artifact(paths)["cells"]
     assert not any(e["official"] for cell in cells.values() for e in cell)
@@ -458,8 +458,8 @@ def test_delayed_day_is_not_confirmed_when_observations_still_match_the_old_tabl
 
     cache_with(tmp_path / "tt-old")
     cache_with(tmp_path / "tt", shift=-30)
-    db = make_db(tmp_path, [0] * 5 + [150], line="9호선")
-    diff = _diff(tmp_path, [(DAYS[5], [(1, "9호선", 0, 6)])])
+    db = make_db(tmp_path, [0] * 5 + [150], line="7호선")
+    diff = _diff(tmp_path, [(DAYS[5], [(1, "7호선", 0, 6)])])
     kw = {"official_diff_path": diff, "timetable_cache": tmp_path / "tt", "codes": CODES}
     assert night(db, paths, 6, **kw) == 0
     state = ChangeState.load(paths["state_path"])

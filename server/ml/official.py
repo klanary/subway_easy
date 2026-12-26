@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
+from app.services.measured import direction_name
 from ml.b0 import B0, TimetableCache
 from ml.b1 import Entry
 from ml.changes import (
@@ -25,7 +26,6 @@ from ml.changes import (
     ChangeState,
     Thresholds,
     _bands_text,
-    _direction_name,
 )
 from ml.points import PointStore
 from ml.scopes import Scope, band_of, merge_bands, parse_scope_key
@@ -226,7 +226,7 @@ def _scope_lines(day: date, word: str, items: list[tuple[Scope, str]]) -> list[s
     for (day_type, line, direction, text), bands in sorted(groups.items()):
         for first, last in merge_bands(bands):
             lines.append(
-                f"- {day.isoformat()} {word} | {line} {_direction_name(line, direction, None)}"
+                f"- {day.isoformat()} {word} | {line} {direction_name(line, direction)}"
                 f" {DAY_TYPE_NAMES.get(day_type, str(day_type))} {_bands_text(first, last)}"
                 f" | {text}"
             )

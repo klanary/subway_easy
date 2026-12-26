@@ -18,6 +18,7 @@ from app.clients.seoul_position import SeoulPositionClient
 from app.core.clock import kst_from_epoch, kst_from_seoul
 from app.core.errors import UpstreamFailure
 from app.services.measured import direction_name
+from app.services.remaining_time import is_last
 from app.services.station_index import StationIndex
 
 logger = logging.getLogger("app.positions")
@@ -48,6 +49,7 @@ class TrainPosition:
     express: bool  # directAt이 0이 아니면(급행·특급·ITX)
     # 위치가 마지막으로 찍힌 때. 위치가 오래됐는지는 이것으로 본다
     stamped_at: datetime | None = field(default=None, compare=False)
+    last: bool = False  # 막차(lstcarAt)
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,12 @@ class _Sight:
     status: int
     since: datetime
     looked_at: datetime
+
+
+def _destination(row: dict) -> str | None:
+    """종착역 이름. 2호선은 "성수종착", "신도림지선"처럼 말을 붙여 적는다."""
+    name = str(row.get("statnTnm") or "")
+    return name.removesuffix("종착").removesuffix("지선") or None
 
 
 class PositionService:
@@ -138,9 +146,10 @@ class PositionService:
             station_id=station.id,
             status=status,
             seen_at=since,
-            dest_name=str(row.get("statnTnm") or "") or None,
+            dest_name=_destination(row),
             express=str(row.get("directAt") or "0") != "0",
             stamped_at=seen,
+            last=is_last(row),
         )
 
     def _since(

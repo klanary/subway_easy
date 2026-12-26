@@ -8,8 +8,8 @@ from app.clients.endpoints import SEOUL_REALTIME_BASE
 from app.core.clock import KST
 from app.core.config import Settings
 from app.main import create_app
+from app.services.measured import directions
 from app.services.station_index import StationIndex
-from app.services.timetable_fill import directions
 from tests.helpers import FIXTURES_DIR, FakeClock, fixture_response, load_fixture
 from tests.timetable_helpers import add_departures
 

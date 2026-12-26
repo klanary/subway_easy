@@ -86,6 +86,7 @@ def build_services(
         measured,
         frozenset(settings.position_now_lines),
         frozenset(settings.position_at_lines),
+        frozenset(settings.position_first_lines),
     )
     routes = RouteService(stations, measured, clock)
     return AppServices(

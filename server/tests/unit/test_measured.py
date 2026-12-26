@@ -6,7 +6,7 @@ from datetime import date, datetime
 import pytest
 
 from app.core.clock import KST
-from app.services.measured import MeasuredData
+from app.services.measured import MeasuredData, direction_code, direction_name
 from ml.publish import server_b1, server_b2
 from tests.helpers import FIXTURES_DIR
 
@@ -32,6 +32,20 @@ def test_hop_seconds_prefers_hour_then_day_then_all(data):
     assert data.hop_seconds(*args, express=False, at=at("2026-11-18T10:00")) == 350
     assert data.hop_seconds(*args, express=False, at=at("2026-11-21T10:00")) == 360
     assert data.hop_seconds(*args, express=True, at=at("2026-11-18T08:30")) is None
+
+
+@pytest.mark.parametrize(
+    ("line", "code", "name"),
+    [
+        ("2호선", 0, "내선"),
+        ("5호선", 1, "하행"),
+        ("9호선", 0, "하행"),  # 개화행. 위치 API만 이 노선의 방향을 거꾸로 적는다
+        ("9호선", 1, "상행"),
+    ],
+)
+def test_position_directions_become_the_names_of_the_other_apis(line, code, name):
+    assert direction_name(line, code) == name
+    assert direction_code(line, name) == code
 
 
 def test_as_of_is_read(data):

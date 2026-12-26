@@ -29,6 +29,7 @@ from dotenv import dotenv_values
 from app.clients.endpoints import SEOUL_OPENAPI_BASE
 from app.clients.http import mask_url
 from app.core.clock import KST
+from app.services.measured import direction_code, direction_name, directions
 from app.services.station_index import StationIndex
 from ml.alerts import Notify, run_with_alert, send_lines
 from ml.dataset import station_ids
@@ -99,6 +100,11 @@ class TimetableCache:
         )
 
 
+def _inout_tag(line: str, direction: int) -> int:
+    """시간표 API의 방향(1 상행·내선, 2 하행·외선). `direction`은 위치 API의 번호다."""
+    return 1 + directions(line).index(direction_name(line, direction))
+
+
 class B0:
     """관측(요일 구분, 호선, 방향, statnId)에 맞는 공식 시간표 시각을 찾는다."""
 
@@ -114,7 +120,7 @@ class B0:
         code = self._codes.get((line, statn_id))
         if code is None:
             return []
-        target = (code, day_type, direction + 1)
+        target = (code, day_type, _inout_tag(line, direction))
         if target not in self._tables:
             rows = self._cache.rows(*target) or []
             self._tables[target] = [
@@ -301,10 +307,11 @@ def diff_caches(
             return found
 
         a, b = departures(before), departures(after)
+        direction = direction_code(line, directions(line)[inout_tag - 1])
         for _, secs in a | b:
-            union[(week_tag, line, inout_tag - 1, band_of(secs))] += 1
+            union[(week_tag, line, direction, band_of(secs))] += 1
         for _, secs in a ^ b:
-            differ[(week_tag, line, inout_tag - 1, band_of(secs))] += 1
+            differ[(week_tag, line, direction, band_of(secs))] += 1
     return {scope: differ[scope] / union[scope] for scope in differ}
 
 

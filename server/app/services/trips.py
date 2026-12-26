@@ -21,6 +21,7 @@ from operator import sub
 
 from app.core.clock import KST
 from app.models.schemas import TimetableTrain
+from app.services.normalize import bare_no
 from app.services.timetable import service_days, week_tag
 
 KIND, VERSION = "trips-server", 1
@@ -43,6 +44,18 @@ class TripMeta:
     dest: str | None
     source: str  # "official" | "measured"
     estimated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedRun:
+    """번호로 찾은 운행 하나. 시각은 운행일 0시부터 센 초다."""
+
+    line: str
+    direction: str
+    meta: TripMeta
+    stops: list[str]  # 서는 역 id
+    arrs: list[int]
+    deps: list[int]
 
 
 class Pattern:
@@ -110,6 +123,7 @@ class DayTrips:
                 by_place[place].append((p, pos))
         self._by_place = dict(by_place)
         self._inbound = self._fastest_hops()
+        self._by_no: dict[tuple[str, str, str], tuple[Pattern, int]] | None = None
 
     def _fastest_hops(self) -> dict[int, list[tuple[int, int]]]:
         """자리 → 바로 앞 자리들과, 거기서 떠나 여기 닿기까지 가장 짧은 시간(초)."""
@@ -139,6 +153,28 @@ class DayTrips:
                     least[before] = so_far + took
                     heappush(heap, (so_far + took, before))
         return least
+
+    def run_by_no(self, line: str, direction: str, train_no: str | None) -> PlannedRun | None:
+        """그 번호의 운행. 한 호선·방향 안에서 번호는 겹치지 않는다(2026-12-22 운행표)."""
+        if self._by_no is None:
+            self._by_no = {
+                (p.line, p.direction, bare_no(p.trip_meta(trip).train_no)): (p, trip)
+                for p in self.patterns
+                for trip in range(p.n_trips)
+            }
+        number = bare_no(train_no)
+        found = self._by_no.get((line, direction, number)) if number else None
+        if found is None:
+            return None
+        pattern, trip = found
+        return PlannedRun(
+            line=line,
+            direction=direction,
+            meta=pattern.trip_meta(trip),
+            stops=[self._stations[s] for s in pattern.stops],
+            arrs=[at[trip] for at in pattern.arrs],
+            deps=[at[trip] for at in pattern.deps],
+        )
 
     def patterns_at(self, stop: int) -> list[tuple[int, int]]:
         """그 정차와 같은 자리에서 탈 수 있는 (패턴 번호, 패턴 안 정차 위치)."""

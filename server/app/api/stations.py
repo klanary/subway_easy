@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.params import parse_time
+from app.api.params import MAX_NAME_LENGTH, Name, StationId, parse_time
 from app.core.clock import now_kst
 from app.core.container import AppServices, get_services
 from app.core.errors import InvalidRequest
@@ -19,7 +19,6 @@ from app.services.normalize import normalize_line
 
 router = APIRouter()
 
-MAX_QUERY_LENGTH = 50
 MAX_LIMIT = 50
 MAX_REACH_SEC = 5400  # 통학 알림: 걷기(최대 30분)와 여유를 더해도 넉넉하다
 MAX_TIMETABLE_COUNT = 10
@@ -33,7 +32,7 @@ async def search_stations(
 ) -> StationSearchResponse:
     """역 이름·초성 검색(스펙 6.2, 6.5). 역 데이터는 서버에 있어 외부 API를 부르지 않는다."""
     query = q.strip()
-    if not 1 <= len(query) <= MAX_QUERY_LENGTH or not 1 <= limit <= MAX_LIMIT:
+    if not 1 <= len(query) <= MAX_NAME_LENGTH or not 1 <= limit <= MAX_LIMIT:
         raise InvalidRequest("PARAMS")
     return StationSearchResponse(
         items=[
@@ -63,16 +62,16 @@ async def nearest_station(
 
 @router.get("/v1/stations/{station_id}/arrivals", response_model=ArrivalsResponse)
 async def station_arrivals(
-    station_id: str,
+    station_id: StationId,
     request: Request,
     services: Annotated[AppServices, Depends(get_services)],
-    line: str | None = None,
-    towards: str | None = None,
+    line: Name | None = None,
+    towards: Name | None = None,
     at: str | None = None,
     reach_sec: Annotated[int | None, Query(alias="reachSec", ge=0, le=MAX_REACH_SEC)] = None,
-    train_no: Annotated[str | None, Query(alias="trainNo")] = None,
+    train_no: Annotated[str | None, Query(alias="trainNo", max_length=MAX_NAME_LENGTH)] = None,
     departs_at: Annotated[str | None, Query(alias="departsAt")] = None,
-    live_no: Annotated[str | None, Query(alias="liveNo")] = None,
+    live_no: Annotated[str | None, Query(alias="liveNo", max_length=MAX_NAME_LENGTH)] = None,
     expected_at: Annotated[str | None, Query(alias="expectedAt")] = None,
 ) -> ArrivalsResponse:
     """호선·방향별 다음 열차 2대(스펙 6.2)와, 갈라지는 방향이면 빠진 행선지의 첫 열차.
@@ -96,10 +95,10 @@ async def station_arrivals(
 
 @router.get("/v1/stations/{station_id}/timetable", response_model=TimetableResponse)
 async def station_timetable(
-    station_id: str,
+    station_id: StationId,
     services: Annotated[AppServices, Depends(get_services)],
-    line: str,
-    direction: str,
+    line: Name,
+    direction: Name,
     from_: Annotated[str | None, Query(alias="from")] = None,
     count: int = 4,
 ) -> TimetableResponse:

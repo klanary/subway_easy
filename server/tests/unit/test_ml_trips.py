@@ -116,6 +116,24 @@ def test_express_trip_has_only_its_stops(trips):
     assert local_names == ["여의도", "샛강", "노량진"]
 
 
+def test_line_1_express_does_not_stop_where_only_a_passing_time_is_given(tmp_path):
+    """1호선 급행은 지나가는 역(구일)에도 줄이 있다. 도착이 비어 있고 시작역이 아니다."""
+    run = {"express": "D", "dest": "개봉"}
+    from_guro = {"ORIGINSTATION": "1701"}  # 구로(1701) → 구일(1813) → 개봉(1801)
+    cache = write_cache(
+        tmp_path,
+        {
+            "1701_1_2": [{**row("K1089", "00:00:00", "16:41:30", **run), **from_guro}],
+            "1813_1_2": [{**row("K1089", "00:00:00", "16:43:00", **run), **from_guro}],
+            "1801_1_2": [{**row("K1089", "16:44:30", "00:00:00", **run), **from_guro}],
+        },
+    )
+    data = build_trips(cache, STATIONS_DB, None, None, built_on=date(2026, 12, 26))
+    ((names, trip),) = find(data, "1호선", "K1089")
+    assert names == ["구로", "개봉"]
+    assert trip[5] == [60_090, 60_090, 60_270, 60_270]
+
+
 def test_same_train_no_twice_a_day_splits(trips):
     runs = find(trips, "2호선", "2001")
     assert sorted(trip[5][0] for _, trip in runs) == [25200, 61200]

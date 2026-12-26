@@ -61,6 +61,15 @@ def test_after_midnight_rows_use_hours_past_24(tmp_path):
     assert _b0(tmp_path).departure(1, "5호선", 0, "X", train_no="5214", near_secs=0) == 88450
 
 
+def test_line_9_reads_the_timetable_of_the_trains_it_saw(tmp_path):
+    """9호선은 위치 API의 0이 개화행이고, 시간표 API에서는 2(하행)가 개화행이다."""
+    cache = TimetableCache(tmp_path / "tt")
+    cache.save("4115", 1, 2, [{"TRAIN_NO": "9001", "LEFTTIME": "05:40:00"}])
+    b0 = B0(cache, {("9호선", "X"): "4115"})
+    assert b0.departures(1, "9호선", 0, "X") == [("9001", 5 * 3600 + 40 * 60)]
+    assert b0.departures(1, "9호선", 1, "X") == []
+
+
 def test_unknown_station_day_or_direction_is_none(tmp_path):
     b0 = _b0(tmp_path)
     assert b0.departure(1, "5호선", 0, "모르는역", train_no="5004", near_secs=21000) is None

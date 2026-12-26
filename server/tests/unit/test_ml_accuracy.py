@@ -14,7 +14,7 @@ FULL = {band: 120 for band in range(0, 30)}  # 시간마다 30초 간격으로 �
 EVERY = range(6 * 3600, 23 * 3600 + 1, 600)  # 10분마다 한 대
 
 
-def timetable(starts=EVERY, line="9호선", built_on=MON) -> dict:
+def timetable(starts=EVERY, line="7호선", built_on=MON) -> dict:
     """A→D를 120초 간격으로 달리고 역마다 30초 서는 운행표."""
     rows = [
         [str(i), 0, "S-D", 0, 0, [t for k in range(4) for t in (s + 120 * k, s + 120 * k + 30)]]
@@ -27,7 +27,7 @@ def timetable(starts=EVERY, line="9호선", built_on=MON) -> dict:
     }  # fmt: skip
 
 
-def observed(late=0, starts=EVERY, skip=(), line="9호선", day=MON):
+def observed(late=0, starts=EVERY, skip=(), line="7호선", day=MON):
     out = []
     for i, s in enumerate(starts):
         out += [
@@ -40,7 +40,7 @@ def observed(late=0, starts=EVERY, skip=(), line="9호선", day=MON):
 
 def score(obs, *, trips=None, bands=FULL):
     day = TripsData.from_artifact(trips or timetable()).day(1)
-    return score_line(build_runs(obs), IDS, day, "9호선", bands)
+    return score_line(build_runs(obs), IDS, day, "7호선", bands)
 
 
 def test_trains_on_time_are_all_within_a_minute():
@@ -99,7 +99,7 @@ def test_scores_only_days_the_published_timetable_was_used(tmp_path):
     got = run_days(tmp_path, [], MON + timedelta(days=2), days=2)
     assert [d["date"] for d in got] == ["2026-11-02", "2026-11-03"]
     assert {d["built_on"] for d in got} == {"2026-11-02"}
-    assert got[0]["lines"]["9호선"]["within60"] > 0
+    assert got[0]["lines"]["7호선"]["within60"] > 0
 
 
 def test_timetable_published_today_scores_nothing(tmp_path):

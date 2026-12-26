@@ -238,7 +238,7 @@ POINT_TABLES = ("departures", "coverage")
 
 
 def _points(tmp_path, days):
-    """날마다 9호선 열차 두 대의 출발과 수집 횟수."""
+    """날마다 7호선 열차 두 대의 출발과 수집 횟수."""
     trains = {"100": 8 * 3600, "101": 8 * 3600 + 600}
     db = write_db(tmp_path / "source.sqlite", timetable(days, trains))
     path = tmp_path / "points.sqlite"

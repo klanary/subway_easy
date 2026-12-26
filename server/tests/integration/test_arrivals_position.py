@@ -1,4 +1,4 @@
-"""[지금]에 열차 위치 계산 합치기(설계 2026-11-22 §7): 켠 노선의 barvlDt 0 열차만 바꾼다."""
+"""[지금]에 열차 위치와 운행표 합치기(설계 2026-11-22 §7): 켠 노선의 barvlDt 0 열차만 바꾼다."""
 
 import asyncio
 from datetime import datetime, timedelta
@@ -13,13 +13,31 @@ from app.services.trips import TripsData
 
 NOW = datetime(2026, 11, 3, 8, 0, 0, tzinfo=KST)  # conftest 시계(화요일)
 STAMP = "%Y-%m-%d %H:%M:%S"
+# 운행표: 서울 07:59, 시청 08:03, 종각 08:05 도착(운행일 0시부터 초). 30초씩 선다.
+TIMES = [28_740, 28_770, 28_980, 29_010, 29_100, 29_130]
+
+
+def run(no: str, later: int = 0) -> list:
+    """`TIMES`보다 `later`초 늦은 광운대행 운행."""
+    return [no, False, "광운대", 0, False, [t + later for t in TIMES]]
 
 
 @pytest.fixture
-async def pos_client(test_settings, clock):
-    app = create_app(
-        test_settings.model_copy(update={"position_now_lines": ["1호선"]}), clock=clock
-    )
+def first_lines() -> list[str]:
+    """서울시의 초 단위 시간보다 위치를 먼저 쓰는 노선."""
+    return []
+
+
+@pytest.fixture
+def more_runs() -> list[list]:
+    """K143(10분 앞)과 K145 말고 운행표에 더 있는 운행."""
+    return []
+
+
+@pytest.fixture
+async def pos_client(test_settings, clock, first_lines, more_runs):
+    lines = {"position_now_lines": ["1호선"], "position_first_lines": first_lines}
+    app = create_app(test_settings.model_copy(update=lines), clock=clock)
     services = app.state.services
     services.measured.replace(
         MeasuredData.from_artifacts(
@@ -40,7 +58,8 @@ async def pos_client(test_settings, clock):
                 "kind": "trips-server", "version": 1, "built_on": "2026-11-02",
                 "stations": ["서울", "시청", "종각"],
                 "day_types": {"1": [{"line": "1호선", "direction": "상행", "stops": [0, 1, 2],
-                                     "trips": [["0145", False, "광운대", 0, False, [0] * 6]]}]},
+                                     "trips": sorted([run("K143", -600), run("K145"), *more_runs],
+                                                     key=lambda r: r[5])}]},
             }
         )
     )  # fmt: skip
@@ -48,6 +67,13 @@ async def pos_client(test_settings, clock):
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as c:
         yield c
+
+
+def position_row(no="0145"):
+    return {
+        "statnNm": "서울", "trainNo": no, "updnLine": "0", "trainSttus": "1", "directAt": "0",
+        "statnTnm": "광운대", "recptnDt": (NOW - timedelta(seconds=10)).strftime(STAMP),
+    }  # fmt: skip
 
 
 def arrival(subway="1001", updn="상행", barvl="0", msg="[1]번째 전역 (서울)", no="0145"):
@@ -78,35 +104,38 @@ def answer_positions(respx_mock, rows=None, *, status=200, code="INFO-000"):
     return respx_mock.get(url__regex=r".*/realtimePosition/.*").mock(return_value=response)
 
 
-def position_row(no="0145"):
-    return {
-        "statnNm": "서울", "trainNo": no, "updnLine": "0", "trainSttus": "1", "directAt": "0",
-        "statnTnm": "광운대", "recptnDt": (NOW - timedelta(seconds=10)).strftime(STAMP),
-    }  # fmt: skip
-
-
 def first_train(body, line, direction):
     group = next(g for g in body["groups"] if (g["line"], g["direction"]) == (line, direction))
     return group["trains"][0]
 
 
 async def test_zero_barvl_train_uses_position(pos_client, respx_mock):
+    """10초 전 서울 도착 + 서울 → 시청 100초면 90초지만, 운행표(180초 뒤)의 1분 전보다는 늦다."""
     answer_arrivals(respx_mock, [arrival()])
     answer_positions(respx_mock, [position_row()])
     train = first_train(
         (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
     )
-    assert train["basis"] == "position"
-    assert train["remainingSec"] == 90  # 10초 전 서울 도착 + 서울→시청 100초
+    assert (train["basis"], train["remainingSec"]) == ("position", 150)
 
 
-async def test_exact_seconds_kept(pos_client, respx_mock):
+@pytest.mark.parametrize(
+    ("first_lines", "positions", "answer"),
+    [
+        ([], [position_row()], ("realtime", 195)),
+        (["1호선"], [position_row()], ("position", 150)),
+        (["1호선"], [], ("realtime", 195)),  # 위치를 모르면 서울시의 초를 쓴다
+    ],
+)
+async def test_exact_seconds_give_way_only_on_chosen_lines(
+    pos_client, respx_mock, positions, answer
+):
     answer_arrivals(respx_mock, [arrival(barvl="200", msg="3분 후")])
-    answer_positions(respx_mock, [position_row()])
+    answer_positions(respx_mock, positions)
     train = first_train(
         (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
     )
-    assert train["basis"] == "realtime" and train["remainingSec"] == 195
+    assert (train["basis"], train["remainingSec"]) == answer
 
 
 async def test_line_not_enabled_unchanged(pos_client, respx_mock):
@@ -114,20 +143,85 @@ async def test_line_not_enabled_unchanged(pos_client, respx_mock):
     item["trainLineNm"], item["bstatnNm"] = "성수행 - 을지로입구방면", "성수"
     answer_arrivals(respx_mock, [item])
     route = answer_positions(respx_mock, [position_row()])
-    body = (await pos_client.get("/v1/stations/시청/arrivals")).json()
-    assert first_train(body, "2호선", "내선")["basis"] == "realtime"
+    train = first_train(
+        (await pos_client.get("/v1/stations/시청/arrivals")).json(), "2호선", "내선"
+    )
+    # 위치 API는 부르지 않는다. "[2]번째 전역"도 열차가 있는 곳에서 셈한 시각이라 position이다.
+    assert (train["basis"], train["remainingSec"]) == ("position", 240)
     assert route.call_count == 0
 
 
 @pytest.mark.parametrize("outage", [{"code": "INFO-200"}, {"status": 500}])
-async def test_position_outage_keeps_today_behavior(pos_client, respx_mock, outage):
+async def test_position_outage_falls_back_to_the_timetable(pos_client, respx_mock, outage):
+    """위치를 못 받으면 같은 번호의 운행표 시각으로 답한다."""
     answer_arrivals(respx_mock, [arrival()])
     answer_positions(respx_mock, **outage)
     train = first_train(
         (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
     )
-    assert train["basis"] == "realtime"
-    assert train["remainingSec"] == 120  # 지금의 문구 어림([1]번째 전역 × 120초)
+    assert (train["basis"], train["remainingSec"]) == ("timetable", 180)
+
+
+async def test_unknown_train_keeps_the_message_estimate(pos_client, respx_mock):
+    """위치도 운행표도 모르는 열차는 문구("[1]번째 전역")로 어림한다."""
+    answer_arrivals(respx_mock, [arrival(no="0999")])
+    answer_positions(respx_mock, [])
+    train = first_train(
+        (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
+    )
+    assert (train["basis"], train["remainingSec"]) == ("position", 120)
+
+
+async def test_direction_whose_trains_all_left_is_filled_from_the_timetable(pos_client, respx_mock):
+    """위치 API가 그 열차를 다음 역에서 봤으면, 도착 API가 아직 "시청 도착"이라 해도 떠났다."""
+    answer_arrivals(respx_mock, [{**arrival(msg="시청 도착", no="0143"), "arvlMsg3": "시청"}])
+    answer_positions(respx_mock, [{**position_row("0143"), "statnNm": "종각"}])
+    train = first_train(
+        (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
+    )
+    assert (train["trainNo"], train["basis"]) == ("K145", "timetable")
+
+
+async def test_direction_whose_listed_trains_all_left_shows_the_train_on_its_way(
+    pos_client, respx_mock
+):
+    answer_arrivals(respx_mock, [{**arrival(msg="시청 도착", no="0143"), "arvlMsg3": "시청"}])
+    answer_positions(
+        respx_mock, [{**position_row("0143"), "statnNm": "종각"}, position_row("0145")]
+    )
+    train = first_train(
+        (await pos_client.get("/v1/stations/시청/arrivals")).json(), "1호선", "상행"
+    )
+    assert (train["trainNo"], train["basis"]) == ("0145", "position")
+
+
+async def test_train_the_arrivals_left_out_is_filled_from_its_position(pos_client, respx_mock):
+    """2026-12-24 시청: 먼 청량리행만 와서, 그 앞에 오는 광운대행 세 대가 빠져 있었다."""
+    answer_arrivals(respx_mock, [arrival(barvl="1500", msg="25분 후", no="0149")])
+    answer_positions(respx_mock, [{**position_row("0145"), "lstcarAt": "1"}])
+    body = (await pos_client.get("/v1/stations/시청/arrivals")).json()
+    nearest, far = first_group(body, "1호선", "상행")["trains"]
+    assert (nearest["trainNo"], nearest["basis"]) == ("0145", "position")
+    assert (nearest["currentStation"], nearest["isLast"]) == ("서울역", True)
+    assert far["trainNo"] == "0149"
+
+
+@pytest.mark.parametrize(
+    ("more_runs", "second"),
+    [
+        ([run("K161", 600)], "K161"),  # 서울을 08:09에 떠나 시청에 08:13
+        ([run("K161", 1200)], "0149"),  # 0149보다 뒤에 온다
+        ([run("K141", -180)], "0149"),  # 서울을 3분 전에 떠났어야 하는데 위치에 없다
+    ],
+)
+async def test_train_yet_to_leave_its_first_station_comes_from_the_timetable(
+    pos_client, respx_mock, second
+):
+    answer_arrivals(respx_mock, [arrival(), arrival(barvl="1100", msg="18분 후", no="0149")])
+    answer_positions(respx_mock, [position_row()])
+    body = (await pos_client.get("/v1/stations/시청/arrivals")).json()
+    trains = first_group(body, "1호선", "상행")["trains"]
+    assert [t["trainNo"] for t in trains] == ["0145", second]
 
 
 async def test_only_asked_line_fetches_positions(pos_client, respx_mock):
@@ -159,9 +253,9 @@ async def test_resorted_before_two_train_cut(pos_client, respx_mock):
     assert len(trains) == 2
 
 
-@pytest.mark.parametrize(("age_sec", "basis"), [(240, "position"), (301, "realtime")])
+@pytest.mark.parametrize(("age_sec", "basis"), [(240, "position"), (301, "timetable")])
 async def test_now_uses_positions_up_to_five_minutes_old(pos_client, respx_mock, age_sec, basis):
-    """[지금]은 5분 넘게 지난 위치를 쓰지 않고 문구 어림으로 돌아간다."""
+    """[지금]은 5분 넘게 지난 위치를 쓰지 않는다."""
     answer_arrivals(respx_mock, [arrival()])
     old = position_row()
     old["recptnDt"] = (NOW - timedelta(seconds=age_sec)).strftime(STAMP)

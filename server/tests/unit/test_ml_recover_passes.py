@@ -18,7 +18,7 @@ from tests.ml_helpers import add_raw, cover, trip, weekdays, write_db
 DAYS = weekdays(5)  # 11-02(월)~11-06(금)
 H8 = 8 * 3600
 TODAY = "2026-11-09"
-NINE = (1, "9호선", 0, 8)
+NINE = (1, "7호선", 0, 8)
 SHIN = (1, "신분당선", 1, 8)
 
 
@@ -35,7 +35,7 @@ def source(path, days, *starts):
 
 @pytest.fixture
 def files(tmp_path):
-    """예전 방식(첫 운행만, 이름은 열차 번호)으로 저장된 신분당선 5일과 9호선 5일."""
+    """예전 방식(첫 운행만, 이름은 열차 번호)으로 저장된 신분당선 5일과 7호선 5일."""
     points = tmp_path / "points.sqlite"
     store = PointStore(points)
     for day in DAYS:
@@ -82,14 +82,14 @@ def judged(state_path):
         Candidate(scope=scope, found_on=DAYS[1], old_cache="old", ratio=0.2)
         for scope in (SHIN, NINE)
     ]
-    state.checked = {"신분당선|1": DAYS[4], "9호선|1": DAYS[4]}
-    state.delays = {"신분당선|1": 30, "9호선|0": 40}
+    state.checked = {"신분당선|1": DAYS[4], "7호선|1": DAYS[4]}
+    state.delays = {"신분당선|1": 30, "7호선|0": 40}
     state.save(state_path)
 
 
 def test_recover_replaces_only_this_line(files, capsys):
     tmp_path, points, state = files
-    nine_before = [stored(points, "9호선", day) for day in DAYS]
+    nine_before = [stored(points, "7호선", day) for day in DAYS]
     src = source(tmp_path / "c.sqlite", DAYS[2:], H8, H8 + 3600)  # 원본은 뒤 사흘에만 남았다
     src_before = src.read_bytes()
     assert recover(points, state, src) == 0
@@ -98,7 +98,7 @@ def test_recover_replaces_only_this_line(files, capsys):
     for day in DAYS[2:]:
         assert names(points, day) == {"14-01", "14-02"}  # 원본에서 다시 나눈 운행
         assert set(stored(points, "신분당선", day)[1]) == {8, 9}  # 수집 횟수도 원본에서 다시 센다
-    assert [stored(points, "9호선", day) for day in DAYS] == nine_before
+    assert [stored(points, "7호선", day) for day in DAYS] == nine_before
     assert src.read_bytes() == src_before  # 수집 DB는 읽기만 한다
     out = capsys.readouterr().out
     assert "되살린 날 3일" in out and "지운 날 2일" in out
@@ -120,7 +120,7 @@ def test_recover_clears_only_this_lines_judgements(files):
     after = ChangeState.load(state_path)
     assert [r.scope for r in after.records] == [NINE]
     assert [c.scope for c in after.candidates] == [NINE]
-    assert after.checked == {"9호선|1": DAYS[4]} and after.delays == {"9호선|0": 40}
+    assert after.checked == {"7호선|1": DAYS[4]} and after.delays == {"7호선|0": 40}
 
 
 def test_recover_without_raw_changes_nothing(files):

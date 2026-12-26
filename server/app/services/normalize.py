@@ -154,6 +154,11 @@ def is_chosung_query(q: str) -> bool:
     return bool(compact) and all(ch in CHOSUNG for ch in compact)
 
 
+@lru_cache(maxsize=8192)  # 한 번 답하는 동안 같은 번호를 수십 번 다시 묻는다
 def bare_no(train_no: str | None) -> str:
-    """도착 API와 위치 API의 열차 번호를 앞 0을 떼고 견준다("0145" = "145")."""
-    return (train_no or "").lstrip("0")
+    """견줄 때 쓰는 번호: 글자와 앞의 0을 뗀다("E9730" = "9730", "K142" = "0142").
+
+    운행표 번호에만 글자가 붙는 노선이 있다(1·3·4·9호선). 한 노선 안에서 숫자가 겹치는 열차는
+    없다(2026-12-22 운행표).
+    """
+    return "".join(c for c in train_no or "" if c.isdigit()).lstrip("0")

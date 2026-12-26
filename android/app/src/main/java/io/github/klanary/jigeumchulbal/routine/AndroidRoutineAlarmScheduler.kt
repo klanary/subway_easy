@@ -23,7 +23,7 @@ class AndroidRoutineAlarmScheduler(
 ) : RoutineAlarmScheduler {
     override fun schedule(routineId: Long, atMillis: Long) {
         val operation = pendingIntent(routineId)
-        if (alarmManager.canScheduleExactAlarmsCompat()) {
+        if (canScheduleExact()) {
             alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(atMillis, openSessionPendingIntent(context)), operation)
         } else {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
@@ -41,6 +41,6 @@ class AndroidRoutineAlarmScheduler(
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun AlarmManager.canScheduleExactAlarmsCompat(): Boolean =
-        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S || canScheduleExactAlarms()
+    override fun canScheduleExact(): Boolean =
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
 }

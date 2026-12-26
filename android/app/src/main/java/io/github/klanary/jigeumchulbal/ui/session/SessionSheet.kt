@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.ui.session
 
+import io.github.klanary.jigeumchulbal.session.CommuteSession.Companion.MINUTE_MS
 import io.github.klanary.jigeumchulbal.session.timeToAlight
 import io.github.klanary.jigeumchulbal.session.indexAt
 import io.github.klanary.jigeumchulbal.ui.common.LineBadge
@@ -54,8 +55,10 @@ import io.github.klanary.jigeumchulbal.session.SessionAction
 import io.github.klanary.jigeumchulbal.session.SessionState
 import io.github.klanary.jigeumchulbal.session.SessionUiEvent
 import io.github.klanary.jigeumchulbal.session.alertText
+import io.github.klanary.jigeumchulbal.session.sessionHeadline
 import io.github.klanary.jigeumchulbal.session.stopLabel
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.basisLabel
 import io.github.klanary.jigeumchulbal.ui.common.formatClock
 
 /** 홈이 보이는 동안 앱 안 알림을 띄우고, 알림 권한이 없으면 알람·조회도 대신 돌린다(스펙 8.6). */
@@ -157,7 +160,7 @@ private fun WaitingSection(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), itemVerticalAlignment = Alignment.CenterVertically) {
             LineBadge(target.line)
             Text(
-                listOfNotNull(target.stationName, target.towards?.let { "$it 방면" }).joinToString(" · "),
+                listOfNotNull(target.stationName, target.towards?.let(Copy::towards)).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -167,7 +170,8 @@ private fun WaitingSection(
         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 TimeRow(if (state.mode == WaitMode.DEPARTURE_TIMING) Copy.LEAVE_AT else Copy.ALERT_AT, formatClock(plan.alertAt))
-                TimeRow(Copy.TRAIN_TO_TAKE, listOfNotNull(formatClock(plan.trainArrivalAt), plan.destination?.let { "${it}행" }).joinToString(" "))
+                val train = listOfNotNull(formatClock(plan.trainArrivalAt), plan.destination?.let(Copy::boundFor)).joinToString(" ")
+                TimeRow(Copy.TRAIN_TO_TAKE, listOfNotNull(train, basisLabel(plan.basis)).joinToString(" · "))
             }
         }
         if (!inAppOnly && plan.alertAt > now) {
@@ -199,7 +203,7 @@ private fun RidingSection(state: SessionState.Riding, headline: String, now: Lon
         Text(headline, style = MaterialTheme.typography.headlineMedium)
         val left = timeToAlight(point, now)
         Text(
-            if (point.alightAt > now) "$left 뒤 · ${formatClock(point.alightAt)} 도착 예정" else left,
+            if (point.alightAt - now >= MINUTE_MS) Copy.arrivesIn(left, formatClock(point.alightAt)) else left,
             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
         )
     }

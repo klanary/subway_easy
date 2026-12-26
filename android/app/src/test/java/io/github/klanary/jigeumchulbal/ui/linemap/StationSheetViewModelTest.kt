@@ -1,6 +1,8 @@
 package io.github.klanary.jigeumchulbal.ui.linemap
 
 import io.github.klanary.jigeumchulbal.MainDispatcherRule
+import io.github.klanary.jigeumchulbal.data.local.FavoriteStationEntity
+import io.github.klanary.jigeumchulbal.data.model.StationRef
 import io.github.klanary.jigeumchulbal.data.remote.ApiError
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.remote.ArrivalGroupDto
@@ -9,17 +11,20 @@ import io.github.klanary.jigeumchulbal.data.remote.StationDto
 import io.github.klanary.jigeumchulbal.data.remote.TimetableDto
 import io.github.klanary.jigeumchulbal.data.remote.TimetableTrainDto
 import io.github.klanary.jigeumchulbal.data.remote.TrainDto
+import io.github.klanary.jigeumchulbal.data.repository.FavoriteStationRepository
 import io.github.klanary.jigeumchulbal.fakes.FakeStationRepository
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +54,16 @@ class StationSheetViewModelTest {
         }
     }
 
-    private fun vm() = StationSheetViewModel("영등포구청", stations, clock = { now.toEpochMilli() })
+    /** 시험을 시작한 뒤 흐른 시간. */
+    private var elapsedMs = 0L
+
+    /** 화면의 한 방향을 글로: "방화행 3분 · 그다음 마천행 11분" / "20:01 방화행, 20:05 방화행". */
+    private fun DirectionTrains.text(): String {
+        val words = trains.map { t -> listOfNotNull(t.time.takeIf { t.clock }, t.destination?.let { "${it}행" }, t.time.takeIf { !t.clock }).joinToString(" ") }
+        return words.joinToString(if (trains.first().clock) ", " else " · 그다음 ")
+    }
+
+    private fun vm() = StationSheetViewModel("영등포구청", stations, clock = { now.toEpochMilli() + elapsedMs })
 
     private fun content(vm: StationSheetViewModel) = (vm.state.value as UiState.Content).data
 
@@ -83,7 +97,7 @@ class StationSheetViewModelTest {
         val calls = stations.timetableCalls
         assertEquals(setOf("2호선" to "내선", "2호선" to "외선", "5호선" to "상행", "5호선" to "하행"), calls.map { it.line to it.direction }.toSet())
         assertTrue(calls.all { it.from == now.plusSeconds(3600) && it.count == 4 })
-        assertEquals("20:01 방화행", ui.groups.first().trains.first().text())
+        assertEquals("20:01 방화행, 20:05 방화행", ui.groups.first().text())
     }
 
     @Test fun unsupportedLineMessage() = runTest {
@@ -127,7 +141,7 @@ class StationSheetViewModelTest {
         assertEquals(before + 1, stations.arrivalCalls.size)
     }
 
-    @Test fun lineWithoutTimetableIsNamed() = runTest { // 서울시 시간표는 1~9호선만 있다(2026-11-17 확인)
+    @Test fun lineWithoutTrainsAtThatTimeIsNamed() = runTest {
         stations.timetableResult = { call ->
             val trains = if (call.line == "2호선") listOf(TimetableTrainDto("2026-11-13T20:01:00+09:00", "성수")) else emptyList()
             ApiResult.Ok(TimetableDto(call.stationId, call.line, call.direction, trains))
@@ -137,7 +151,8 @@ class StationSheetViewModelTest {
         advanceUntilIdle()
         vm.select(SheetTime.PLUS_1H)
         advanceUntilIdle()
-        assertEquals(listOf("1호선"), content(vm).noTimetableLines)
+        assertEquals(listOf("1호선"), content(vm).linesWithoutTrains)
+        assertEquals(emptyList<String>(), content(vm).failedLines)
     }
 
     @Test fun lateNowRefreshDoesNotOverwriteLaterTime() = runTest { // 리뷰 사소한 문제 3
@@ -174,7 +189,26 @@ class StationSheetViewModelTest {
         vm.select(SheetTime.PLUS_1H)
         advanceUntilIdle()
         assertEquals(listOf(Copy.BY_TIMETABLE, Copy.BY_MEASURED), content(vm).groups.mapNotNull { it.basis }.distinct())
-        assertEquals(emptyList<String>(), content(vm).noTimetableLines)
+        assertEquals(emptyList<String>(), content(vm).linesWithoutTrains)
+    }
+
+    /** 불러오지 못한 것과 열차가 없는 것은 다르다(제품 원칙 2). */
+    @Test fun aLineThatFailedIsNotCalledALineWithoutTrains() = runTest {
+        val ok = stations.timetableResult
+        stations.timetableResult = { call -> if (call.line == "2호선") ApiResult.Err(ApiError.Network) else ok(call) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.select(SheetTime.PLUS_1H)
+        advanceUntilIdle()
+        assertEquals(listOf("2호선"), content(vm).failedLines)
+        assertEquals(emptyList<String>(), content(vm).linesWithoutTrains)
+    }
+
+    /** 막차가 끝난 노선이 말없이 사라지지 않는다. */
+    @Test fun aLineWithoutTrainsNowIsNamed() = runTest {
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(listOf("2호선"), content(vm).linesWithoutTrains)
     }
     @Test fun lastAndExpressAreKept() = runTest {
         stations.arrivalsResult = ApiResult.Ok(
@@ -199,6 +233,109 @@ class StationSheetViewModelTest {
         val vm = vm()
         advanceUntilIdle()
         assertTrue((vm.state.value as UiState.Content).stale)
+    }
+
+    // --- 새로 고침이 실패하거나 늦을 때: 늦어진 정보는 지우지 않고 늦어졌다고 표시한다(디자인 원칙 5) ---
+
+    @Test fun aFailedRefreshKeepsTheTrainsMinusTheTimeThatPassed() = runTest {
+        val vm = vm()
+        advanceUntilIdle()
+        stations.arrivalsResult = ApiResult.Err(ApiError.Network)
+        elapsedMs = 61_000
+        backgroundScope.launch { vm.runAutoRefresh() }
+        runCurrent()
+        assertTrue((vm.state.value as UiState.Content).stale)
+        // 3분, 11분, 1분 뒤에 온다던 열차에서 61초가 지났다. 1분 뒤 열차는 이미 떠났다.
+        assertEquals(listOf("방화행 1분 · 그다음 방화행 9분"), content(vm).groups.map { it.text() })
+    }
+
+    @Test fun aRefreshThatHangsDoesNotLeaveOldMinutesUnmarked() = runTest {
+        val vm = vm()
+        advanceUntilIdle()
+        stations.arrivalsDelayMs = 60_000
+        elapsedMs = 30_000
+        backgroundScope.launch { vm.runAutoRefresh() }
+        runCurrent()
+        assertFalse((vm.state.value as UiState.Content).stale)
+        elapsedMs = 60_000
+        advanceTimeBy(30_000)
+        assertTrue((vm.state.value as UiState.Content).stale)
+        assertEquals("방화행 2분 · 그다음 방화행 10분", content(vm).groups.first().text())
+        advanceTimeBy(31_000)
+        assertFalse((vm.state.value as UiState.Content).stale)
+    }
+
+    @Test fun aLineWhoseKnownTrainsHaveLeftIsNotCalledALineWithoutTrains() = runTest {
+        stations.arrivalsResult = ApiResult.Ok(
+            ArrivalsDto(
+                "영등포구청", "2026-11-13T19:00:00+09:00",
+                groups = listOf(group("상행", "realtime", 180), group("내선", "realtime", 60).copy(line = "2호선")),
+            ),
+        )
+        val vm = vm()
+        advanceUntilIdle()
+        stations.arrivalsResult = ApiResult.Err(ApiError.Network)
+        elapsedMs = 61_000
+        backgroundScope.launch { vm.runAutoRefresh() }
+        runCurrent()
+        assertEquals(listOf("2호선") to emptyList<String>(), content(vm).failedLines to content(vm).linesWithoutTrains)
+    }
+
+    @Test fun onceEveryKnownTrainHasLeftTheFailureIsShown() = runTest {
+        val vm = vm()
+        advanceUntilIdle()
+        stations.arrivalsResult = ApiResult.Err(ApiError.Offline)
+        elapsedMs = 661_000
+        backgroundScope.launch { vm.runAutoRefresh() }
+        runCurrent()
+        assertEquals(UiState.Offline, vm.state.value)
+    }
+
+    @Test fun aReopenedSheetDoesNotShowOldMinutesWhileItWaits() = runTest {
+        val vm = vm()
+        advanceUntilIdle()
+        stations.arrivalsDelayMs = 5_000
+        elapsedMs = 120_000
+        backgroundScope.launch { vm.runAutoRefresh() }
+        runCurrent()
+        assertEquals("방화행 1분 · 그다음 방화행 9분", content(vm).groups.first().text())
+        elapsedMs = 3_600_000
+        backgroundScope.launch { vm.runAutoRefresh() }
+        runCurrent()
+        assertEquals(UiState.Loading, vm.state.value)
+    }
+
+    /** 시간표나 운행 기록으로 계산한 시각이면 열차가 지금 어디 있는지 모른다. */
+    @Test fun onlyATrainSeenOnTheLineIsDrawnOnTheTrack() = runTest {
+        fun drawn(basis: String): Boolean {
+            stations.arrivalsResult = ApiResult.Ok(
+                ArrivalsDto(
+                    "영등포구청", "2026-11-13T19:00:00+09:00",
+                    groups = listOf(
+                        ArrivalGroupDto("5호선", "상행", null, listOf(TrainDto("방화", 60, basis = basis)), prevStation = "영등포시장", nextStation = "양평"),
+                    ),
+                ),
+            )
+            val vm = vm()
+            advanceUntilIdle()
+            return content(vm).groups.single().progress != null
+        }
+        assertEquals(listOf(true, true, false, false), listOf("realtime", "position", "timetable", "measured").map(::drawn))
+    }
+
+    @Test fun theSheetUsesTheNameInItsTitleEverywhere() = runTest {
+        val saved = mutableListOf<StationRef>()
+        val favorites = object : FavoriteStationRepository {
+            override val favorites = flowOf(emptyList<FavoriteStationEntity>())
+            override suspend fun toggle(station: StationRef) {
+                saved += station
+            }
+        }
+        val vm = StationSheetViewModel("서울", stations, clock = { now.toEpochMilli() }, favorites = favorites)
+        vm.toggleFavorite()
+        advanceUntilIdle()
+        assertEquals("서울역", content(vm).name)
+        assertEquals(listOf(StationRef("서울", "서울역")), saved)
     }
 
     @Test fun retryReloadsAfterError() = runTest {

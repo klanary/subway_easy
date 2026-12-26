@@ -12,7 +12,7 @@ import java.time.Instant
 enum class SessionJob { NONE, WAIT }
 
 fun sessionJob(state: SessionState): SessionJob = when (state) {
-    is SessionState.Waiting -> SessionJob.WAIT
+    is SessionState.Waiting -> if (state.watchFrom == null) SessionJob.WAIT else SessionJob.NONE
     SessionState.Idle, is SessionState.Riding -> SessionJob.NONE
 }
 
@@ -30,7 +30,8 @@ private fun SessionState.Waiting.reachSec(): Int? =
 /** 고른 열차에 맞춰 출발할 때를 알리는 세션이면, 서버에 그 열차를 찾아 달라고 한다. */
 private fun SessionState.Waiting.follow(): TrainFollow? =
     chosen?.takeIf { mode == WaitMode.DEPARTURE_TIMING }?.let {
-        TrainFollow(it.trainNo, Instant.ofEpochMilli(it.departsAt), plan?.liveNo, plan?.trainArrivalAt?.let(Instant::ofEpochMilli))
+        val found = plan?.takeIf { last -> last.liveNo != null }
+        TrainFollow(it.trainNo, Instant.ofEpochMilli(it.departsAt), found?.liveNo, found?.trainArrivalAt?.let(Instant::ofEpochMilli))
     }
 
 /** 대기 단계의 실시간 도착 조회(⑦). */

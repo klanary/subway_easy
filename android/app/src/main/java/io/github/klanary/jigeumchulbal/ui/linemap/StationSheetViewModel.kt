@@ -10,10 +10,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.remote.ArrivalGroupDto
+import io.github.klanary.jigeumchulbal.data.remote.ArrivalsDto
 import io.github.klanary.jigeumchulbal.data.remote.TimetableDto
 import io.github.klanary.jigeumchulbal.data.repository.StationRepository
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
+import io.github.klanary.jigeumchulbal.ui.common.basisLabel
 import io.github.klanary.jigeumchulbal.ui.common.formatRemaining
 import io.github.klanary.jigeumchulbal.ui.common.toUiState
 import java.time.Duration
@@ -46,11 +48,7 @@ data class TrainLine(
     val arriveAt: String? = null,
     /** 이 열차 시각의 근거 표식(위치 계산·시간표·운행 기록). 실시간이면 null(2026-11-22). */
     val basis: String? = null,
-) {
-    /** 글로 쓴 한 줄: "방화행 3분" / "20:01 방화행". */
-    fun text(): String = if (clock) listOfNotNull(time, destination?.let { "${it}행" }).joinToString(" ")
-    else listOfNotNull(destination?.let { "${it}행" }, time).joinToString(" ")
-}
+)
 
 /** 한 방향의 열차 줄. [basis]는 실시간이 아닐 때의 근거("시간표", "운행 기록"), 실시간이면 null. */
 data class DirectionTrains(
@@ -64,11 +62,7 @@ data class DirectionTrains(
     val nextStation: String? = null,
     val progress: Float? = null,
     val farAway: String? = null,
-) {
-    /** 글로 쓴 줄: "방화행 3분 · 그다음 마천행 11분" / "20:01 방화행, 20:05 방화행". */
-    fun text(): String = if (trains.firstOrNull()?.clock == true) trains.joinToString(", ") { it.text() }
-    else trains.mapIndexed { i, t -> if (i == 0) t.text() else "그다음 ${t.text()}" }.joinToString(" · ")
-}
+)
 
 data class StationSheetUi(
     val name: String,
@@ -77,8 +71,10 @@ data class StationSheetUi(
     /** 실시간도 시간표도 없는 비서울 노선(재설계 스펙 D4). */
     val unsupportedLines: List<String>,
     val time: SheetTime = SheetTime.NOW,
-    /** 시간표 조회에서 열차가 하나도 없던 서울 노선. 서울시 시간표는 1~9호선만 있다(2026-11-17 확인). */
-    val noTimetableLines: List<String> = emptyList(),
+    /** 그 시각 뒤에 아는 열차가 없는 노선. 막차가 끝났거나 시간표가 없다. */
+    val linesWithoutTrains: List<String> = emptyList(),
+    /** 두 방향 가운데 하나라도 불러오지 못한 노선. */
+    val failedLines: List<String> = emptyList(),
     /** [SheetTime.CUSTOM]일 때 고른 시각("19:30"). */
     val customLabel: String? = null,
 )
@@ -108,7 +104,7 @@ class StationSheetViewModel(
 
     fun toggleFavorite() {
         val repo = favorites ?: return
-        viewModelScope.launch { repo.toggle(StationRef(stationId, stationId)) }
+        viewModelScope.launch { repo.toggle(StationRef(stationId, stationName(stationId))) }
     }
 
     private val _lines = MutableStateFlow<List<String>>(emptyList())
@@ -125,15 +121,22 @@ class StationSheetViewModel(
     private var job: Job? = null
     private var loads = 0
 
+    /** 마지막으로 받은 [지금] 답과 받은 시각. 새로 고침이 늦거나 실패하면 이것으로 버틴다. */
+    private var lastAnswer: Pair<ArrivalsDto, Long>? = null
+
     init {
         job = viewModelScope.launch { load() }
     }
 
     /**
-     * 시트가 보이는 동안 부른다. 다시 연 시트가 예전 결과를 그대로 보이지 않게 먼저 한 번 새로 고치고,
+     * 시트가 보이는 동안 부른다. 다시 연 시트가 예전 분을 그대로 보이지 않게, 새 답이 올 때까지 지난 시간을 뺀 것을 보인다.
      * [지금]이면 30초마다 새로 고친다.
      */
     suspend fun runAutoRefresh() {
+        val answeredAt = lastAnswer?.second
+        if (time == SheetTime.NOW && answeredAt != null && clock() - answeredAt > REFRESH_MS) {
+            _state.value = agedSheet(stale = false) ?: UiState.Loading
+        }
         while (true) {
             if (time == SheetTime.NOW) load()
             delay(REFRESH_MS)
@@ -166,7 +169,7 @@ class StationSheetViewModel(
         // 호선을 모르면 시간표를 물을 수 없다: "정보 없음" 대신 그 오류와 [다시 시도]를 보인다(최종 리뷰).
         val failure = lookupFailure
         val result = when {
-            requested == SheetTime.NOW -> loadNow()
+            requested == SheetTime.NOW -> loadNow { generation == loads && time == SheetTime.NOW }
             requested == SheetTime.CUSTOM && withinPositionWindow() -> loadAt(startAt())
             lineNames.isEmpty() && failure != null -> failure.toUiState()
             else -> loadTimetable(startAt())
@@ -184,14 +187,59 @@ class StationSheetViewModel(
         }
     }
 
-    private suspend fun loadNow(): UiState<StationSheetUi> {
-        val dto = when (val result = stations.arrivals(stationId)) {
-            is ApiResult.Ok -> result.value
-            is ApiResult.Err -> return result.toUiState()
+    private suspend fun loadNow(isLatest: () -> Boolean): UiState<StationSheetUi> = coroutineScope {
+        val waiting = launch {
+            while (true) {
+                delay(SLOW_MS)
+                if (lastAnswer != null && isLatest()) _state.value = agedSheet(stale = true) ?: UiState.Loading
+            }
         }
-        val unsupported = dto.groups.filter { it.source == "none" }.map { it.line } + lineNames.filter { it in NON_SEOUL_LINES }
+        val result = stations.arrivals(stationId)
+        waiting.cancel()
+        when (result) {
+            is ApiResult.Ok -> nowSheet(result.value.also { lastAnswer = it to clock() })
+            is ApiResult.Err -> agedSheet(stale = true) ?: result.toUiState()
+        }
+    }
+
+    /** [gone]은 마지막 답에서 알던 열차가 모두 떠난 노선. 열차가 없는 것이 아니라 아직 새로 듣지 못한 것이다. */
+    private fun nowSheet(dto: ArrivalsDto, gone: Set<String> = emptySet()): UiState<StationSheetUi> {
         val groups = dto.groups.filter { it.source != "none" && it.trains.isNotEmpty() }.map { it.toDirectionTrains() }
-        return sheet(groups, unsupported.distinct(), stale = dto.stale)
+        val withoutTrains = if (groups.isEmpty()) emptyList() else withoutTrains(groups) - gone
+        return sheet(groups, unsupported(dto), withoutTrains, if (dto.stale) gone.toList() else emptyList(), stale = dto.stale)
+    }
+
+    private fun agedSheet(stale: Boolean): UiState<StationSheetUi>? {
+        val aged = lastAnswerNow() ?: return null
+        val gone = linesWithTrains(lastAnswer?.first) - linesWithTrains(aged)
+        return nowSheet(aged.copy(stale = stale), gone)
+    }
+
+    private fun linesWithTrains(dto: ArrivalsDto?): Set<String> =
+        dto?.groups.orEmpty().filter { it.trains.isNotEmpty() }.map { it.line }.toSet()
+
+    /** 마지막 답에서 지난 시간을 뺀 것. 이미 떠났을 열차와 언제 올지 모르는 열차는 뺀다. 남는 열차가 없으면 null. */
+    private fun lastAnswerNow(): ArrivalsDto? {
+        val (dto, at) = lastAnswer ?: return null
+        val passed = ((clock() - at) / 1000).toInt()
+        val groups = dto.groups.map { group ->
+            group.copy(
+                trains = group.trains.mapNotNull { train ->
+                    val left = (train.remainingSec ?: -1) - passed
+                    // 그새 열차가 움직였으므로 어디 있는지는 모른다.
+                    train.copy(remainingSec = left, currentStation = null).takeIf { left >= 0 }
+                },
+            )
+        }
+        return dto.copy(groups = groups).takeIf { groups.any { it.trains.isNotEmpty() } }
+    }
+
+    private fun unsupported(dto: ArrivalsDto): List<String> =
+        (dto.groups.filter { it.source == "none" }.map { it.line } + lineNames.filter { it in NON_SEOUL_LINES }).distinct()
+
+    private fun withoutTrains(groups: List<DirectionTrains>): List<String> {
+        val withTrains = groups.map { it.line }.toSet()
+        return lineNames.filter { it !in NON_SEOUL_LINES && it !in withTrains }
     }
 
     /** 고른 시각이 60분 안이면 서버가 실시간·열차 위치로 계산한다(설계 2026-11-22). */
@@ -206,11 +254,10 @@ class StationSheetViewModel(
             is ApiResult.Err -> return result.toUiState()
         }
         val now = Instant.ofEpochMilli(clock())
-        val unsupported = dto.groups.filter { it.source == "none" }.map { it.line } + lineNames.filter { it in NON_SEOUL_LINES }
         val groups = dto.groups.filter { it.source != "none" && it.trains.isNotEmpty() }.map { g ->
             val trains = g.trains.map { t ->
                 val time = t.remainingSec?.let { CLOCK.format(now.plusSeconds(it.toLong()).atZone(SEOUL)) } ?: "?"
-                TrainLine(t.destination, time, clock = true, isLast = t.isLast, isExpress = t.isExpress, basis = trainBasis(t.basis))
+                TrainLine(t.destination, time, clock = true, isLast = t.isLast, isExpress = t.isExpress, basis = basisLabel(t.basis))
             }
             DirectionTrains(
                 line = g.line,
@@ -223,35 +270,32 @@ class StationSheetViewModel(
                 nextStation = g.nextStation,
             )
         }
-        val withTrains = groups.map { it.line }.toSet()
-        val seoul = lineNames.filter { it !in NON_SEOUL_LINES }
-        return sheet(groups, unsupported.distinct(), noTimetable = seoul.filter { it !in withTrains }, stale = dto.stale)
+        return sheet(groups, unsupported(dto), withoutTrains(groups), stale = dto.stale)
     }
 
     private suspend fun loadTimetable(from: Instant): UiState<StationSheetUi> = coroutineScope {
         val seoul = lineNames.filter { it !in NON_SEOUL_LINES }
         val results = seoul.flatMap { line -> directionsOf(line).map { line to it } }.map { (line, direction) ->
-            async { stations.timetable(stationId, line, direction, from, TIMETABLE_COUNT) }
+            async { line to stations.timetable(stationId, line, direction, from, TIMETABLE_COUNT) }
         }.awaitAll()
-        val tables = results.mapNotNull { (it as? ApiResult.Ok)?.value }
-        val groups = tables.mapNotNull { it.toDirectionTrains() }
-        val failure = results.filterIsInstance<ApiResult.Err>().firstOrNull()
-        if (groups.isEmpty() && failure != null) return@coroutineScope failure.toUiState()
-        val withTrains = groups.map { it.line }.toSet()
-        sheet(groups, lineNames.filter { it in NON_SEOUL_LINES }, noTimetable = seoul.filter { it !in withTrains })
+        val groups = results.mapNotNull { (_, result) -> (result as? ApiResult.Ok)?.value?.toDirectionTrains() }
+        val failures = results.mapNotNull { (line, result) -> (result as? ApiResult.Err)?.let { line to it } }
+        if (groups.isEmpty() && failures.isNotEmpty()) return@coroutineScope failures.first().second.toUiState()
+        val failed = failures.map { it.first }.distinct()
+        sheet(groups, lineNames.filter { it in NON_SEOUL_LINES }, withoutTrains(groups) - failed.toSet(), failed)
     }
 
     private fun sheet(
         groups: List<DirectionTrains>,
         unsupported: List<String>,
-        noTimetable: List<String> = emptyList(),
+        withoutTrains: List<String>,
+        failed: List<String> = emptyList(),
         stale: Boolean = false,
     ): UiState<StationSheetUi> {
-        if (groups.isEmpty() && unsupported.isEmpty() && noTimetable.isEmpty()) return UiState.Error(Copy.NO_TRAIN_INFO)
+        if (groups.isEmpty() && unsupported.isEmpty() && withoutTrains.isEmpty()) return UiState.Error(Copy.NO_TRAIN_INFO)
         val label = custom?.takeIf { time == SheetTime.CUSTOM }?.let { CLOCK.format(it.atZone(SEOUL)) }
-        return UiState.Content(StationSheetUi(stationId, lineNames, groups, unsupported, time, noTimetable, label), stale)
+        return UiState.Content(StationSheetUi(stationName(stationId), lineNames, groups, unsupported, time, withoutTrains, failed, label), stale)
     }
-
 
     private fun ArrivalGroupDto.toDirectionTrains() = DirectionTrains(
         line = line,
@@ -259,12 +303,13 @@ class StationSheetViewModel(
         towards = towards,
         trains = trains.map { train -> // 몇 대를 보일지는 서버가 정한다(갈라지는 방향은 셋 이상)
             val at = train.remainingSec?.let { CLOCK.format(Instant.ofEpochMilli(clock()).plusSeconds(it.toLong()).atZone(SEOUL)) }
-            TrainLine(train.destination, formatRemaining(train.remainingSec), isLast = train.isLast, isExpress = train.isExpress, arriveAt = at, basis = trainBasis(train.basis))
+            TrainLine(train.destination, formatRemaining(train.remainingSec), isLast = train.isLast, isExpress = train.isExpress, arriveAt = at, basis = basisLabel(train.basis))
         },
-        basis = basisOf(source),
+        basis = basisLabel(source),
         prevStation = prevStation,
         nextStation = nextStation,
-        progress = trains.firstOrNull()?.let { trainProgress(it.remainingSec, it.currentStation, prevStation, stationId) },
+        // 시간표나 운행 기록으로 계산한 시각이면 열차가 지금 어디 있는지 모르므로 선로에 그리지 않는다.
+        progress = trains.firstOrNull()?.takeIf { it.basis in SEEN_ON_THE_LINE }?.let { trainProgress(it.remainingSec, it.currentStation, prevStation, stationId) },
         farAway = trains.firstOrNull()?.let { trainFarAway(it.currentStation, prevStation, stationId) },
     )
 
@@ -275,29 +320,18 @@ class StationSheetViewModel(
             direction = direction,
             towards = null,
             trains = trains.map { TrainLine(it.destination, it.departsAt.substring(11, 16), clock = true, isExpress = it.isExpress) },
-            basis = basisOf(if (source == "measured") "measured" else "timetable"),
+            basis = basisLabel(if (source == "measured") "measured" else "timetable"),
         )
-    }
-
-    /** 열차 근거 → 열차 줄의 표식. 실시간이면 null. */
-    private fun trainBasis(basis: String): String? = when (basis) {
-        "position" -> Copy.BY_POSITION
-        "timetable" -> Copy.BY_TIMETABLE
-        "measured" -> Copy.BY_MEASURED
-        else -> null
-    }
-
-    /** 출처 → 방향 줄의 근거 표식. 실시간이면 null. */
-    private fun basisOf(source: String): String? = when (source) {
-        "timetable", "official" -> Copy.BY_TIMETABLE
-        "measured" -> Copy.BY_MEASURED
-        else -> null
     }
 
     private companion object {
         val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
         val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         const val REFRESH_MS = 30_000L
+
+        /** 답이 이보다 늦으면 지난 답을 늦어졌다고 표시해 보인다. */
+        const val SLOW_MS = 5_000L
+        val SEEN_ON_THE_LINE = setOf("realtime", "position")
         const val TIMETABLE_COUNT = 4
         val POSITION_WINDOW: Duration = Duration.ofMinutes(60)
     }

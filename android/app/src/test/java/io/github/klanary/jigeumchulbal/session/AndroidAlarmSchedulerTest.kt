@@ -55,4 +55,14 @@ class AndroidAlarmSchedulerTest {
         scheduler.cancelAll()
         assertTrue(shadowOf(alarmManager).scheduledAlarms.isEmpty())
     }
+
+    /** 앱이 스스로 깨어나는 알람은 휴대폰의 "다음 알람"으로 보이지 않는다. 사용자에게 울리지 않기 때문이다. */
+    @Test fun silentAlarmsAreNotShownAsTheNextAlarm() {
+        listOf(AlarmId.Watch, AlarmId.SessionEnd).forEach { scheduler.schedule(it, 123_000) }
+        val alarms = shadowOf(alarmManager).scheduledAlarms
+        assertEquals(listOf(null, null), alarms.map { it.alarmClockInfo })
+        assertTrue(alarms.all { it.isAllowWhileIdle() })
+        scheduler.cancelAll()
+        assertTrue(shadowOf(alarmManager).scheduledAlarms.isEmpty())
+    }
 }

@@ -30,4 +30,11 @@ class DueAlarmsTest {
     }
 
     @Test fun idleHasNothingDue() = assertTrue(dueAlarms(SessionState.Idle, now = 1_000).isEmpty())
+
+    @Test fun waitingAsksWhenItsTimeComesAndEnds() {
+        val asleep = waiting(TrainPlan(5_000, 9_000, null)).copy(watchFrom = 1_000)
+        assertTrue(dueAlarms(asleep, now = 999).isEmpty())
+        assertEquals(listOf<AlarmId>(AlarmId.Watch), dueAlarms(asleep, now = 1_000))
+        assertEquals(listOf<AlarmId>(AlarmId.SessionEnd), dueAlarms(waiting(null), now = 1_800_000))
+    }
 }

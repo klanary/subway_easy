@@ -11,6 +11,7 @@ import io.github.klanary.jigeumchulbal.ui.common.UiState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +42,29 @@ class SearchViewModelTest {
         vm.onQueryChange("ㅎㄷㅇㄱ")
         advanceUntilIdle()
         assertEquals(listOf("ㅎㄷㅇㄱ"), stations.searchCalls)
+    }
+
+    /** 아직 묻지도 않은 검색어에 "검색 결과가 없어요"라고 하지 않는다. */
+    @Test fun aNewQueryIsLoadingUntilItIsAnswered() = runTest {
+        val vm = vm()
+        vm.onQueryChange("홍")
+        runCurrent()
+        assertEquals(UiState.Loading, vm.state.value.stations)
+        stations.result = ApiResult.Ok(emptyList())
+        advanceUntilIdle()
+        assertEquals(UiState.Empty, vm.state.value.stations)
+        vm.onQueryChange("홍대")
+        runCurrent()
+        assertEquals(UiState.Loading, vm.state.value.stations)
+    }
+
+    @Test fun earlierResultsStayWhileTypingOn() = runTest {
+        val vm = vm()
+        vm.onQueryChange("홍대")
+        advanceUntilIdle()
+        vm.onQueryChange("홍대입구")
+        runCurrent()
+        assertEquals(listOf("홍대"), (vm.state.value.stations as UiState.Content).data.map { it.id })
     }
 
     @Test fun resultsAreStationsOnly() = runTest {

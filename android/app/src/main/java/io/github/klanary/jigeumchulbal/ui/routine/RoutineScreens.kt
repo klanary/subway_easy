@@ -90,6 +90,7 @@ import io.github.klanary.jigeumchulbal.routine.minuteLabel
 import io.github.klanary.jigeumchulbal.session.AndroidAlarmScheduler
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.SwitchRow
+import io.github.klanary.jigeumchulbal.ui.common.UiState
 import io.github.klanary.jigeumchulbal.ui.common.appViewModel
 import io.github.klanary.jigeumchulbal.ui.settings.PermissionRow
 import io.github.klanary.jigeumchulbal.ui.settings.permissionSettingsIntent
@@ -101,8 +102,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-private val DAY_LABELS = listOf("월", "화", "수", "목", "금", "토", "일")
 
 fun notificationsEnabled(context: Context): Boolean =
     context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -204,6 +203,7 @@ fun RoutineEditScreen(routineId: Long?, navController: NavController) {
         },
         onWalk = viewModel::setWalk,
         onAlightAlerts = viewModel::setAlightAlerts,
+        onRetryPreview = viewModel::refreshPreview,
         onSave = askPermission,
         onDelete = { deleting = true },
     )
@@ -221,6 +221,7 @@ internal fun RoutineEditContent(
     onPickTime: () -> Unit = {},
     onWalk: (Int) -> Unit = {},
     onAlightAlerts: (Boolean) -> Unit = {},
+    onRetryPreview: () -> Unit = {},
     onSave: () -> Unit = {},
     onDelete: () -> Unit = {},
 ) {
@@ -258,7 +259,7 @@ internal fun RoutineEditContent(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(Copy.ROUTINE_DAYS, style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    DayOfWeek.entries.forEachIndexed { i, day -> DayToggle(DAY_LABELS[i], state.days and dayBit(day) != 0, Modifier.weight(1f)) { onDay(day) } }
+                    DayOfWeek.entries.forEachIndexed { i, day -> DayToggle(Copy.WEEKDAYS[i], state.days and dayBit(day) != 0, Modifier.weight(1f)) { onDay(day) } }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -273,10 +274,10 @@ internal fun RoutineEditContent(
                     Text(Copy.ROUTINE_WALK, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     WalkStep("−", Copy.ROUTINE_WALK_LESS, state.walkMin > 0) { onWalk(state.walkMin - 1) }
                     Text(
-                        "${state.walkMin}분",
+                        Copy.minutes(state.walkMin),
                         Modifier.widthIn(min = 56.dp).semantics {
                             contentDescription = Copy.ROUTINE_WALK
-                            stateDescription = "${state.walkMin}분"
+                            stateDescription = Copy.minutes(state.walkMin)
                             liveRegion = LiveRegionMode.Polite
                         },
                         textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
@@ -286,18 +287,11 @@ internal fun RoutineEditContent(
                 // 자주 쓰는 값은 바로 고른다(수동 검토 2026-11-22)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     WALK_CHOICES.forEach { min ->
-                        FilterChip(state.walkMin == min, { onWalk(min) }, { Text("${min}분") })
+                        FilterChip(state.walkMin == min, { onWalk(min) }, { Text(Copy.minutes(min)) })
                     }
                 }
             }
-            if (state.preview.isNotEmpty()) {
-                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                        Text(Copy.ROUTINE_PREVIEW, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Text(state.preview.joinToString(", "), style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
+            TrainPreviewCard(state.preview, onRetryPreview)
             SwitchRow(Copy.VIBRATION_ALERTS, state.alightAlerts, onAlightAlerts, help = Copy.VIBRATION_HELP)
             // 입력은 이 칸이 바로 들고 있는다: 상태가 한 박자 늦게 돌아와 덮으면 한국어 조합이 깨진다(수동 검토 2026-11-22).
             var name by remember { mutableStateOf(state.name) }
@@ -307,6 +301,28 @@ internal fun RoutineEditContent(
                 sent += state.name
             }
             OutlinedTextField(name, { name = it; sent += it; onName(it) }, label = { Text(Copy.ROUTINE_NAME) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** 고른 시각에 탈 수 있는 열차. 불러오지 못했으면 그렇게 말한다. 시각을 옮기는 동안 아래가 흔들리지 않게 자리를 지킨다. */
+@Composable
+private fun TrainPreviewCard(preview: UiState<TrainPreview>, onRetry: () -> Unit) {
+    when (preview) {
+        is UiState.Error -> StateMessage(StateKind.Error, preview.message, StateSize.Inline, onRetry)
+        UiState.Offline -> StateMessage(StateKind.Offline, Copy.OFFLINE, StateSize.Inline, onRetry)
+        UiState.Loading, UiState.Empty, is UiState.Content -> Surface(
+            color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                val shown = (preview as? UiState.Content)?.data
+                Text(listOfNotNull(Copy.ROUTINE_PREVIEW, shown?.basis).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                if (shown != null) {
+                    Text(shown.times.joinToString(", "), style = MaterialTheme.typography.titleMedium)
+                } else {
+                    Text(if (preview == UiState.Loading) Copy.LOADING else Copy.NO_LATER_TRAIN, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     }
 }

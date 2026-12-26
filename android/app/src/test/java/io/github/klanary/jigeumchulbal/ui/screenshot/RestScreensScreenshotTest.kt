@@ -28,6 +28,7 @@ import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
 import io.github.klanary.jigeumchulbal.ui.routeedit.RouteFlowState
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditContent
+import io.github.klanary.jigeumchulbal.ui.routine.TrainPreview
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineEditUi
 import io.github.klanary.jigeumchulbal.ui.routine.RoutineListContent
 import io.github.klanary.jigeumchulbal.ui.search.SearchContent
@@ -65,12 +66,12 @@ class RestScreensScreenshotTest {
     )
     private val recents = listOf(RecentSearchEntity(1, "마포", "마포", 0), RecentSearchEntity(2, "강남", "강남", 0))
 
-    @Test fun searchEmpty() = rule.snapBothThemes("search_empty") { SearchContent(SearchUiState()) }
-    @Test fun searchRecents() = rule.snapBothThemes("search_recents") { SearchContent(SearchUiState(recents = recents)) }
-    @Test fun searchLoading() = rule.snapBothThemes("search_loading") { SearchContent(SearchUiState(query = "ㅅㅊ", stations = UiState.Loading)) }
-    @Test fun searchResults() = rule.snapBothThemes("search_results") { SearchContent(SearchUiState(query = "ㅅㅊ", stations = UiState.Content(stations))) }
-    @Test fun searchNone() = rule.snapBothThemes("search_none") { SearchContent(SearchUiState(query = "qqq", stations = UiState.Empty)) }
-    @Test fun searchOffline() = rule.snapBothThemes("search_offline") { SearchContent(SearchUiState(query = "시청", stations = UiState.Offline)) }
+    @Test fun searchEmpty() = rule.snapBothThemes("search_empty") { Surface { SearchContent(SearchUiState()) } }
+    @Test fun searchRecents() = rule.snapBothThemes("search_recents") { Surface { SearchContent(SearchUiState(recents = recents)) } }
+    @Test fun searchLoading() = rule.snapBothThemes("search_loading") { Surface { SearchContent(SearchUiState(query = "ㅅㅊ", stations = UiState.Loading)) } }
+    @Test fun searchResults() = rule.snapBothThemes("search_results") { Surface { SearchContent(SearchUiState(query = "ㅅㅊ", stations = UiState.Content(stations))) } }
+    @Test fun searchNone() = rule.snapBothThemes("search_none") { Surface { SearchContent(SearchUiState(query = "qqq", stations = UiState.Empty)) } }
+    @Test fun searchOffline() = rule.snapBothThemes("search_offline") { Surface { SearchContent(SearchUiState(query = "시청", stations = UiState.Offline)) } }
 
     // --- 경로
     private fun c(no: String, dep: String, arr: String, express: Boolean = false) =
@@ -88,11 +89,11 @@ class RestScreensScreenshotTest {
     private val walk = StepDto(mode = StepMode.WALK, durationSec = 60, distanceM = 80, guidance = "환승 통로로 1분")
 
     private val route = RouteDto(
-        id = "r1", type = "SUBWAY", totalSec = 840, distanceM = 6000, transfers = 1,
+        id = "r1", type = "SUBWAY", totalSec = 540, distanceM = 6000, transfers = 1,
         legs = listOf(LegDto(listOf(subway("5호선", "마포", "여의도", five[0], five), walk, subway("9호선", "여의도", "노량진", nine[0], nine)))),
         departAt = t("08:05"), arriveAt = t("08:14"),
     )
-    private val route2 = route.copy(id = "r2", totalSec = 1260, transfers = 0, legs = listOf(LegDto(listOf(subway("5호선", "마포", "노량진", five[1], five)))))
+    private val route2 = route.copy(id = "r2", totalSec = 300, transfers = 0, departAt = t("08:15"), arriveAt = t("08:20"), legs = listOf(LegDto(listOf(subway("5호선", "마포", "노량진", five[1], five)))))
 
     private val ends = TripDraft(StationRef("마포", "마포"), null, StationRef("노량진", "노량진"))
     private val trip = RouteFlowState(trip = ends)
@@ -119,9 +120,9 @@ class RestScreensScreenshotTest {
         Surface { RoutineListContent(listOf(routine(1, 7 * 60 + 30, true), routine(2, 18 * 60, false)), exactAlarm = false) }
     }
 
-    private val edit = RoutineEditUi(name = "통학", from = StationRef("마포", "마포"), to = StationRef("노량진", "노량진"), preview = listOf("08:14", "08:22"))
+    private val edit = RoutineEditUi(name = "통학", from = StationRef("마포", "마포"), to = StationRef("노량진", "노량진"), preview = UiState.Content(TrainPreview(listOf("08:14", "08:22"), Copy.BY_TIMETABLE)))
     @Test fun routineEdit() = rule.snapBothThemes("routine_edit") { RoutineEditContent(edit) }
-    @Test fun routineEditNoDays() = rule.snapBothThemes("routine_edit_nodays") { RoutineEditContent(edit.copy(days = 0, preview = emptyList())) }
+    @Test fun routineEditNoDays() = rule.snapBothThemes("routine_edit_nodays") { RoutineEditContent(edit.copy(days = 0, preview = UiState.Offline)) }
 
     // --- 세션
     private val target = WaitTarget("마포", "마포", "5호선", "여의도", "하행")

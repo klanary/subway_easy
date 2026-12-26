@@ -49,14 +49,38 @@ class RestorePlanTest {
         assertEquals(SessionEffect.Finished(EndReason.TIMEOUT), planRestore(waiting(), now = 1_800_000, onBoot = false).second.last())
 
     @Test fun restoreWaitingRestartsServiceAndAlarm() = assertEquals(
-        listOf(SessionEffect.StartSessionService, SessionEffect.Schedule(AlarmId.PreBoarding, 900_000), SessionEffect.UpdateOngoing),
+        listOf(
+            SessionEffect.StartSessionService, SessionEffect.Schedule(AlarmId.PreBoarding, 900_000),
+            SessionEffect.Schedule(AlarmId.SessionEnd, 1_800_000), SessionEffect.UpdateOngoing,
+        ),
         planRestore(waiting(), now = 10_000, onBoot = false).second,
     )
 
     @Test fun restoreWaitingWhileLockedOrPastDoesNotReschedule() {
-        assertTrue(planRestore(waiting(locked = 1_260_000), now = 10_000, onBoot = false).second.none { it is SessionEffect.Schedule })
-        assertTrue(planRestore(waiting(), now = 900_000, onBoot = false).second.none { it is SessionEffect.Schedule })
+        fun leaves(state: SessionState, now: Long) =
+            planRestore(state, now, onBoot = false).second.any { it is SessionEffect.Schedule && it.id == AlarmId.PreBoarding }
+        assertFalse(leaves(waiting(locked = 1_260_000), now = 10_000))
+        assertFalse(leaves(waiting(), now = 900_000))
     }
 
     @Test fun restoreIdleDoesNothing() = assertEquals(SessionState.Idle to emptyList<SessionEffect>(), planRestore(SessionState.Idle, 0, true))
+
+    /** 한참 뒤에 떠나는 열차: 조회를 시작하기 전에는 알람만 있으면 되므로 재부팅 뒤에도 이어 간다. */
+    @Test fun aWaitThatHasNotStartedAskingSurvivesAReboot() {
+        val sleeping = waiting().copy(watchFrom = 500_000)
+        listOf(true, false).forEach { onBoot ->
+            val (state, effects) = planRestore(sleeping, now = 10_000, onBoot = onBoot)
+            assertEquals(sleeping, state)
+            assertFalse(SessionEffect.StartSessionService in effects)
+            assertTrue(effects.containsAll(listOf(SessionEffect.Schedule(AlarmId.Watch, 500_000), SessionEffect.Schedule(AlarmId.PreBoarding, 900_000))))
+        }
+        val (late, effects) = planRestore(sleeping, now = 600_000, onBoot = false) // 조회를 시작할 때가 지났다
+        assertEquals(null, (late as SessionState.Waiting).watchFrom)
+        assertTrue(SessionEffect.StartSessionService in effects)
+    }
+
+    @Test fun restoreKeepsWaitingForAPlannedTrainPastTheDeadline() {
+        val planned = waiting(plan = TrainPlan(1_900_000, 2_300_000, "성수"))
+        assertEquals(planned, planRestore(planned, now = 1_850_000, onBoot = false).first)
+    }
 }

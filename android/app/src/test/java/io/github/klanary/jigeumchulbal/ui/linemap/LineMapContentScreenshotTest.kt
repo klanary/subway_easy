@@ -71,13 +71,13 @@ class LineMapContentScreenshotTest {
 
     private val mapo = StationRef("마포", "마포")
     private val noryangjin = StationRef("노량진", "노량진")
-    private fun step(line: String, vararg stops: String) = StepDto(
+    private fun step(line: String, departs: String, arrives: String, vararg stops: String) = StepDto(
         mode = StepMode.SUBWAY, durationSec = 240, distanceM = 0, lineName = line, stops = stops.toList(),
-        departsAt = "2026-11-18T08:05:00+09:00", arrivesAt = "2026-11-18T08:09:00+09:00", source = "official",
+        departsAt = "2026-11-18T08:$departs:00+09:00", arrivesAt = "2026-11-18T08:$arrives:00+09:00", source = "official",
     )
     private val found = RouteDto(
-        id = "r", type = "SUBWAY", totalSec = 840, distanceM = 0, transfers = 1,
-        legs = listOf(LegDto(listOf(step("5호선", "마포", "여의나루", "여의도"), step("9호선", "여의도", "샛강", "노량진")))),
+        id = "r", type = "SUBWAY", totalSec = 540, distanceM = 0, transfers = 1,
+        legs = listOf(LegDto(listOf(step("5호선", "05", "09", "마포", "여의나루", "여의도"), step("9호선", "10", "14", "여의도", "샛강", "노량진")))),
         firstBoarding = FirstBoardingDto(stationId = "마포", lineName = "5호선", secToBoarding = 0, allWalkBeforeBoarding = true),
         departAt = "2026-11-18T08:05:00+09:00", arriveAt = "2026-11-18T08:14:00+09:00",
     )

@@ -6,6 +6,7 @@ import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.repository.StationRepository
 import io.github.klanary.jigeumchulbal.location.LocationProvider
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.text
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,7 @@ class LineMapViewModel(
 
     /** [현재 위치]: 권한을 받은 뒤 부른다. 가까운 역의 시트를 연다. */
     fun locate() {
+        _state.update { it.copy(message = Copy.LOCATING, messageAction = null) }
         viewModelScope.launch {
             val point = if (location.hasPermission()) location.current() else null
             if (point == null) {
@@ -75,7 +77,7 @@ class LineMapViewModel(
             val nearest = when (val result = stations.nearest(point.lat, point.lng)) {
                 is ApiResult.Ok -> result.value
                 is ApiResult.Err -> {
-                    _state.update { it.copy(message = Copy.NETWORK_ERROR) }
+                    _state.update { it.copy(message = result.error.text()) }
                     return@launch
                 }
             }

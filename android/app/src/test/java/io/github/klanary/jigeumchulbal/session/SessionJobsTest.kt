@@ -30,6 +30,7 @@ class SessionJobsTest {
         assertEquals(SessionJob.WAIT, sessionJob(waiting))
         assertEquals(SessionJob.NONE, sessionJob(riding))
         assertEquals(SessionJob.NONE, sessionJob(SessionState.Idle))
+        assertEquals(SessionJob.NONE, sessionJob(waiting.copy(watchFrom = 600_000))) // 아직 물을 때가 아니다
     }
 
     @Test fun serviceTypeIsDataSyncOnly() {

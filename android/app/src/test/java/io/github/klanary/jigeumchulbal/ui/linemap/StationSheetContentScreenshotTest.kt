@@ -89,7 +89,7 @@ class StationSheetContentScreenshotTest {
                         basis = Copy.BY_TIMETABLE,
                     ),
                 ),
-                noTimetableLines = listOf("경의중앙선"),
+                linesWithoutTrains = listOf("경의중앙선"), failedLines = listOf("공항철도"),
             ),
         ),
     )

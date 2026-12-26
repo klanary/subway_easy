@@ -21,6 +21,7 @@ import io.github.klanary.jigeumchulbal.data.repository.via
 import io.github.klanary.jigeumchulbal.location.LocationProvider
 import io.github.klanary.jigeumchulbal.ui.common.Copy
 import io.github.klanary.jigeumchulbal.ui.common.UiState
+import io.github.klanary.jigeumchulbal.ui.common.text
 import io.github.klanary.jigeumchulbal.ui.common.toUiState
 import io.github.klanary.jigeumchulbal.ui.routedetail.ExpressFilter
 import io.github.klanary.jigeumchulbal.ui.routedetail.PickedSegment
@@ -59,10 +60,15 @@ data class RouteFlowState(
     val loadingMore: Boolean = false,
     /** 더 늦은 열차를 불러와도 새 열차가 없던 구간(최종 리뷰 #4). [다음]을 끈다. */
     val exhausted: Set<Int> = emptySet(),
+    /** 더 늦은 열차를 불러오지 못한 구간. 다시 누를 수 있다. */
+    val laterFailed: Int? = null,
 ) {
-    /** 사용자가 열차를 직접 바꿨는지(고정 또는 급행 필터). 아니면 알림은 예전처럼 실시간 첫 열차로(설계 §5.4). */
-    val hasPicks: Boolean
-        get() = choices.any { it.pinned != null || it.filter != ExpressFilter.ALL }
+    /**
+     * 알림을 화면에 보이는 그 열차에 맞출지: 열차를 직접 바꿨거나(고정 또는 급행 필터) 출발 시각을 정했다.
+     * 아니면 "지금 출발"이라 알림은 실시간 첫 열차로 한다(설계 §5.4).
+     */
+    val followsTrain: Boolean
+        get() = departAt != null || choices.any { it.pinned != null || it.filter != ExpressFilter.ALL }
 
     val selectedRoute: RouteDto?
         get() = (results as? UiState.Content)?.data?.routes?.find { it.id == selectedRouteId }
@@ -148,18 +154,17 @@ class RouteFlowViewModel(
         locateJob?.cancel()
     }
 
-    /** [현재 위치에서]: 권한을 허용받은 뒤 부른다. 가장 가까운 역이 출발이 된다. */
+    /** [현재 위치에서]: 권한을 물은 뒤 부른다. 가장 가까운 역이 출발이 되고, 못 찾으면 까닭을 말한다. */
     fun useCurrentLocation() {
         locateJob?.cancel()
+        fun say(hint: String) = _state.update { it.copy(originHint = hint) }
+        if (!location.hasPermission()) return say(Copy.LOCATION_DENIED)
+        say(Copy.LOCATING)
         locateJob = viewModelScope.launch {
-            val point = if (location.hasPermission()) location.current() else null
-            val result = point?.let { stations.nearest(it.lat, it.lng) }
-            val nearest = (result as? ApiResult.Ok)?.value
-            when {
-                nearest != null -> put(TripRole.FROM, StationRef(nearest.id, nearest.name))
-                point == null -> _state.update { it.copy(originHint = Copy.LOCATION_UNAVAILABLE) }
-                result is ApiResult.Err -> _state.update { it.copy(originHint = Copy.NETWORK_ERROR) }
-                else -> _state.update { it.copy(originHint = Copy.NO_STATION_NEARBY) }
+            val point = location.current() ?: return@launch say(Copy.LOCATION_UNAVAILABLE)
+            when (val result = stations.nearest(point.lat, point.lng)) {
+                is ApiResult.Err -> say(result.error.text())
+                is ApiResult.Ok -> result.value?.let { put(TripRole.FROM, StationRef(it.id, it.name)) } ?: say(Copy.NO_STATION_NEARBY)
             }
         }
     }
@@ -177,7 +182,7 @@ class RouteFlowViewModel(
         val dest = current.trip.to ?: return
         searchJob?.cancel()
         loadJob?.cancel()
-        _state.update { it.copy(results = UiState.Loading, selectedRouteId = null, choices = emptyList(), exhausted = emptySet()) }
+        _state.update { it.copy(results = UiState.Loading, selectedRouteId = null, choices = emptyList(), loadingMore = false, exhausted = emptySet(), laterFailed = null) }
         searchJob = viewModelScope.launch {
             val result = routes.routes(origin, dest, current.trip.via, current.departAt)
             val at = clock()
@@ -197,7 +202,7 @@ class RouteFlowViewModel(
         }
     }
 
-    /** 경로 시트의 [★]. 지금 출발·경유·도착을 자주 가는 경로에 넣거나 뺀다. */
+    /** 경로 시트의 [★]. 지금 출발·경유·도착을 즐겨찾는 경로에 넣거나 뺀다. */
     fun toggleFavorite() {
         val current = _state.value
         val origin = current.trip.from ?: return
@@ -211,7 +216,7 @@ class RouteFlowViewModel(
 
     fun select(routeId: String) {
         loadJob?.cancel() // 앞 경로의 "더 늦은 열차" 응답이 새 선택에 섞이지 않게
-        _state.update { it.copy(selectedRouteId = routeId, choices = emptyList(), loadingMore = false, exhausted = emptySet()) }
+        _state.update { it.copy(selectedRouteId = routeId, choices = emptyList(), loadingMore = false, exhausted = emptySet(), laterFailed = null) }
     }
 
     /** 구간 [segment]의 열차를 [delta](−1 이전, +1 다음)만큼 옮기고 고정한다. */
@@ -245,13 +250,13 @@ class RouteFlowViewModel(
             java.time.Duration.ZERO
         }
         val at = OffsetDateTime.parse(last).toInstant().plusSeconds(60).minus(offset)
-        _state.update { it.copy(loadingMore = true) }
+        _state.update { it.copy(loadingMore = true, laterFailed = null) }
         loadJob = viewModelScope.launch {
             val result = routes.routes(origin, dest, current.trip.via, at)
             val later = (result as? ApiResult.Ok)?.value?.routes?.firstOrNull { it.segmentKey() == route.segmentKey() }
             _state.update { s ->
                 val content = s.results as? UiState.Content
-                if (content == null || result !is ApiResult.Ok) return@update s.copy(loadingMore = false) // 실패: 다시 누를 수 있다
+                if (content == null || result !is ApiResult.Ok) return@update s.copy(loadingMore = false, laterFailed = segment)
                 val before = subwaySteps(route).getOrNull(segment)?.candidates?.size ?: 0
                 val mergedRoute = later?.let { route.mergeCandidates(it) }
                 val after = mergedRoute?.let { subwaySteps(it).getOrNull(segment)?.candidates?.size } ?: before

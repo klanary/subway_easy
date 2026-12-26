@@ -13,6 +13,14 @@ private val SEOUL = ZoneId.of("Asia/Seoul")
 fun formatClock(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(SEOUL).format(CLOCK)
 
+/** 시각의 근거를 말로(제품 원칙 2). 서울시가 준 실시간이거나 근거를 모르면 null. */
+fun basisLabel(basis: String?): String? = when (basis) {
+    "timetable", "official" -> Copy.BY_TIMETABLE
+    "measured" -> Copy.BY_MEASURED
+    "position" -> Copy.BY_POSITION
+    else -> null
+}
+
 /** 분을 읽기 쉽게: 60분부터는 시간으로("4시간 5분", "1시간"). */
 fun formatMinutes(minutes: Long): String {
     val hours = minutes / 60
@@ -21,6 +29,17 @@ fun formatMinutes(minutes: Long): String {
         hours == 0L -> "${rest}분"
         rest == 0L -> "${hours}시간"
         else -> "${hours}시간 ${rest}분"
+    }
+}
+
+/** 초까지 말해야 하는 짧은 시간: 0 → "0초", 90 → "1분 30초", 120 → "2분". */
+fun formatSeconds(sec: Int): String {
+    val min = sec / 60
+    val rest = sec % 60
+    return when {
+        min == 0 -> "${rest}초"
+        rest == 0 -> "${min}분"
+        else -> "${min}분 ${rest}초"
     }
 }
 

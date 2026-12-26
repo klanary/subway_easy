@@ -66,6 +66,12 @@ class SessionController(
         apply(event)
     }
 
+    /** 루틴을 끄거나 지웠을 때: 그 루틴이 켠 대기도 끝낸다. 이미 탔으면 내릴 때까지 그대로 둔다. */
+    suspend fun endRoutine(routineId: Long) = atomically {
+        ensureLoaded()
+        if ((session.state as? SessionState.Waiting)?.routineId == routineId) apply(SessionEvent.Cancel)
+    }
+
     /** AlarmReceiver가 부른다. */
     suspend fun onAlarm(id: AlarmId) = dispatch(SessionEvent.AlarmFired(id))
 
@@ -130,6 +136,7 @@ class SessionController(
                 SessionEffect.CancelAllAlarms -> alarms.cancelAll()
                 is SessionEffect.Alert ->
                     if (inApp) _uiEvents.emit(SessionUiEvent.InAppAlert(effect.content)) else notices.alert(effect.content)
+                SessionEffect.ClearAlerts -> notices.clearAlerts()
                 SessionEffect.UpdateOngoing -> notices.showOngoing(newState, clock())
                 SessionEffect.ClearOngoing -> notices.clearOngoing()
                 // 백그라운드에서 서비스를 못 켜면(정확하지 않은 알람으로 깬 루틴 등) 눌러서 앱을 열라고 알린다.

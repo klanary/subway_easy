@@ -8,6 +8,9 @@ interface RoutineAlarmScheduler {
     fun schedule(routineId: Long, atMillis: Long)
 
     fun cancel(routineId: Long)
+
+    /** 정확한 알람을 쓸 수 있는지. 없으면 알람이 몇 분 늦게 울린다. */
+    fun canScheduleExact(): Boolean
 }
 
 interface RoutineRepository {
@@ -15,7 +18,7 @@ interface RoutineRepository {
 
     suspend fun get(id: Long): RoutineEntity?
 
-    /** 새로 만들거나 고친다. 돌려주는 값은 루틴 id. 저장한 뒤 다음 실행을 다시 예약한다. */
+    /** 새로 만들거나 고친다. 돌려주는 값은 루틴 id. 저장한 뒤 다음 실행을 다시 예약한다. 끄거나 지우면 이미 켜진 알림도 끝난다. */
     suspend fun save(routine: RoutineEntity): Long
 
     suspend fun setEnabled(id: Long, enabled: Boolean)
@@ -30,7 +33,7 @@ interface RoutineRepository {
 
     /**
      * 앱을 열 때 부른다. 강제 중지되거나 새 폰으로 복원되면 켜져 보여도 알람이 없어 다시 건다.
-     * 방금 울릴 때가 된 루틴은 그대로 둔다: 정확한 알람 권한이 없으면 아직 안 울린 오늘 알람일 수 있다.
+     * 정확한 알람 권한이 없으면 방금 울릴 때가 된 루틴은 그대로 둔다: 아직 안 울린 오늘 알람일 수 있다.
      */
     suspend fun rescheduleOnOpen()
 }
@@ -41,6 +44,8 @@ private const val LATE_ALARM_MIN = 30L
 class DefaultRoutineRepository(
     private val dao: RoutineDao,
     private val scheduler: RoutineAlarmScheduler,
+    /** 루틴을 끄거나 지웠다. */
+    private val onOff: suspend (Long) -> Unit = {},
     private val now: () -> ZonedDateTime = { ZonedDateTime.now() },
 ) : RoutineRepository {
     override val routines: Flow<List<RoutineEntity>> = dao.observeAll()
@@ -50,17 +55,20 @@ class DefaultRoutineRepository(
     override suspend fun save(routine: RoutineEntity): Long {
         val id = dao.upsert(routine)
         apply(routine.copy(id = id))
+        if (!routine.enabled) onOff(id)
         return id
     }
 
     override suspend fun setEnabled(id: Long, enabled: Boolean) {
         dao.setEnabled(id, enabled)
         dao.get(id)?.let(::apply)
+        if (!enabled) onOff(id)
     }
 
     override suspend fun delete(id: Long) {
         scheduler.cancel(id)
         dao.delete(id)
+        onOff(id)
     }
 
     override suspend fun reschedule(id: Long) {
@@ -75,7 +83,7 @@ class DefaultRoutineRepository(
         val now = now()
         dao.all().forEach { routine ->
             val due = nextOccurrence(routine.days, routine.minuteOfDay, now.minusMinutes(LATE_ALARM_MIN))
-            if (!routine.enabled || due == null || due.isAfter(now)) apply(routine)
+            if (!routine.enabled || due == null || due.isAfter(now) || scheduler.canScheduleExact()) apply(routine)
         }
     }
 

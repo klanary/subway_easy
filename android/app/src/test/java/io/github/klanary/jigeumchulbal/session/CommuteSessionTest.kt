@@ -37,7 +37,7 @@ class CommuteSessionTest {
     @Test fun startWaitingStartsServiceAndSetsDeadline() {
         val s = CommuteSession({ now })
         assertEquals(
-            listOf(SessionEffect.StartSessionService, SessionEffect.UpdateOngoing),
+            listOf(SessionEffect.StartSessionService, SessionEffect.Schedule(AlarmId.SessionEnd, 1_800_000), SessionEffect.UpdateOngoing),
             s.handle(SessionEvent.StartWaiting(target, WaitMode.DEPARTURE_TIMING, null, 420, settings)),
         )
         assertEquals(1_800_000L, (s.state as SessionState.Waiting).deadlineAt)
@@ -54,6 +54,18 @@ class CommuteSessionTest {
         s.handle(SessionEvent.ArrivalsUpdated(listOf(t(600)), 0))
         assertTrue(SessionEffect.CancelAlarm(AlarmId.PreBoarding) in s.handle(SessionEvent.ArrivalsUpdated(listOf(t(100)), 0)))
         assertNull((s.state as SessionState.Waiting).plan)
+    }
+
+    /** 알람은 정한 때보다 조금 늦게 울린다. 그만큼으로 1분을 깎지 않되, 남은 시간을 길게 말하지도 않는다. */
+    @Test fun theAlertSaysHowLongIsReallyLeft() {
+        fun minutesWhenRungAt(at: Long): Int {
+            val s = waiting()
+            now = 0
+            s.handle(SessionEvent.ArrivalsUpdated(listOf(t(600)), 0))
+            now = at
+            return (s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding)).alerts().single() as AlertContent.LeaveNow).minutes
+        }
+        assertEquals(listOf(8, 8, 7, 2, 0), listOf(120_000L, 120_400L, 150_000L, 470_000L, 560_000L).map(::minutesWhenRungAt))
     }
 
     @Test fun departureAlarmLocksPlanUntilTrainArrivalPlus60s() {
@@ -106,7 +118,7 @@ class CommuteSessionTest {
         val s = waiting()
         now = 500_000
         val effects = s.handle(SessionEvent.Boarded)
-        assertEquals(SessionEffect.StopSessionService, effects.first())
+        assertTrue(SessionEffect.StopSessionService in effects)
         assertEquals(500_000L + 600_000L, (s.state as SessionState.Riding).points.single().alightAt) // 스펙 예시: 지하철 600초
     }
 
@@ -178,11 +190,10 @@ class CommuteSessionTest {
     }
 
     // ── 고른 열차로 출발 알림(열차 고르기 설계 §5.4) ──
-    private fun waitingFor(chosen: ChosenTrain) = CommuteSession({ now }).also {
-        it.handle(
-            SessionEvent.StartWaiting(target, WaitMode.DEPARTURE_TIMING, specRoute(), travelSec = 0, settings = settings, chosen = chosen),
-        )
-    }
+    private fun startFor(chosen: ChosenTrain) =
+        SessionEvent.StartWaiting(target, WaitMode.DEPARTURE_TIMING, specRoute(), travelSec = 0, settings = settings, chosen = chosen)
+
+    private fun waitingFor(chosen: ChosenTrain) = CommuteSession({ now }).also { it.handle(startFor(chosen)) }
 
     @Test fun chosenTrainSchedulesPreBoardingForThatTrain() {
         val s = waitingFor(ChosenTrain("2201", departsAt = 900_000))
@@ -274,7 +285,7 @@ class CommuteSessionTest {
     @Test fun trainThatMovesUpIntoTheMarginAlertsAtOnce() {
         val s = waitingForTrainIn500()
         val effects = s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 450), train("2103", 890)), now))
-        assertTrue(SessionEffect.Alert(AlertContent.LeaveNow(8, "성수")) in effects)
+        assertTrue(SessionEffect.Alert(AlertContent.LeaveNow(7, "성수")) in effects)
         assertTrue(SessionEffect.CancelAlarm(AlarmId.PreBoarding) in effects) // 예약해 둔 알람이 한 번 더 울리지 않게
         now = 40_000
         assertEquals(listOf(SessionEffect.UpdateOngoing), s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 420), train("2103", 860)), now)))
@@ -283,7 +294,7 @@ class CommuteSessionTest {
     @Test fun trainThatMovesUpIsFoundByTimeWhenItsNumberChanges() { // 시간표 번호와 실시간 번호가 다른 2호선
         val s = waitingForTrainIn500()
         val effects = s.handle(SessionEvent.ArrivalsUpdated(listOf(train("6101", 450), train("6103", 890)), now))
-        assertTrue(SessionEffect.Alert(AlertContent.LeaveNow(8, "성수")) in effects)
+        assertTrue(SessionEffect.Alert(AlertContent.LeaveNow(7, "성수")) in effects)
     }
 
     @Test fun trainThatCannotBeCaughtAnymoreGivesWayToTheNext() {
@@ -338,4 +349,146 @@ class CommuteSessionTest {
 
     @Test fun cancellingStaysQuiet() =
         assertTrue(waiting().handle(SessionEvent.Cancel).none { it is SessionEffect.Alert })
+
+    private val margin = settings.departMarginSec * 1000L
+    private val CommuteSession.wait get() = state as SessionState.Waiting
+    private fun List<SessionEffect>.alerts() = filterIsInstance<SessionEffect.Alert>().map { it.content }
+
+    // --- 떠나는 시각을 아는 열차는 첫 응답을 기다리지 않고 예약한다(2026-12-25 점검: 응답이 없으면 알람도 없었다) ---
+
+    @Test fun chosenTrainIsScheduledBeforeTheFirstAnswer() {
+        val effects = CommuteSession({ now }).handle(startFor(ChosenTrain("2201", departsAt = 900_000)))
+        assertTrue(SessionEffect.Schedule(AlarmId.PreBoarding, 900_000 - margin) in effects)
+    }
+
+    @Test fun chosenTrainRingsEvenWhenNoAnswerEverComes() {
+        val s = waitingFor(ChosenTrain("2201", departsAt = 900_000))
+        repeat(5) { assertEquals(emptyList<AlertContent>(), s.handle(SessionEvent.ArrivalsFailed).alerts()) }
+        now = 900_000 - margin
+        val alerts = s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding)).alerts()
+        assertEquals(listOf<AlertContent>(AlertContent.LeaveNow(1, null, "timetable")), alerts)
+    }
+
+    @Test fun chosenTrainLeavingAtOnceWaitsForOneAnswer() {
+        val start = CommuteSession({ now }).handle(startFor(ChosenTrain("2201", departsAt = 30_000))) // 여유 1분보다 가깝다
+        assertTrue(start.none { it is SessionEffect.Schedule && it.id == AlarmId.PreBoarding }) // 늦게 오는 중일 수 있다
+        val s = waitingFor(ChosenTrain("2201", departsAt = 30_000))
+        assertEquals(listOf<AlertContent>(AlertContent.LeaveNow(0, null, "timetable")), s.handle(SessionEvent.ArrivalsFailed).alerts())
+        assertEquals(emptyList<AlertContent>(), s.handle(SessionEvent.ArrivalsFailed).alerts())
+    }
+
+    // --- 한참 뒤에 떠나는 열차: 밤새 묻지 않고 알람만 걸어 둔다 ---
+
+    private val hoursAway = ChosenTrain("5001", departsAt = 7 * 3_600_000L)
+
+    @Test fun aTrainHoursAwayOnlySetsAlarms() {
+        val effects = CommuteSession({ now }).handle(startFor(hoursAway))
+        val leave = hoursAway.departsAt - margin
+        assertFalse(SessionEffect.StartSessionService in effects)
+        assertTrue(SessionEffect.Schedule(AlarmId.PreBoarding, leave) in effects)
+        assertTrue(SessionEffect.Schedule(AlarmId.Watch, leave - 1_800_000) in effects)
+    }
+
+    @Test fun watchingStartsHalfAnHourBeforeLeaving() {
+        val s = waitingFor(hoursAway)
+        now = hoursAway.departsAt - margin - 1_800_000
+        assertTrue(SessionEffect.StartSessionService in s.handle(SessionEvent.AlarmFired(AlarmId.Watch)))
+        assertNull(s.wait.watchFrom)
+    }
+
+    // --- 알린 뒤 그 열차가 늦어질 때(2026-12-25 점검: 승강장에 있는 사람에게 다음 열차로 안내했다) ---
+
+    @Test fun theAlertedTrainIsFollowedWhileItRunsLate() {
+        val s = waitingForTrainIn500()
+        now = 20_000
+        s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding))
+        now = 400_000
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 280), train("2103", 500)), now)) // 3분 늦어 680초에 온다
+        now = 620_000 // 처음 예상(500초)에서 1분이 넘었다
+        assertEquals(listOf(SessionEffect.UpdateOngoing), s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2101", 60), train("2103", 280)), now)))
+        assertEquals(680_000L, s.wait.plan?.trainArrivalAt)
+        now = 741_000 // 이번에는 정말 떠났다
+        assertEquals(listOf<AlertContent>(AlertContent.Replanned), s.handle(SessionEvent.ArrivalsUpdated(listOf(train("2103", 500)), now)).alerts())
+    }
+
+    @Test fun theChosenTrainRingsOnlyOnce() {
+        val s = waitingFor(ChosenTrain("5301", departsAt = 900_000))
+        now = 900_000 - margin
+        s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding))
+        listOf(930_000L to 150, 970_000L to 110, 1_000_000L to 80).forEach { (at, left) -> // 3분 늦게 오는 중이다
+            now = at
+            val effects = s.handle(SessionEvent.ArrivalsUpdated(emptyList(), now, FollowedTrainDto("live", left, "마천", "5301")))
+            assertEquals(listOf(SessionEffect.UpdateOngoing), effects)
+        }
+        assertEquals(1_080_000L, s.wait.plan?.trainArrivalAt)
+    }
+
+    @Test fun aLateChosenTrainThatDropsOffTheListIsNotMissed() { // 도착 직전에는 목록에서 빠지기도 한다
+        val s = waitingFor(ChosenTrain("5301", departsAt = 900_000))
+        now = 900_000
+        s.handle(SessionEvent.ArrivalsUpdated(emptyList(), now, FollowedTrainDto("live", 180, "마천", "5301")))
+        now = 1_000_000
+        assertEquals(emptyList<AlertContent>(), s.handle(SessionEvent.ArrivalsUpdated(emptyList(), now, FollowedTrainDto("scheduled"))).alerts())
+        assertEquals(1_080_000L, s.wait.plan?.trainArrivalAt)
+        now = 1_141_000
+        assertEquals(listOf<AlertContent>(AlertContent.ChosenMissed), s.handle(SessionEvent.ArrivalsUpdated(emptyList(), now, FollowedTrainDto("scheduled"))).alerts())
+    }
+
+    @Test fun aLateAlarmForTheAlertedTrainIsIgnored() { // 조회가 먼저 알렸는데, 지우지 못한 알람이 뒤늦게 울렸다
+        val s = waitingForTrainIn500()
+        s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding))
+        assertEquals(emptyList<SessionEffect>(), s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding)))
+    }
+
+    @Test fun whatWasSaidIsClearedOnceTheUserBoardsOrTurnsItOff() { // "지금 출발하세요"가 알림 창에 남아 있었다
+        listOf(SessionEvent.Boarded, SessionEvent.Cancel).forEach { done ->
+            val s = waitingForTrainIn500()
+            s.handle(SessionEvent.AlarmFired(AlarmId.PreBoarding))
+            assertTrue(SessionEffect.ClearAlerts in s.handle(done))
+        }
+        assertFalse(SessionEffect.ClearAlerts in waiting().handle(SessionEvent.Timeout)) // 끝났다는 알림은 남긴다
+    }
+
+    // --- 아는 열차가 없는데 조회도 안 될 때: 기다리는 시간이 다 가기 전에 말한다 ---
+
+    @Test fun noAnswerAtAllIsSaidOnce() {
+        val s = waiting()
+        assertEquals(listOf<AlertContent>(AlertContent.NoConnection), List(6) { s.handle(SessionEvent.ArrivalsFailed) }.flatten().alerts())
+    }
+
+    @Test fun losingTheConnectionWithATrainInMindStaysQuiet() {
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(600)), 0))
+        assertEquals(emptyList<AlertContent>(), List(6) { s.handle(SessionEvent.ArrivalsFailed) }.flatten().alerts())
+    }
+
+    // --- 끝낼 때: 알릴 열차를 정했으면 그 열차까지 기다린다 ---
+
+    @Test fun waitingLastsUntilThePlannedTrain() { // 05:10 루틴, 05:50 첫차: 05:40에 "열차를 찾지 못했어요"로 끝났다
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(2_400)), 0))
+        assertEquals(2_460_000L, s.wait.endsAt)
+        now = 1_800_000
+        assertEquals(listOf(SessionEffect.Schedule(AlarmId.SessionEnd, 2_460_000)), s.handle(SessionEvent.AlarmFired(AlarmId.SessionEnd)))
+    }
+
+    @Test fun waitingDoesNotLastForATrainHoursAway() { // 막차 뒤: 첫차까지 밤새 켜 두지 않는다
+        val s = waiting()
+        s.handle(SessionEvent.ArrivalsUpdated(listOf(t(4 * 3_600)), 0))
+        assertEquals(s.wait.deadlineAt, s.wait.endsAt)
+    }
+
+    @Test fun aSessionThatNeverCouldAskStillSaysSo() { // 서비스를 못 켰거나 앱이 꺼졌다
+        val s = waiting()
+        now = 1_800_000
+        assertEquals(listOf<AlertContent>(AlertContent.NotAlerted(noData = true)), s.handle(SessionEvent.AlarmFired(AlarmId.SessionEnd)).alerts())
+        assertEquals(SessionState.Idle, s.state)
+    }
+
+    @Test fun theEndOfWaitingDoesNotEndTheRide() {
+        val s = waiting()
+        assertTrue(SessionEffect.CancelAllAlarms in s.handle(SessionEvent.Boarded))
+        assertEquals(emptyList<SessionEffect>(), s.handle(SessionEvent.AlarmFired(AlarmId.SessionEnd))) // 막 울리던 알람이 늦게 왔다
+        assertTrue(s.state is SessionState.Riding)
+    }
 }

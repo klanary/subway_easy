@@ -73,7 +73,7 @@ internal fun ChoosingSheet(trip: TripDraft, hint: String?, actions: TripActions,
         Text(
             hint ?: Copy.CHOOSE_STATION,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (hint == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            color = if (hint == null || hint == Copy.LOCATING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
     }
 }

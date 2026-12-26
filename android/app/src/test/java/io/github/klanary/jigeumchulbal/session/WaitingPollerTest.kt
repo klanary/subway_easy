@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,5 +74,16 @@ class WaitingPollerTest {
         WaitingPoller({ ok }, { sent += it }, { waiting.copy(deadlineAt = 45_000) }, { currentTime }).run()
         assertEquals(SessionEvent.Timeout, sent.last())
         assertEquals(2, sent.count { it is SessionEvent.ArrivalsUpdated })
+    }
+
+    @Test fun timeoutWaitsForThePlannedTrain() = runTest {
+        val sent = mutableListOf<SessionEvent>()
+        val planned = waiting.copy(deadlineAt = 45_000, plan = TrainPlan(60_000, 80_000, null))
+        val job = launch { WaitingPoller({ ok }, { sent += it }, { planned }, { currentTime }).run() }
+        advanceTimeBy(120_001)
+        assertFalse(SessionEvent.Timeout in sent)
+        advanceTimeBy(30_001) // 도착(80초)에서 1분이 지났다
+        assertTrue(job.isCompleted)
+        assertEquals(SessionEvent.Timeout, sent.last())
     }
 }

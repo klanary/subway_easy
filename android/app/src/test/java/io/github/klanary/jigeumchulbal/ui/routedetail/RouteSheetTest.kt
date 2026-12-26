@@ -7,6 +7,9 @@ import io.github.klanary.jigeumchulbal.ui.home.departsIn
 import org.junit.Assert.assertNull
 import java.time.Instant
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
@@ -93,6 +96,37 @@ class RouteSheetTest {
         assertEquals(1, cleared)
     }
 
+    /** 어림한 시각은 가장 먼저 읽는 줄에서도 어림이라고 말한다(제품 원칙 2). */
+    @Test fun roughTimesSayTheyAreRough() {
+        fun answer(rough: Boolean) = found(
+            route.copy(
+                departAt = "2026-11-18T08:05:00+09:00", arriveAt = "2026-11-18T08:09:00+09:00",
+                legs = listOf(LegDto(listOf(step.copy(departsAt = "2026-11-18T08:05:00+09:00", arrivesAt = "2026-11-18T08:09:00+09:00", estimated = rough)))),
+            ),
+        )
+        var shown by mutableStateOf(answer(rough = true))
+        rule.setContent { AppTheme { RouteSheet(trip, shown, eight) } }
+        rule.onNodeWithText("08:05 출발 → 08:09 도착 (어림)").assertExists()
+        shown = answer(rough = false)
+        rule.onNodeWithText("08:05 출발 → 08:09 도착").assertExists()
+    }
+
+    /** 제품 원칙 2: 어디서 온 시각인지 숨기지 않는다. */
+    @Test fun answerSaysWhereTheTimesComeFrom() {
+        val two = route.copy(
+            departAt = "2026-11-18T08:05:00+09:00", arriveAt = "2026-11-18T08:09:00+09:00",
+            legs = listOf(LegDto(listOf(step.copy(source = "official"), step.copy(source = "measured")))),
+        )
+        rule.setContent { AppTheme { RouteSheet(trip, found(two), eight) } }
+        rule.onNodeWithText("· ${Copy.BY_TIMETABLE} · ${Copy.BY_MEASURED}", substring = true).assertExists()
+    }
+
+    @Test fun laterTrainsThatFailedToLoadAreMentioned() {
+        val timed = route.copy(legs = listOf(LegDto(listOf(step.copy(departsAt = "2026-11-18T08:05:00+09:00", arrivesAt = "2026-11-18T08:09:00+09:00")))))
+        rule.setContent { AppTheme { RouteSheet(trip, found(timed).copy(laterFailed = 0), eight) } }
+        rule.onNodeWithText(Copy.LATER_FAILED).assertExists()
+    }
+
     @Test fun failedSearchKeepsTheTripAndOffersRetry() {
         var retried = 0
         rule.setContent { AppTheme { RouteSheet(trip, RouteFlowState(trip = trip, results = UiState.Offline), actions = RouteActions(retry = { retried++ })) } }
@@ -111,7 +145,7 @@ class RouteSheetTest {
 
     /** 이미 탄 사람을 위한 버튼은 진동 알림을 켰을 때만 나온다. */
     @Test fun alightAlertAppearsWithVibration() {
-        rule.setContent { AppTheme { SessionButtons(route, hasPicks = false, startSession = {}) } }
+        rule.setContent { AppTheme { SessionButtons(route, followsTrain = false, startSession = {}) } }
         rule.onNodeWithText(Copy.START_ALIGHT_ALERT).assertDoesNotExist()
         rule.onNodeWithText(Copy.VIBRATION_ALERTS).performClick()
         rule.onNodeWithText(Copy.START_ALIGHT_ALERT).assertExists()

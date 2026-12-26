@@ -22,9 +22,9 @@ class ApiResultTest {
         HttpException(Response.error<Any>(code, body.toResponseBody("application/json".toMediaType())))
 
     @Test fun serverErrorBodyBecomesServerError() = runTest {
-        val body = """{"error":{"code":"NO_ROUTE","reason":"NO_START_STOP","message":"출발지 근처에서 탈 수 있는 대중교통이 없어요."}}"""
+        val body = """{"error":{"code":"NO_ROUTE","reason":"NO_SUBWAY","message":"지하철로 갈 수 있는 경로가 없어요."}}"""
         assertEquals(
-            ApiResult.Err(ApiError.Server("NO_ROUTE", "NO_START_STOP", "출발지 근처에서 탈 수 있는 대중교통이 없어요.")),
+            ApiResult.Err(ApiError.Server("NO_ROUTE", "NO_SUBWAY", "지하철로 갈 수 있는 경로가 없어요.")),
             safeApiCall(json, online) { throw httpError(404, body) },
         )
     }

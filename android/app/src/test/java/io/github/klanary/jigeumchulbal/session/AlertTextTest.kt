@@ -1,6 +1,7 @@
 package io.github.klanary.jigeumchulbal.session
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AlertTextTest {
@@ -37,7 +38,7 @@ class AlertTextTest {
     )
 
     @Test fun replanned() = assertEquals(
-        "다음 열차 기준으로 다시 안내할게요" to "출발할 시각이 되면 다시 알려드려요",
+        "다음 열차 기준으로 다시 안내할게요" to "출발할 시각이 되면 다시 알려 드려요",
         alertText(AlertContent.Replanned),
     )
 
@@ -61,5 +62,16 @@ class AlertTextTest {
             "통학 알림을 드리지 못했어요" to "기다리는 동안 맞출 열차를 찾지 못했어요. 앱에서 열차를 확인해 주세요",
             alertText(AlertContent.NotAlerted(noData = false)),
         )
+    }
+
+    @Test fun aTrainKnownOnlyFromTheTimetableSaysSo() { // 제품 원칙 2
+        assertEquals("지금 출발하세요" to "2분 뒤 성수행 열차(시간표)", alertText(AlertContent.LeaveNow(2, "성수", "timetable")))
+        assertEquals("열차가 곧 도착해요" to "2분 뒤 열차(운행 기록)", alertText(AlertContent.TrainSoon(2, null, "measured")))
+    }
+
+    @Test fun noConnectionSaysWhatHappensNext() {
+        val (title, text) = alertText(AlertContent.NoConnection)
+        assertEquals("열차 정보를 받지 못하고 있어요", title)
+        assertTrue("다시 알려 드려요" in text)
     }
 }

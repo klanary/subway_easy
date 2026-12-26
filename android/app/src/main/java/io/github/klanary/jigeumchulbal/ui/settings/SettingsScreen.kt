@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import io.github.klanary.jigeumchulbal.BuildConfig
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.formatSeconds
 import io.github.klanary.jigeumchulbal.ui.common.appViewModel
 
 /** 설정(스펙 4.2): 알림 시점, 권한 상태, 정보(출처 — 스펙 10.4). */
@@ -102,14 +103,14 @@ internal fun SettingsContent(
             item {
                 OptionRow(
                     Copy.DEPART_MARGIN, Copy.DEPART_MARGIN_HELP, DEPART_MARGIN_OPTIONS, state.settings.departMarginSec,
-                    { if (it == 0) Copy.NO_MARGIN else secondsText(it) }, onDepartMargin,
+                    { if (it == 0) Copy.NO_MARGIN else formatSeconds(it) }, onDepartMargin,
                 )
             }
             item {
-                OptionRow(Copy.ALIGHT_LEAD, Copy.ALIGHT_LEAD_HELP, ALIGHT_LEAD_OPTIONS, state.settings.alightLeadSec, { "${secondsText(it)} 전" }, onAlightLead)
+                OptionRow(Copy.ALIGHT_LEAD, Copy.ALIGHT_LEAD_HELP, ALIGHT_LEAD_OPTIONS, state.settings.alightLeadSec, { Copy.before(formatSeconds(it)) }, onAlightLead)
             }
             item {
-                OptionRow(Copy.MAX_WAIT, Copy.MAX_WAIT_HELP, MAX_WAIT_OPTIONS, state.settings.maxWaitMin, { "${it}분" }, onMaxWait)
+                OptionRow(Copy.MAX_WAIT, Copy.MAX_WAIT_HELP, MAX_WAIT_OPTIONS, state.settings.maxWaitMin, Copy::minutes, onMaxWait)
             }
 
             item { SectionTitle(Copy.PERMISSIONS) }
@@ -135,7 +136,6 @@ internal fun SettingsContent(
             item {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${Copy.APP_NAME} ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
-                    // TODO(P1 Task 5): 역사마스터·실시간 도착정보의 이용허락 문구(api-verification §2)를 더한다.
                     Text(Copy.ATTRIBUTION, style = MaterialTheme.typography.bodySmall)
                     Text(Copy.LINEMAP_SOURCE, style = MaterialTheme.typography.bodySmall)
                 }
@@ -169,16 +169,5 @@ private fun OptionRow(title: String, help: String, options: List<Int>, selected:
                 FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(text(option)) })
             }
         }
-    }
-}
-
-/** 0 → "0초", 90 → "1분 30초", 120 → "2분" */
-private fun secondsText(sec: Int): String {
-    val min = sec / 60
-    val rest = sec % 60
-    return when {
-        min == 0 -> "${rest}초"
-        rest == 0 -> "${min}분"
-        else -> "${min}분 ${rest}초"
     }
 }

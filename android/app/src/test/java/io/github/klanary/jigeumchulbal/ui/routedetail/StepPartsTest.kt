@@ -26,9 +26,9 @@ class StepPartsTest {
     @Test fun pickTimesAndMeta() {
         val t = CandidateDto(trainNo = "9501", departsAt = "2026-11-18T08:20:00+09:00", arrivesAt = "2026-11-18T08:24:00+09:00", isExpress = true)
         assertEquals("08:20 → 08:24", pickTimes(t))
-        assertEquals("9501 · 급행", pickMeta(t))
-        assertEquals("9501 · 급행 · 시간표", pickMeta(t.copy(source = "official")))
-        assertEquals("9501 · 급행 · 운행 기록", pickMeta(t.copy(source = "measured")))
+        assertEquals("9501 열차 · 급행", pickMeta(t))
+        assertEquals("9501 열차 · 급행 · 시간표", pickMeta(t.copy(source = "official")))
+        assertEquals("9501 열차 · 급행 · 운행 기록", pickMeta(t.copy(source = "measured")))
     }
     /** 서버 안내 문구가 새 단계 줄과 같은 내용이면 숨긴다(2차 다듬기 Task 4). */
     @Test fun subwayGuidanceDuplicateIsHidden() {

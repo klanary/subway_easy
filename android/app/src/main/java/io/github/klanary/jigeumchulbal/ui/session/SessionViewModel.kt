@@ -1,10 +1,5 @@
 package io.github.klanary.jigeumchulbal.ui.session
 
-import io.github.klanary.jigeumchulbal.session.PointKind
-import io.github.klanary.jigeumchulbal.session.AlightPoint
-import io.github.klanary.jigeumchulbal.session.indexAt
-import io.github.klanary.jigeumchulbal.session.ceilMinutes
-import io.github.klanary.jigeumchulbal.ui.common.formatMinutes
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,13 +8,8 @@ import io.github.klanary.jigeumchulbal.session.SessionController
 import io.github.klanary.jigeumchulbal.session.SessionEvent
 import io.github.klanary.jigeumchulbal.session.SessionState
 import io.github.klanary.jigeumchulbal.session.SessionUiEvent
-import io.github.klanary.jigeumchulbal.session.TrainPlan
-import io.github.klanary.jigeumchulbal.session.WaitMode
 import io.github.klanary.jigeumchulbal.session.dueAlarms
-import io.github.klanary.jigeumchulbal.session.noPlanText
 import io.github.klanary.jigeumchulbal.session.runSessionWork
-import io.github.klanary.jigeumchulbal.session.secondsUntil
-import io.github.klanary.jigeumchulbal.session.stopLabel
 import io.github.klanary.jigeumchulbal.ui.common.appViewModel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -92,32 +82,4 @@ fun sessionViewModel(): SessionViewModel = appViewModel {
         it.sessionStationRepository,
         it.alarmScheduler::canScheduleExact,
     )
-}
-
-/** 통학 알림 시트 머리글(스펙 4.2). 세션이 없으면 null이다. */
-fun sessionHeadline(state: SessionState, now: Long): String? = when (state) {
-    SessionState.Idle -> null
-    is SessionState.Waiting -> state.plan?.let { waitingHeadline(state.mode, it, now) } ?: noPlanText(state)
-    is SessionState.Riding -> state.points.getOrNull(state.indexAt(now))?.let(::ridingHeadline)
-}
-
-/** 어디서 무엇을 할지. 같은 열차로 지나가는 경유역은 지점에 없다(alightPoints). */
-private fun ridingHeadline(point: AlightPoint): String = when (point.kind) {
-    PointKind.TRANSFER -> "${stopLabel(point)}에서 ${point.nextLine?.let { "$it 열차로 " }.orEmpty()}갈아타세요"
-    PointKind.VIA, PointKind.FINAL -> "${stopLabel(point)}에서 내리세요"
-}
-
-/** 지금 할 일을 말한다. 어느 열차인지는 바로 아래 "탈 열차" 줄에 있다. */
-private fun waitingHeadline(mode: WaitMode, plan: TrainPlan, now: Long): String {
-    // 열차까지 남은 시간은 formatRemaining처럼 내림하고 1분 미만은 "곧"이다.
-    val minutes = secondsUntil(plan.trainArrivalAt, now) / 60
-    if (minutes < 1) return "열차가 곧 도착해요"
-    return when (mode) {
-        WaitMode.DEPARTURE_TIMING -> {
-            val left = plan.alertAt - now
-            if (left > 0) "${formatMinutes(ceilMinutes(left))} 뒤에 출발하세요" else "지금 출발하세요"
-        }
-        // 역 상세에서 시작한 세션은 이미 역에 있으므로 열차가 오는 시각만 알린다.
-        WaitMode.MINUTES_BEFORE -> "${formatMinutes(minutes.toLong())} 뒤 ${plan.destination?.let { "${it}행 열차" } ?: "열차"}가 도착해요"
-    }
 }

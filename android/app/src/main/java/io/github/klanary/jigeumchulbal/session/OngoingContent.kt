@@ -1,8 +1,10 @@
 package io.github.klanary.jigeumchulbal.session
 
+import io.github.klanary.jigeumchulbal.session.CommuteSession.Companion.MINUTE_MS
 import io.github.klanary.jigeumchulbal.ui.common.formatClock
 import io.github.klanary.jigeumchulbal.ui.common.formatMinutes
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.basisLabel
 
 /** 진행 중 알림의 버튼(스펙 8.5). 대기 단계는 [탑승했어요] [알림 끄기], 탑승 단계는 [알림 끄기]. */
 enum class SessionAction(val label: String) {
@@ -19,9 +21,13 @@ data class OngoingContent(
     val actions: List<SessionAction>,
 )
 
+/** 세션이 그새 끝났어도 대기 서비스가 띄워야 하는 알림. */
+val CLEARING_UP = OngoingContent(Copy.SESSION_TITLE, "알림을 정리하고 있어요", null, null, emptyList())
+
 /** 진행 중 알림 문구(스펙 8.2~8.4). 세션이 없으면 null이다. */
 fun ongoingContent(state: SessionState, now: Long, exactAlarms: Boolean): OngoingContent? {
-    val subText = if (exactAlarms) null else Copy.MAY_BE_LATE
+    val lost = state is SessionState.Waiting && state.plan != null && state.failures >= DISCONNECTED_AFTER_FAILURES
+    val subText = listOfNotNull(Copy.CONNECTION_LOST.takeIf { lost }, Copy.MAY_BE_LATE.takeIf { !exactAlarms }).joinToString(" · ").ifEmpty { null }
     return when (state) {
         SessionState.Idle -> null
         is SessionState.Waiting -> OngoingContent(
@@ -49,30 +55,29 @@ fun ongoingContent(state: SessionState, now: Long, exactAlarms: Boolean): Ongoin
 fun noPlanText(state: SessionState.Waiting): String =
     if (state.updatedAt == null) "열차 정보를 불러오고 있어요" else "탈 수 있는 열차 정보가 없어요"
 
-/** 지점까지 남은 시간. 하차 예정 시각이 지나면 음수 대신 "곧 도착해요". */
+/** 지점까지 남은 시간(내림). 1분이 안 남았거나 지났으면 "곧 도착해요". */
 fun timeToAlight(point: AlightPoint, now: Long): String {
     val left = point.alightAt - now
-    return if (left > 0) "약 ${formatMinutes(ceilMinutes(left))}" else "곧 도착해요"
+    return if (left >= MINUTE_MS) "약 ${formatMinutes(left / MINUTE_MS)}" else "곧 도착해요"
 }
 
 private fun waitingTitle(target: WaitTarget): String =
-    listOfNotNull(target.stationName, target.line, target.towards?.let { "$it 방면" }).joinToString(" ")
+    listOfNotNull(target.stationName, target.line, target.towards?.let(Copy::towards)).joinToString(" ")
 
 private fun waitingText(state: SessionState.Waiting, now: Long): String {
-    val plan = state.plan
+    val plan = state.plan ?: return if (state.failures >= DISCONNECTED_AFTER_FAILURES) Copy.CONNECTION_LOST else noPlanText(state)
+    // 탈 열차만 말한다. 그보다 먼저 오는 열차까지 적으면 언제 나가야 하는지 헷갈린다.
+    val train = listOfNotNull(formatClock(plan.trainArrivalAt), plan.destination?.let(Copy::boundFor), trainWord(plan.basis)).joinToString(" ")
+    val left = plan.alertAt - now
     return when {
-        state.failures >= DISCONNECTED_AFTER_FAILURES -> "실시간 정보 연결 끊김"
-        plan == null -> noPlanText(state)
-        else -> {
-            // 탈 열차만 말한다. 그보다 먼저 오는 열차까지 적으면 언제 나가야 하는지 헷갈린다.
-            val train = listOfNotNull(formatClock(plan.trainArrivalAt), plan.destination?.let { "${it}행" }, "열차").joinToString(" ")
-            when (state.mode) {
-                WaitMode.DEPARTURE_TIMING -> {
-                    val left = plan.alertAt - now
-                    (if (left > 0) "${formatMinutes(ceilMinutes(left))} 뒤 출발" else "지금 출발하세요") + " · $train"
-                }
-                WaitMode.MINUTES_BEFORE -> "$train · ${state.leadSec / 60}분 전에 알려드려요"
-            }
-        }
+        state.mode == WaitMode.MINUTES_BEFORE -> "$train · ${state.leadSec / 60}분 전에 알려 드려요"
+        // 조회를 시작할 때까지는 이 알림을 고쳐 쓰지 않으므로, 줄어드는 분 대신 시각을 적는다.
+        state.watchFrom != null -> "${formatClock(plan.alertAt)}에 알려 드려요 · $train"
+        left >= MINUTE_MS -> "${formatMinutes(left / MINUTE_MS)} 뒤 출발 · $train"
+        left > 0 -> "${Copy.DEPARTS_SOON} · $train"
+        else -> "$LEAVE_NOW · $train"
     }
 }
+
+/** "열차", 실시간이 아니면 "열차(시간표)"(제품 원칙 2). 위치로 계산한 시각은 실시간이라 표시하지 않는다. */
+internal fun trainWord(basis: String): String = "열차" + basisLabel(basis)?.takeIf { basis != "position" }?.let { "($it)" }.orEmpty()

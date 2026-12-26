@@ -18,7 +18,7 @@ fun circularMinuteDistance(a: Int, b: Int): Int {
 }
 
 /**
- * 자주 가는 경로 정렬(스펙 7.2). 최근 30일 기록만 보고,
+ * 즐겨찾는 경로 정렬(스펙 7.2). 최근 30일 기록만 보고,
  * (지금 시:분 ±1시간 안 사용 수, 30일 전체 사용 수, 마지막 사용 시각, 만든 시각) 내림차순.
  */
 fun sortFavoriteRoutes(

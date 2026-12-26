@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.klanary.jigeumchulbal.R
+import io.github.klanary.jigeumchulbal.ui.common.Copy
 
 /** 이전역에서 이번 역까지 걸린다고 보는 시간. 남은 시간을 선로 위 위치로 바꿀 때 쓴다. */
 private const val SEGMENT_SEC = 150f
@@ -69,12 +70,8 @@ fun TrainTrack(prev: String?, here: String, next: String?, progress: Float?, far
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val moving = remember { Animatable(0f) }
     LaunchedEffect(progress) { progress?.let { moving.animateTo(it, tween(1200)) } }
-    val description = buildString {
-        prev?.let { append("이전역 $it, ") }
-        append("이번 역 $here")
-        next?.let { append(", 다음역 $it") }
-        farAway?.let { append(". 열차는 지금 $it") }
-    }
+    val stations = listOfNotNull(prev?.let(Copy::prevStation), Copy.thisStation(here), next?.let(Copy::nextStation)).joinToString(", ")
+    val description = listOfNotNull(stations, farAway?.let(Copy::trainIsAt)).joinToString(". ")
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(34.dp)) {
             val span = (maxWidth - EDGE * 2) / 2
@@ -97,7 +94,7 @@ fun TrainTrack(prev: String?, here: String, next: String?, progress: Float?, far
                 Icon(
                     painterResource(R.drawable.ic_notification),
                     contentDescription = null,
-                    tint = color,
+                    tint = MaterialTheme.colorScheme.onSurface, // 호선 색은 바탕과 비슷한 것이 있어 열차가 묻힌다
                     modifier = Modifier.offset(x = EDGE + span * moving.value - ICON / 2).size(ICON),
                 )
             }
@@ -108,6 +105,6 @@ fun TrainTrack(prev: String?, here: String, next: String?, progress: Float?, far
             Text(here, Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(next.orEmpty(), Modifier.weight(1f), style = style, color = muted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        farAway?.let { Text("열차는 지금 $it", style = MaterialTheme.typography.labelMedium, color = muted) }
+        farAway?.let { Text(Copy.trainIsAt(it), style = MaterialTheme.typography.labelMedium, color = muted) }
     }
 }

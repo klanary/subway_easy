@@ -186,7 +186,7 @@ internal fun StationSheetContent(
                 UiState.Loading -> StateLoading(StateSize.Inline)
                 is UiState.Content -> {
                     if (state.stale) StaleNotice(onRetry)
-                    SheetTrains(state.data)
+                    SheetTrains(state.data, onRetry)
                 }
                 is UiState.Error -> StateMessage(
                     if (state.message == Copy.NO_TRAIN_INFO) StateKind.Empty else StateKind.Error,
@@ -224,7 +224,7 @@ private fun TrainMark(text: String, color: Color, onColor: Color) {
 }
 
 @Composable
-private fun SheetTrains(ui: StationSheetUi) {
+private fun SheetTrains(ui: StationSheetUi, onRetry: () -> Unit) {
     // 호선별로 묶는다(서버가 주는 순서에서 처음 나온 호선 순서대로).
     val byLine = ui.groups.groupBy { it.line }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -234,7 +234,13 @@ private fun SheetTrains(ui: StationSheetUi) {
                 groups.forEach { DirectionRow(it, ui.name) }
             }
         }
-        (ui.noTimetableLines.map { it to Copy.NO_TIMETABLE_LINE } + ui.unsupportedLines.map { it to Copy.UNSUPPORTED_LINE })
+        ui.failedLines.forEach { line ->
+            Column {
+                LineBadge(line)
+                StateMessage(StateKind.Error, Copy.LINE_FAILED, StateSize.Inline, onRetry)
+            }
+        }
+        (ui.linesWithoutTrains.map { it to Copy.NO_LATER_TRAIN } + ui.unsupportedLines.map { it to Copy.UNSUPPORTED_LINE })
             .forEach { (line, message) ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LineBadge(line)
@@ -249,7 +255,7 @@ private fun DirectionRow(group: DirectionTrains, here: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(start = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val head = listOfNotNull(group.direction, group.towards?.let { "$it 방면" }).joinToString(" · ")
+            val head = listOfNotNull(group.direction, group.towards?.let(Copy::towards)).joinToString(" · ")
             Text(head, style = MaterialTheme.typography.labelLarge, color = muted)
             group.basis?.let { Tag(it, MaterialTheme.colorScheme.tertiary) }
         }
@@ -299,7 +305,7 @@ private fun WhichTrain(train: TrainLine, order: Int, basis: String?, modifier: M
     // 글씨를 키우면 표식을 다음 줄로 넘긴다(한 줄에 두면 막차·급행이 잘렸다).
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            train.destination?.let { Text("${it}행", style = MaterialTheme.typography.titleMedium) }
+            train.destination?.let { Text(Copy.boundFor(it), style = MaterialTheme.typography.titleMedium) }
             if (train.isExpress) TrainMark(Copy.EXPRESS, colors.primary, colors.onPrimary)
             if (train.isLast) TrainMark(Copy.LAST_TRAIN, colors.error, colors.onError)
         }

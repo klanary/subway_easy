@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.klanary.jigeumchulbal.data.model.StationRef
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
+import io.github.klanary.jigeumchulbal.data.remote.RoutesDto
 import io.github.klanary.jigeumchulbal.data.repository.RouteRepository
 import io.github.klanary.jigeumchulbal.routine.RoutineDraft
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
@@ -15,6 +16,11 @@ import io.github.klanary.jigeumchulbal.routine.atSameTime
 import io.github.klanary.jigeumchulbal.routine.dayBit
 import io.github.klanary.jigeumchulbal.routine.nextOccurrence
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.UiState
+import io.github.klanary.jigeumchulbal.ui.common.basisLabel
+import io.github.klanary.jigeumchulbal.ui.common.mapContent
+import io.github.klanary.jigeumchulbal.ui.common.toUiState
+import io.github.klanary.jigeumchulbal.ui.routedetail.subwaySteps
 import java.time.DayOfWeek
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Job
@@ -30,6 +36,9 @@ import kotlinx.serialization.json.Json
 private const val DEFAULT_MINUTE = 8 * 60
 private const val PREVIEW_DEBOUNCE_MS = 300L
 
+/** 고른 시각에 탈 수 있는 열차의 출발 시각들("08:14")과 그 시각의 근거. */
+data class TrainPreview(val times: List<String>, val basis: String?)
+
 data class RoutineEditUi(
     val id: Long = 0,
     val name: String = "",
@@ -43,8 +52,7 @@ data class RoutineEditUi(
     val alightAlerts: Boolean = false,
     /** 꺼 둔 루틴은 고쳐 저장해도 꺼진 채로 둔다. */
     val enabled: Boolean = true,
-    /** "탈 수 있는 열차 08:14, 08:22"의 시각들. */
-    val preview: List<String> = emptyList(),
+    val preview: UiState<TrainPreview> = UiState.Loading,
     val message: String? = null,
     val saved: Boolean = false,
 ) {
@@ -148,8 +156,9 @@ class RoutineEditViewModel(
     /**
      * 다음 실행 시각(없으면 오늘 그 시각)에 걷기 시작해 역에 닿는 시각 이후의 열차를 서버에 묻는다.
      * 서버는 `departAt + 탑승 전 시간` 이후 열차를 주므로 루틴의 걷는 시간과 맞게 departAt을 당긴다.
+     * 실패한 미리 보기의 [다시 시도]도 이것을 부른다.
      */
-    private fun refreshPreview() {
+    fun refreshPreview() {
         val s = _state.value
         val from = s.from ?: return
         val to = s.to ?: return
@@ -162,14 +171,22 @@ class RoutineEditViewModel(
         // 같은 조건은 다시 묻지 않고, 슬라이더를 끄는 동안은 멈춘 뒤 한 번만 묻는다(서버 요청 제한).
         val key = listOf(from.id, to.id, s.via?.id, departAt)
         if (key == previewKey) return
+        previewKey = key
         previewJob?.cancel()
+        _state.update { it.copy(preview = UiState.Loading) }
         previewJob = viewModelScope.launch {
             delay(PREVIEW_DEBOUNCE_MS)
-            previewKey = key
-            val found = (routes.routes(from, to, s.via, departAt) as? ApiResult.Ok)?.value?.routes.orEmpty()
-            val same = found.firstOrNull { it.id == route?.id } ?: found.firstOrNull()
-            val times = same?.firstBoarding?.nextTrains.orEmpty().map { it.message.removeSuffix(" 출발") }
-            _state.update { it.copy(preview = times) }
+            val result = routes.routes(from, to, s.via, departAt)
+            if (result is ApiResult.Err) previewKey = null // 같은 조건으로 다시 물을 수 있게
+            val preview = result.toUiState(isEmpty = { dto -> dto.preview(route?.id).times.isEmpty() }).mapContent { dto -> dto.preview(route?.id) }
+            _state.update { it.copy(preview = preview) }
         }
+    }
+
+    /** 루틴의 경로([routeId])가 응답에 없으면 첫 경로의 열차를 보인다. */
+    private fun RoutesDto.preview(routeId: String?): TrainPreview {
+        val route = routes.firstOrNull { it.id == routeId } ?: routes.firstOrNull()
+        val times = route?.firstBoarding?.nextTrains.orEmpty().map { it.message.removeSuffix(" 출발") }
+        return TrainPreview(times, route?.let { basisLabel(subwaySteps(it).firstOrNull()?.source) })
     }
 }

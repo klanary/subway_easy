@@ -17,6 +17,14 @@ sealed interface UiState<out T> {
     data object Offline : UiState<Nothing>
 }
 
+/** 오류를 사용자에게 할 말로. 서버가 준 문구는 그대로 쓴다. */
+fun ApiError.text(): String = when (this) {
+    ApiError.Offline -> Copy.OFFLINE
+    ApiError.Network -> Copy.NETWORK_ERROR
+    is ApiError.Server -> message
+    is ApiError.Unexpected -> Copy.UNEXPECTED_ERROR
+}
+
 /** 내용만 바꾸고 나머지 상태는 그대로 둔다. */
 fun <T, R> UiState<T>.mapContent(transform: (T) -> R): UiState<R> = when (this) {
     is UiState.Content -> UiState.Content(transform(data), stale)
@@ -31,10 +39,5 @@ fun <T> ApiResult<T>.toUiState(
     isStale: (T) -> Boolean = { false },
 ): UiState<T> = when (this) {
     is ApiResult.Ok -> if (isEmpty(value)) UiState.Empty else UiState.Content(value, isStale(value))
-    is ApiResult.Err -> when (val e = error) {
-        ApiError.Offline -> UiState.Offline
-        ApiError.Network -> UiState.Error(Copy.NETWORK_ERROR)
-        is ApiError.Server -> UiState.Error(e.message)
-        is ApiError.Unexpected -> UiState.Error(Copy.UNEXPECTED_ERROR)
-    }
+    is ApiResult.Err -> if (error == ApiError.Offline) UiState.Offline else UiState.Error(error.text())
 }

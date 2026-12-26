@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import io.github.klanary.jigeumchulbal.R
-import io.github.klanary.jigeumchulbal.ui.common.Copy
 import java.util.concurrent.atomic.AtomicInteger
 
 /** 진행 중 알림은 이 id 하나를 계속 고쳐 쓴다. 대기 서비스도 같은 id로 포그라운드 알림을 띄운다. */
@@ -16,6 +15,9 @@ const val ONGOING_NOTIFICATION_ID = 1
 /** 출발·하차 알림은 id 100부터 최근 50개를 돌려 쓴다. */
 const val ALERT_ID_BASE = 100
 const val ALERT_SLOTS = 50
+
+/** 루틴 소식에 붙이는 표시. 지금 통학 알림을 꺼도 지우지 않는다. */
+private const val ROUTINE_TAG = "routine"
 
 /**
  * 세션 알림을 안드로이드 알림으로 보인다(스펙 8.2~8.5). 알림을 누르면 홈 시트의 통학 알림이 열리고,
@@ -47,14 +49,17 @@ class SessionNotifier(
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(openSessionPendingIntent(context))
             .setAutoCancel(true)
-        manager.notify(ALERT_ID_BASE + alertCount.getAndIncrement() % ALERT_SLOTS, builder.build())
+        val tag = ROUTINE_TAG.takeIf { content is AlertContent.RoutineSkipped || content is AlertContent.RoutineFailed }
+        manager.notify(tag, ALERT_ID_BASE + alertCount.getAndIncrement() % ALERT_SLOTS, builder.build())
     }
 
+    override fun clearAlerts() = manager.activeNotifications
+        .filter { it.tag == null && it.id >= ALERT_ID_BASE }
+        .forEach { manager.cancel(it.id) }
+
     /** 대기 서비스가 startForeground에 쓴다. 세션이 그새 끝났어도 띄울 알림은 있어야 한다. */
-    fun foregroundNotification(state: SessionState, now: Long): Notification = ongoing(
-        ongoingContent(state, now, scheduler.canScheduleExact())
-            ?: OngoingContent("통학 알림", "알림을 정리하고 있어요", null, null, emptyList()),
-    )
+    fun foregroundNotification(state: SessionState, now: Long): Notification =
+        ongoing(ongoingContent(state, now, scheduler.canScheduleExact()) ?: CLEARING_UP)
 
     private fun ongoing(content: OngoingContent): Notification {
         val builder = Notification.Builder(context, CHANNEL_ONGOING)

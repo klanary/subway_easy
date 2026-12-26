@@ -67,8 +67,19 @@ class RouteFlowViewModelTest {
     @Test fun currentLocationSaysWhyItFailed() = runTest {
         val denied = vm(FakeLocationProvider(false, here))
         denied.useCurrentLocation()
-        advanceUntilIdle()
-        assertEquals(Copy.LOCATION_UNAVAILABLE, denied.state.value.originHint)
+        assertEquals(Copy.LOCATION_DENIED, denied.state.value.originHint)
+
+        fun hintOf(vm: RouteFlowViewModel): String? {
+            vm.useCurrentLocation()
+            assertEquals(Copy.LOCATING, vm.state.value.originHint)
+            advanceUntilIdle()
+            return vm.state.value.originHint
+        }
+        assertEquals(Copy.LOCATION_UNAVAILABLE, hintOf(vm(FakeLocationProvider(true, null))))
+        val found = stations.nearestResult
+        stations.nearestResult = ApiResult.Err(ApiError.Offline)
+        assertEquals(Copy.OFFLINE, hintOf(vm(FakeLocationProvider(true, here))))
+        stations.nearestResult = found
         stations.nearestResult = ApiResult.Ok(null)
         val far = vm(FakeLocationProvider(true, here))
         far.useCurrentLocation()
@@ -275,6 +286,15 @@ class RouteFlowViewModelTest {
         assertNull(vm.state.value.departAt) // 검색 조건은 그대로
     }
 
+    @Test fun searchingAgainWhileLaterTrainsLoadLetsThemBeAskedForAgain() = runTest {
+        val vm = searchedWith(pickRoute)
+        vm.loadLater(0)
+        assertTrue(vm.state.value.loadingMore)
+        vm.search()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.loadingMore)
+    }
+
     @Test fun loadLaterWithoutMatchingRouteKeepsState() = runTest {
         val vm = searchedWith(pickRoute)
         val other = picked("r2", listOf(c("5307", "08:35", "08:39")), listOf(c("2001", "08:40", "08:44")), line2 = "2호선")
@@ -287,11 +307,33 @@ class RouteFlowViewModelTest {
     }
 
     // ── 최종 리뷰 #2, #3, #4 ──
-    @Test fun hasPicksOnlyAfterUserChoice() = runTest {
+    @Test fun alertFollowsTheShownTrainOnlyAfterUserChoice() = runTest {
         val vm = searchedWith(pickRoute)
-        assertFalse(vm.state.value.hasPicks)
+        assertFalse(vm.state.value.followsTrain)
         vm.moveTrain(1, 1)
-        assertTrue(vm.state.value.hasPicks)
+        assertTrue(vm.state.value.followsTrain)
+    }
+
+    /** 정한 시각의 열차를 보여 주고 지금 오는 열차로 울리지 않는다(2026-12-25 점검). */
+    @Test fun alertFollowsTheShownTrainWhenATimeIsSet() = runTest {
+        val vm = searchedWith(pickRoute)
+        vm.setDepartAt(Instant.parse("2026-11-17T23:30:00Z"))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.followsTrain)
+    }
+
+    @Test fun aFailedLoadLaterIsSaidAndCanBeTriedAgain() = runTest {
+        val vm = searchedWith(pickRoute)
+        val ok = routes.result
+        routes.result = ApiResult.Err(ApiError.Network)
+        vm.loadLater(1)
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.laterFailed)
+        assertFalse(vm.state.value.loadingMore)
+        assertTrue(vm.state.value.exhausted.isEmpty())
+        routes.result = ok
+        vm.loadLater(1)
+        assertNull(vm.state.value.laterFailed)
     }
 
     @Test fun loadLaterForLaterSegmentShiftsBackByOffset() = runTest {

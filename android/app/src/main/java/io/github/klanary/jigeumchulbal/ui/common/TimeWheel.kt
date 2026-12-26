@@ -76,10 +76,10 @@ fun InlineTimeWheels(initialHour: Int, initialMinute: Int, onChange: (hour: Int,
     val hour = hour12 + pm * 12
     LaunchedEffect(hour, minute) { onChange(hour, minute) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Wheel("오전·오후", listOf("오전", "오후"), pm, { pm = it }, "inline-ampm", INLINE_ROW, 56.dp, MaterialTheme.typography.titleMedium)
-        Wheel("시", List(12) { if (it == 0) "12" else "$it" }, hour12, { hour12 = it }, "inline-hour", INLINE_ROW, 44.dp, MaterialTheme.typography.titleMedium)
+        Wheel(Copy.AM_PM, listOf(Copy.AM, Copy.PM), pm, { pm = it }, "inline-ampm", INLINE_ROW, 56.dp, MaterialTheme.typography.titleMedium)
+        Wheel(Copy.HOUR, List(12) { if (it == 0) "12" else "$it" }, hour12, { hour12 = it }, "inline-hour", INLINE_ROW, 44.dp, MaterialTheme.typography.titleMedium)
         Text(":", style = MaterialTheme.typography.titleMedium)
-        Wheel("분", List(60) { "%02d".format(it) }, initialMinute, { minute = it }, "inline-minute", INLINE_ROW, 44.dp, MaterialTheme.typography.titleMedium)
+        Wheel(Copy.MINUTE, List(60) { "%02d".format(it) }, initialMinute, { minute = it }, "inline-minute", INLINE_ROW, 44.dp, MaterialTheme.typography.titleMedium)
     }
 }
 

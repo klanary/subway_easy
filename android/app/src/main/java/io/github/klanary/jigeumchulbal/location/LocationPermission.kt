@@ -10,7 +10,8 @@ import androidx.compose.runtime.rememberUpdatedState
 
 /**
  * 위치 권한 요청 함수를 돌려준다. "현재 위치"를 처음 쓸 때 부른다(스펙 4.4).
- * 대략적인 위치(COARSE)만 허용해도 출발지로 충분하므로 둘 중 하나라도 허용이면 true다.
+ * 정확한 위치(FINE)를 함께 묻는다. 대략적인 위치는 1km쯤 어긋날 수 있어 옆 역이 나온다.
+ * 대략만 허용해도 가까운 역은 찾아 주므로 둘 중 하나라도 허용이면 true다.
  */
 @Composable
 fun rememberLocationPermissionRequest(onResult: (granted: Boolean) -> Unit): () -> Unit {

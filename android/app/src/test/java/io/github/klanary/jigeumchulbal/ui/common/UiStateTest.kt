@@ -17,8 +17,8 @@ class UiStateTest {
 
     @Test fun serverMessageShownAsIs() =
         assertEquals(
-            UiState.Error("대중교통 경로를 찾지 못했어요."),
-            ApiResult.Err(ApiError.Server("NO_ROUTE", "NO_RESULTS", "대중교통 경로를 찾지 못했어요.")).toUiState<Int>(),
+            UiState.Error("지하철로 갈 수 있는 경로가 없어요."),
+            ApiResult.Err(ApiError.Server("NO_ROUTE", "NO_SUBWAY", "지하철로 갈 수 있는 경로가 없어요.")).toUiState<Int>(),
         )
 
     @Test fun networkErrorUsesCopy() =

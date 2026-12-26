@@ -138,4 +138,21 @@ class RoutineRunnerTest {
         assertEquals(listOf<AlertContent>(AlertContent.RoutineSkipped("등교")), notifier.alerts)
         assertEquals(0L, (next.state.value as SessionState.Waiting).startedAt)
     }
+
+    // --- 끄거나 지운 루틴은 이미 켜진 알림도 끝낸다(제품 원칙 6: 사용자가 켠 알림만 울린다) ---
+
+    @Test fun turningTheRoutineOffEndsItsWaiting() = runTest {
+        runner().run(7)
+        controller.endRoutine(8) // 다른 루틴
+        assertEquals(7L, (controller.state.value as SessionState.Waiting).routineId)
+        controller.endRoutine(7)
+        assertEquals(SessionState.Idle, controller.state.value)
+    }
+
+    @Test fun turningTheRoutineOffKeepsTheRide() = runTest { // 이미 탔으면 내릴 때는 알린다
+        runner().run(7)
+        controller.dispatch(SessionEvent.Boarded)
+        controller.endRoutine(7)
+        assertTrue(controller.state.value is SessionState.Riding)
+    }
 }

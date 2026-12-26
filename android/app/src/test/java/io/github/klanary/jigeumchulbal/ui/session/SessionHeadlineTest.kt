@@ -8,6 +8,7 @@ import io.github.klanary.jigeumchulbal.session.TrainPlan
 import io.github.klanary.jigeumchulbal.session.WaitMode
 import io.github.klanary.jigeumchulbal.session.WaitTarget
 import io.github.klanary.jigeumchulbal.session.ongoingContent
+import io.github.klanary.jigeumchulbal.session.sessionHeadline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -36,11 +37,15 @@ class SessionHeadlineTest {
         sessionHeadline(waiting(TrainPlan(60_000, 240_000, "성수"), WaitMode.MINUTES_BEFORE), 0),
     )
 
-    /** 화면과 진행 중 알림이 같은 분을 말한다. */
-    @Test fun minutesToLeaveMatchTheNotification() {
-        val s = waiting(TrainPlan(59_000, 119_000, "광운대"))
-        assertEquals("1분 뒤에 출발하세요", sessionHeadline(s, now = 0))
-        assertEquals("1분 뒤 출발 · ${formatClock(119_000)} 광운대행 열차", ongoingContent(s, now = 0, exactAlarms = true)!!.text)
+    /** 화면과 진행 중 알림이 같은 분을 말하고, 남은 시간을 실제보다 길게 말하지 않는다. */
+    @Test fun minutesToLeaveNeverPromiseMoreTimeThanThereIs() {
+        val s = waiting(TrainPlan(179_000, 239_000, "광운대"))
+        val train = "${formatClock(239_000)} 광운대행 열차"
+        fun said(now: Long) = sessionHeadline(s, now) to ongoingContent(s, now, exactAlarms = true)!!.text
+        assertEquals("2분 뒤에 출발하세요" to "2분 뒤 출발 · $train", said(now = 0))
+        assertEquals("1분 뒤에 출발하세요" to "1분 뒤 출발 · $train", said(now = 60_000))
+        assertEquals("곧 출발하세요" to "곧 출발 · $train", said(now = 120_000))
+        assertEquals("지금 출발하세요" to "지금 출발하세요 · $train", said(now = 179_000))
     }
 
     @Test fun underAMinuteIsSoon() =

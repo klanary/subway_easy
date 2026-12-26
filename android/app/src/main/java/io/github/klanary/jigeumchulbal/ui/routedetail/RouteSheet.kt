@@ -77,6 +77,7 @@ import io.github.klanary.jigeumchulbal.session.waitStartFromRoute
 import io.github.klanary.jigeumchulbal.session.withoutPaths
 import kotlinx.serialization.json.Json
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.basisLabel
 import io.github.klanary.jigeumchulbal.ui.common.SwitchRow
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -122,14 +123,14 @@ internal fun RouteSheet(
 ) {
     val route = state.pickedRoute
     // 도보만인 경로는 알림을 걸지 않는다.
-    val footer: (@Composable () -> Unit)? = route?.takeIf { it.hasTransit() }?.let { { sessionButtons(it, state.hasPicks) } }
+    val footer: (@Composable () -> Unit)? = route?.takeIf { it.hasTransit() }?.let { { sessionButtons(it, state.followsTrain) } }
     SheetLayout(footer) {
         // 닫기는 역 패널·검색과 같은 왼쪽 위에 둔다. 여정을 모두 지우고 처음으로 간다.
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = tripActions.clear, Modifier.offset(x = -Spacing.m)) { Icon(Icons.Filled.Close, contentDescription = Copy.CLEAR_TRIP) }
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 FilterChip(state.departAt == null, actions.departNow, { Text(Copy.SHEET_NOW) })
-                FilterChip(state.departAt != null, actions.pickTime, { Text(state.departAt?.let { "${formatClock(it.toEpochMilli())} 출발" } ?: Copy.SHEET_PICK_TIME) })
+                FilterChip(state.departAt != null, actions.pickTime, { Text(state.departAt?.let { Copy.leavesAt(formatClock(it.toEpochMilli())) } ?: Copy.SHEET_PICK_TIME) })
             }
             IconButton(onClick = tripActions.swap) { Icon(SwapIcon, contentDescription = Copy.SWAP) }
         }
@@ -148,7 +149,10 @@ internal fun RouteSheet(
                     RouteSteps(route, viaName = trip.via?.name) { k ->
                         state.picks.getOrNull(k)?.let {
                             val filter = state.choices.getOrNull(k)?.filter ?: ExpressFilter.ALL
-                            TrainPickRow(it.copy(needsMore = it.needsMore && k !in state.exhausted), k, filter, state.loadingMore, k in state.exhausted, now, picks)
+                            TrainPickRow(
+                                it.copy(needsMore = it.needsMore && k !in state.exhausted), k, filter,
+                                state.loadingMore, k in state.exhausted, failed = k == state.laterFailed, now, picks,
+                            )
                         }
                     }
                 }
@@ -170,7 +174,7 @@ private fun RouteChoices(routes: List<RouteDto>, selected: String?, onSelect: (S
                 Modifier.clip(ButtonShape).then(look).selectable(on, role = Role.RadioButton) { onSelect(route.id) }.padding(Spacing.m),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                Text(route.arriveAt?.let { "${clockTime(it)} 도착" } ?: ui.totalText, style = MaterialTheme.typography.titleMedium)
+                Text(arrivalText(route) ?: ui.totalText, style = MaterialTheme.typography.titleMedium)
                 Text("${ui.totalText} · ${ui.transfersText}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) { ui.lines.forEach { LineBadge(it) } }
             }
@@ -206,15 +210,15 @@ internal fun RouteFacts(route: RouteDto, ui: RouteCardUi, head: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         val leave = route.departAt
-        val arrive = route.arriveAt
-        if (leave != null && arrive != null) {
+        val arrives = arrivalText(route)
+        if (leave != null && arrives != null) {
             // 큰 글이 이미 출발 시각이면 되풀이하지 않는다.
-            val leaves = "${clockTime(leave)} 출발"
-            Text(listOfNotNull(leaves.takeIf { it != head }, "${clockTime(arrive)} 도착").joinToString(" → "), style = MaterialTheme.typography.titleMedium)
+            val leaves = Copy.leavesAt(clockTime(leave))
+            Text(listOfNotNull(leaves.takeIf { it != head }, arrives).joinToString(" → "), style = MaterialTheme.typography.titleMedium)
         } else {
             ui.boardingText?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         }
-        val sources = subwaySteps(route).mapNotNull { sourceLabel(it.source) }.distinct()
+        val sources = subwaySteps(route).mapNotNull { basisLabel(it.source) }.distinct()
         Text((listOf(ui.totalText, ui.transfersText) + sources).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = muted)
         FlowRow(
             Modifier.padding(top = Spacing.xs).semantics(mergeDescendants = true) {},
@@ -223,7 +227,7 @@ internal fun RouteFacts(route: RouteDto, ui: RouteCardUi, head: String) {
             ui.parts.forEach { (label, minutes) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     if (label in ui.lines) LineBadge(label) else Text(label, style = MaterialTheme.typography.bodySmall, color = muted)
-                    Text("${minutes}분", style = MaterialTheme.typography.bodySmall)
+                    Text(Copy.minutes(minutes), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -245,13 +249,12 @@ private fun IconAction(icon: ImageVector, label: String, description: String, ti
 }
 
 /** [출발할 때 알려 주기]이 시작할 일. 첫 탑승역의 열차 정보가 없으면 null이다. */
-internal fun waitingStart(route: RouteDto, vibration: Boolean, hasPicks: Boolean): ((AppSettings) -> SessionEvent)? =
+internal fun waitingStart(route: RouteDto, vibration: Boolean, followsTrain: Boolean): ((AppSettings) -> SessionEvent)? =
     waitStartFromRoute(route)?.let { start ->
         { settings ->
             SessionEvent.StartWaiting(
                 start.target, start.mode, route.withoutPaths(), start.travelSec, settings, alightAlerts = vibration,
-                // 직접 고른 열차가 있을 때만 그 열차에 맞춘다(설계 §5.4 "고르지 않고 시작하면 지금과 같다")
-                chosen = start.chosen.takeIf { hasPicks },
+                chosen = start.chosen.takeIf { followsTrain },
             )
         }
     }
@@ -261,9 +264,9 @@ internal fun waitingStart(route: RouteDto, vibration: Boolean, hasPicks: Boolean
  * [하차 알림 시작]도 나온다. 끈 채 시작한 알림은 [탑승했어요]에서 끝난다(재설계 스펙 D2, 4.5).
  */
 @Composable
-internal fun SessionButtons(route: RouteDto, hasPicks: Boolean, startSession: ((AppSettings) -> SessionEvent) -> Unit) {
+internal fun SessionButtons(route: RouteDto, followsTrain: Boolean, startSession: ((AppSettings) -> SessionEvent) -> Unit) {
     var vibration by rememberSaveable { mutableStateOf(false) }
-    val waiting = remember(route, vibration, hasPicks) { waitingStart(route, vibration, hasPicks) }
+    val waiting = remember(route, vibration, followsTrain) { waitingStart(route, vibration, followsTrain) }
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SwitchRow(Copy.VIBRATION_ALERTS, vibration, { vibration = it })
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -323,11 +326,7 @@ private fun StepRow(step: StepDto, transfer: String?, pickRow: (@Composable () -
             }
             stepDetail(step)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             step.guidance.takeIf { shouldShowGuidance(step) }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            if (pickRow != null) {
-                pickRow()
-            } else {
-                trainLine(step)?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
-            }
+            pickRow?.invoke()
             // 환승역에서 타고 온 열차가 도착한 뒤 출발하는 열차 두 대
             transfer?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         }
@@ -346,6 +345,7 @@ private fun TrainPickRow(
     current: ExpressFilter,
     loadingMore: Boolean,
     exhausted: Boolean,
+    failed: Boolean,
     now: Long,
     actions: TrainPickActions,
 ) {
@@ -389,6 +389,7 @@ private fun TrainPickRow(
         pick.warning?.let {
             Text("⚠ $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
+        if (failed) Text(Copy.LATER_FAILED, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         // 더 불러와도 새 열차가 없었다: 마지막 열차(최종 리뷰 #4)
         if (exhausted && pick.train != null && !pick.canNext) {
             Text(Copy.NO_LATER_TRAIN, style = MaterialTheme.typography.bodySmall)

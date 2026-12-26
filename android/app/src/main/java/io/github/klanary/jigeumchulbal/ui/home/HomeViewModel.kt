@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 data class HomeUiState(val favoriteRoutes: List<FavoriteRouteEntity> = emptyList())
 
-/** 홈. 만들어질 때 잠든 서버를 깨우되 응답을 기다리지 않고, 기기에 저장된 자주 가는 경로부터 보여준다(스펙 10.1). */
+/** 홈. 만들어질 때 잠든 서버를 깨우되 응답을 기다리지 않고, 기기에 저장된 즐겨찾는 경로부터 보여준다(스펙 10.1). */
 class HomeViewModel(
     favorites: FavoriteRepository,
     server: ServerRepository,
@@ -29,7 +29,7 @@ class HomeViewModel(
     init {
         viewModelScope.launch { server.wake() }
         viewModelScope.launch {
-            // 자주 가는 경로: 지금 시간대에 많이 쓴 경로부터(스펙 7.2). 정렬 기준 시각은 홈을 연 때다.
+            // 즐겨찾는 경로: 지금 시간대에 많이 쓴 경로부터(스펙 7.2). 정렬 기준 시각은 홈을 연 때다.
             val now = Instant.ofEpochMilli(clock()).atZone(zone)
             val since = now.minusDays(30).toInstant().toEpochMilli()
             combine(favorites.routes, favorites.usagesSince(since)) { routes, usages ->

@@ -1,5 +1,6 @@
 package io.github.klanary.jigeumchulbal.routine
 
+import io.github.klanary.jigeumchulbal.ui.common.Copy
 import java.time.DayOfWeek
 import java.time.ZonedDateTime
 
@@ -10,14 +11,12 @@ fun dayBit(day: DayOfWeek): Int = 1 shl (day.value - 1)
 
 const val ALL_DAYS = 0b111_1111
 
-private val DAY_NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
-
 /** "월 수 금", 7일 모두면 "매일". */
 fun daysLabel(days: Int): String = when (days and ALL_DAYS) {
-    ALL_DAYS -> "매일"
-    WEEKDAYS -> "월~금"
-    ALL_DAYS - WEEKDAYS -> "주말"
-    else -> DayOfWeek.entries.filter { days and dayBit(it) != 0 }.joinToString(" ") { DAY_NAMES[it.value - 1] }
+    ALL_DAYS -> Copy.EVERY_DAY
+    WEEKDAYS -> Copy.MON_TO_FRI
+    ALL_DAYS - WEEKDAYS -> Copy.WEEKEND
+    else -> DayOfWeek.entries.filter { days and dayBit(it) != 0 }.joinToString(" ") { Copy.WEEKDAYS[it.value - 1] }
 }
 
 /** 월~금. */

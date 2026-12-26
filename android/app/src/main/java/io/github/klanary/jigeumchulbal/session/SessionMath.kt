@@ -37,13 +37,15 @@ fun departurePlan(
         trainArrivalAt = receivedAt + sec * SECOND_MS,
         destination = dto.destination,
         trainNo = dto.trainNo,
+        basis = dto.basis,
     )
 }
 
 /**
  * 고른 열차의 출발 타이밍(열차 고르기 설계 §5.4). 어느 실시간 열차가 그 열차인지는 서버가 찾아 [answer]로 준다.
  * 아직 안 보이면(실시간 범위 밖, 실측 노선, 예전 서버) 고른 출발 시각으로 정한다.
- * 따라가던 열차가 떠났으면 [previous]를 그대로 돌려준다. 다음 열차로 슬쩍 넘어가지 않고 놓친 것으로 판단하게 한다.
+ * 따라가던 열차가 떠났거나 목록에서 빠졌으면 [previous]를 그대로 돌려준다. 다음 열차로 슬쩍 넘어가지 않고,
+ * 늦게 오는 열차를 처음 고른 시각으로 되돌려 놓쳤다고 하지도 않는다.
  */
 fun chosenPlan(
     answer: FollowedTrainDto?,
@@ -53,15 +55,27 @@ fun chosenPlan(
     travelSec: Int,
     marginSec: Int,
 ): TrainPlan {
-    if (answer?.state == "left" && previous != null) return previous
-    val arrival = answer?.remainingSec?.let { receivedAt + it * SECOND_MS } ?: chosen.departsAt
+    val live = answer?.remainingSec?.let { receivedAt + it * SECOND_MS }
+    if (live == null && previous?.liveNo != null) return previous
+    val arrival = live ?: chosen.departsAt
     return TrainPlan(
         alertAt = arrival - (travelSec + marginSec) * SECOND_MS,
         trainArrivalAt = arrival,
         destination = answer?.destination,
         trainNo = chosen.trainNo,
         liveNo = answer?.liveNo,
+        basis = if (live != null) "realtime" else chosen.basis,
     )
+}
+
+/**
+ * 이미 알린 열차([plan])가 지금 언제 오는지. 번호가 같은 열차만 그 열차로 본다(시각으로 찾으면 다음 열차를 따라간다).
+ * 목록에 없으면 null.
+ */
+fun followPlan(trains: List<TrainDto>, receivedAt: Long, plan: TrainPlan): TrainPlan? {
+    val key = bareTrainNo(plan.trainNo) ?: return null
+    val (dto, sec) = trains.withRemaining().firstOrNull { (dto, _) -> bareTrainNo(dto.trainNo) == key } ?: return null
+    return plan.copy(trainArrivalAt = receivedAt + sec * SECOND_MS, basis = dto.basis)
 }
 
 /** 도착 N분 전(역 상세에서 시작): 남은 시간을 아는 첫 열차가 [leadSec] 전이 되는 시각. 이미 지났으면 지금. */
@@ -72,6 +86,7 @@ fun minutesBeforePlan(trains: List<TrainDto>, receivedAt: Long, leadSec: Int, no
         trainArrivalAt = receivedAt + sec * SECOND_MS,
         destination = dto.destination,
         trainNo = dto.trainNo,
+        basis = dto.basis,
     )
 }
 
@@ -116,15 +131,13 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
         null
     }
 
-    var elapsedMs = 0L
     var passedStops = 0 // 지점으로 치지 않고 지나온 정거장. 그 열차에서 내릴 지점에 더한다.
     val points = mutableListOf<AlightPoint>()
-    // 운행표 경로(2026-11-18)는 구간마다 실제 열차 시각이 있다. 첫 열차 출발부터 그 구간 도착까지로 재야
-    // 환승역에서 기다리는 시간이 들어간다(최종 리뷰 #4). 시각이 없는 옛 경로는 단계 소요를 더한다.
-    val firstDepart = steps[start].step.departsAt?.let(::epochMs)
+    val late = steps[start].step.departsAt?.let(::epochMs)?.let { boardedAt - it } // 계획한 첫 열차보다 얼마나 늦게 탔는지
+    var alightAt = boardedAt
     steps.drop(start).forEach { indexed ->
         val step = indexed.step
-        elapsedMs += step.durationSec * SECOND_MS
+        alightAt = step.endsAt(alightAt, late)
         if (!step.isTransit()) return@forEach
         val next = transit.getOrNull(transit.indexOf(indexed) + 1)?.step
         val stops = passedStops + ((step.stops?.size ?: 1) - 1).coerceAtLeast(0)
@@ -133,8 +146,6 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
             return@forEach
         }
         passedStops = 0
-        val arrives = step.arrivesAt?.let(::epochMs)
-        val alightAt = if (firstDepart != null && arrives != null) boardedAt + (arrives - firstDepart) else boardedAt + elapsedMs
         val kind = when {
             indexed === lastTransit -> PointKind.FINAL
             indexed === viaStep -> PointKind.VIA
@@ -159,6 +170,22 @@ fun alightPoints(route: RouteDto, boardedAt: Long, from: StartFrom, leadSec: Int
     return points
 }
 
+/** 계획한 첫 열차보다 이보다 일찍 탔으면 그 계획의 열차가 아니다(다른 날 타는 루틴). */
+private const val SAME_PLAN_MS = 30 * MINUTE_MS
+
+/**
+ * [at]에 이 단계를 시작하면 끝나는 시각. 운행표 경로(2026-11-18)는 구간마다 계획한 열차 시각이 있어, 갈아탈 열차를 기다리는
+ * 시간까지 들어간다. 늦게 탔으면([late]) 갈아탈 열차까지 남은 만큼만 기다리고, 조금 일찍 탔으면 갈아탈 열차도 그만큼 이르다고 본다.
+ * 다른 날의 계획이면 기다리지 않는다고 본다. 모를 때는 늦게 알리기보다 일찍 알린다(제품 원칙 3).
+ */
+private fun StepDto.endsAt(at: Long, late: Long?): Long {
+    val departs = departsAt?.let(::epochMs)
+    val arrives = arrivesAt?.let(::epochMs)
+    if (departs == null || arrives == null || late == null) return at + durationSec * SECOND_MS
+    val train = if (late < -SAME_PLAN_MS) at else departs + minOf(late, 0)
+    return maxOf(at, train) + (arrives - departs)
+}
+
 private fun epochMs(iso: String): Long? =
     runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
 
@@ -176,22 +203,12 @@ fun SessionState.Riding.currentPoint(): AlightPoint? = points.getOrNull(nextInde
  */
 fun SessionState.Riding.indexAt(now: Long): Int = points.indexOfFirst { it.alightAt > now }.takeIf { it >= 0 } ?: points.lastIndex
 
-/** 남은 시간을 분으로 올린다(1초만 남아도 1분). */
-fun ceilMinutes(ms: Long): Long = (ms + MINUTE_MS - 1) / MINUTE_MS
-
 /** [at]까지 남은 초(내림). 지났으면 음수다. */
 fun secondsUntil(at: Long, now: Long): Int = (at - now).floorDiv(SECOND_MS).toInt()
 
 private fun StepDto.isStartOf(from: StartFrom) = when (from) {
     StartFrom.FIRST_SUBWAY -> mode == StepMode.SUBWAY
     StartFrom.FIRST_TRANSIT -> isTransit()
-}
-
-/** 알림 문구의 지점 이름: 버스는 "OO 정류장", 지하철은 "역"을 한 번만 붙인다("서울역역" 방지). */
-fun stopLabel(point: AlightPoint): String = when {
-    point.isBus -> "${point.name} 정류장"
-    point.name.endsWith("역") -> point.name
-    else -> "${point.name}역"
 }
 
 /** 실시간 도착 그룹 중 기다리는 호선(과 방향)의 첫 그룹. 방면은 서버가 이미 걸러서 돌려준다. */

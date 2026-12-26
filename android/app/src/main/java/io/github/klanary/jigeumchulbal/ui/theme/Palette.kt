@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 
 private val LightSurface = Color(0xFFFFFFFF)
 /** 테두리·스위치 등 글자 아닌 요소(3:1). 옅은 구분선은 outlineVariant(최종 리뷰). */
-private val LightOutline = Color(0xFF8A93A0)
+private val LightOutline = Color(0xFF828B98)
 private val LightDivider = Color(0xFFE6E8EC)
 
 val LightColors: ColorScheme = lightColorScheme(

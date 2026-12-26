@@ -19,7 +19,7 @@ class WaitingPoller(
     suspend fun run() {
         while (true) {
             val waiting = state() as? SessionState.Waiting ?: return
-            if (clock() >= waiting.deadlineAt) {
+            if (clock() >= waiting.endsAt) {
                 dispatch(SessionEvent.Timeout)
                 return
             }

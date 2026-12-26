@@ -2,6 +2,7 @@ package io.github.klanary.jigeumchulbal.ui.linemap
 
 import io.github.klanary.jigeumchulbal.MainDispatcherRule
 import io.github.klanary.jigeumchulbal.data.model.GeoPoint
+import io.github.klanary.jigeumchulbal.data.remote.ApiError
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.remote.NearestStationDto
 import io.github.klanary.jigeumchulbal.fakes.FakeLocationProvider
@@ -51,6 +52,16 @@ class LineMapViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.selected)
         assertEquals(Copy.NO_STATION_NEARBY, vm.state.value.message)
+    }
+
+    @Test fun locateSaysItIsLookingThenWhyItFailed() = runTest {
+        stations.nearestResult = ApiResult.Err(ApiError.Offline)
+        val vm = vm()
+        advanceUntilIdle()
+        vm.locate()
+        assertEquals(Copy.LOCATING, vm.state.value.message)
+        advanceUntilIdle()
+        assertEquals(Copy.OFFLINE, vm.state.value.message)
     }
 
     /** 노선도에 없어도 열차 시각은 볼 수 있다. */

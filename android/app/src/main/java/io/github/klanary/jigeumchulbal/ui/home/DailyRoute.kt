@@ -33,11 +33,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
-/** 자주 가는 경로의 지금 답. [receivedAt]은 받은 시각. */
-data class DailyRoute(val favoriteId: Long, val route: RouteDto, val receivedAt: Long)
+/** 즐겨찾는 경로의 지금 답. [receivedAt]은 받은 시각이고, [stale]이면 그 뒤로 새로 고치지 못했다. */
+data class DailyRoute(val favoriteId: Long, val route: RouteDto, val receivedAt: Long, val stale: Boolean = false)
 
-/** 홈 첫머리의 매일 가는 길. 홈이 보이는 동안 1분마다 다시 찾는다. 찾지 못하면 null이고 보통 줄로 보인다. */
+/**
+ * 홈 첫머리의 매일 가는 길. 홈이 보이는 동안 1분마다 다시 찾는다. 새로 고침이 실패하면 아직 떠나지 않은 답은
+ * 늦어졌다고 표시해 두고, 보일 답이 없으면 null이라 보통 줄로 보인다.
+ */
 class DailyRouteViewModel(
     private val routes: RouteRepository,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -49,8 +53,13 @@ class DailyRouteViewModel(
         while (true) {
             val trip = favorite.toTrip()
             val result = routes.routes(trip.from!!, trip.to!!, trip.via, null)
-            val route = (result as? ApiResult.Ok)?.value?.routes?.fastest()
-            _state.value = route?.let { DailyRoute(favorite.id, it, clock()) }
+            val now = clock()
+            _state.update { shown ->
+                when (result) {
+                    is ApiResult.Ok -> result.value.routes.fastest()?.let { DailyRoute(favorite.id, it, now) }
+                    is ApiResult.Err -> shown?.takeIf { it.favoriteId == favorite.id && departsIn(it.route, now) != null }?.copy(stale = true)
+                }
+            }
             delay(REFRESH_MS)
         }
     }
@@ -65,8 +74,8 @@ fun departsIn(route: RouteDto, now: Long): String? {
     return when {
         sec < 0 -> null
         sec < 60 -> Copy.DEPARTS_SOON
-        sec >= 3_600 -> "${formatClock(at)} 출발"
-        else -> "${sec / 60}분 뒤 출발"
+        sec >= 3_600 -> Copy.leavesAt(formatClock(at))
+        else -> Copy.leavesIn(sec / 60)
     }
 }
 
@@ -77,17 +86,20 @@ internal fun DailyRouteCard(title: String, daily: DailyRoute, now: Long, onOpen:
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (daily.stale) Text(Copy.STALE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
             val head = departsIn(daily.route, now) ?: ui.totalText
             Text(head, style = MaterialTheme.typography.headlineMedium)
             RouteFacts(daily.route, ui, head)
+            val canAlert = waitStartFromRoute(daily.route) != null
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedButton(onClick = onOpen, Modifier.weight(1f).heightIn(min = 48.dp), shape = ButtonShape) { Text(Copy.SEE_TRAINS) }
                 Button(
                     onClick = onAlert, Modifier.weight(1.4f).heightIn(min = 48.dp), shape = ButtonShape,
                     contentPadding = PaddingValues(horizontal = Spacing.m),
-                    enabled = waitStartFromRoute(daily.route) != null,
+                    enabled = canAlert,
                 ) { Text(Copy.PRE_BOARDING_ALERT) }
             }
+            if (!canAlert) Text(Copy.NO_REALTIME_FOR_ROUTE, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

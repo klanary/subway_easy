@@ -5,9 +5,9 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 기기에만 저장하는 데이터(스펙 5.4, 재설계 스펙 7). 서버에는 보내지 않는다.
+// 기기에만 저장하는 데이터(스펙 5.4, 재설계 스펙 7). 다음 열차를 물을 때 역 id만 서버로 간다.
 
-/** 자주 가는 경로. 출발·경유·도착은 역 id와 화면 이름으로 저장한다(재설계 스펙 D10). */
+/** 즐겨찾는 경로. 출발·경유·도착은 역 id와 화면 이름으로 저장한다(재설계 스펙 D10). */
 @Entity(tableName = "favorite_routes")
 data class FavoriteRouteEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -20,7 +20,7 @@ data class FavoriteRouteEntity(
     val createdAt: Long,
 )
 
-/** 자주 가는 경로의 사용 기록. 경로를 지우면 기록도 함께 지워진다. */
+/** 즐겨찾는 경로의 사용 기록. 경로를 지우면 기록도 함께 지워진다. */
 @Entity(
     tableName = "route_usages",
     foreignKeys = [

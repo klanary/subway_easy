@@ -276,7 +276,7 @@ fun LineMapScreen(
                 onFavorite = { showTrip(it.toTrip()) },
                 daily = dailyRoute,
                 now = rememberNow(),
-                onDailyAlert = { route -> waitingStart(route, vibration = false, hasPicks = false)?.let(startSession) },
+                onDailyAlert = { route -> waitingStart(route, vibration = false, followsTrain = false)?.let(startSession) },
             )
             is HomeStep.Station -> StationSheet(shown.stationId, trip, onRole = ::fill, onDismiss = viewModel::closeSheet)
             is HomeStep.Search -> SearchSheet(
@@ -307,7 +307,7 @@ fun LineMapScreen(
                     },
                 ),
                 picks = TrainPickActions(flow::moveTrain, flow::loadLater, flow::setExpressFilter, flow::unpin),
-                sessionButtons = { picked, hasPicks -> SessionButtons(picked, hasPicks, startSession) },
+                sessionButtons = { picked, followsTrain -> SessionButtons(picked, followsTrain, startSession) },
             )
         }
     }
@@ -383,7 +383,8 @@ internal fun LineMapContent(
                 val result = snackbar.showSnackbar(
                     message,
                     actionLabel = action?.let { Copy.OPEN_SETTINGS },
-                    duration = SnackbarDuration.Short,
+                    // 찾는 중이라는 말은 결과가 나올 때까지 둔다.
+                    duration = if (message == Copy.LOCATING) SnackbarDuration.Indefinite else SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed && action != null) onMessageAction(action)
                 onConsumeMessage()

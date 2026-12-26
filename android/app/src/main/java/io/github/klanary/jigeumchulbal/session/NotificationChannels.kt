@@ -13,8 +13,8 @@ const val CHANNEL_ALERTS = "session_alerts"
 
 /** 앱 시작 때마다 부른다. 이미 있는 채널은 그대로 두므로 사용자가 바꾼 채널 설정도 유지된다. */
 fun createNotificationChannels(context: Context) {
-    val ongoing = NotificationChannel(CHANNEL_ONGOING, "진행 중인 통학", NotificationManager.IMPORTANCE_LOW)
-    val alerts = NotificationChannel(CHANNEL_ALERTS, "출발·하차 알림", NotificationManager.IMPORTANCE_HIGH).apply {
+    val ongoing = NotificationChannel(CHANNEL_ONGOING, ONGOING_CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW)
+    val alerts = NotificationChannel(CHANNEL_ALERTS, ALERTS_CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
         enableVibration(true)
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     }

@@ -11,12 +11,14 @@ const val EXTRA_ALARM_ID = "alarm_id"
 /** 알람마다 고유한 요청 코드(스펙 8.4). 같은 코드로 다시 예약하면 이전 예약을 덮어쓴다. */
 fun AlarmId.requestCode(): Int = when (this) {
     AlarmId.PreBoarding -> 1000
+    AlarmId.Watch -> 1001
     is AlarmId.Alight -> 2000 + index
     AlarmId.SessionEnd -> 3000
 }
 
 fun AlarmId.encode(): String = when (this) {
     AlarmId.PreBoarding -> "PRE_BOARDING"
+    AlarmId.Watch -> "WATCH"
     is AlarmId.Alight -> "ALIGHT:$index"
     AlarmId.SessionEnd -> "SESSION_END"
 }
@@ -24,6 +26,7 @@ fun AlarmId.encode(): String = when (this) {
 fun decodeAlarmId(value: String?): AlarmId? = when {
     value == null -> null
     value == "PRE_BOARDING" -> AlarmId.PreBoarding
+    value == "WATCH" -> AlarmId.Watch
     value == "SESSION_END" -> AlarmId.SessionEnd
     value.startsWith("ALIGHT:") ->
         value.removePrefix("ALIGHT:").toIntOrNull()?.takeIf { it in 0 until MAX_ALIGHT_POINTS }?.let { AlarmId.Alight(it) }

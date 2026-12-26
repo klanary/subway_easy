@@ -9,6 +9,7 @@ import android.os.Build
 /**
  * 알람 예약(스펙 8.4). 정확한 알람 권한이 있으면 setAlarmClock(절전 모드에서도 제시간에 울림),
  * 없으면 setAndAllowWhileIdle(부정확 — 화면에 "알림이 늦을 수 있어요"를 보여준다).
+ * 앱이 스스로 깨어나기만 하는 알람은 휴대폰의 "다음 알람"에 보이지 않게 setExactAndAllowWhileIdle로 건다.
  */
 class AndroidAlarmScheduler(
     private val context: Context,
@@ -19,10 +20,11 @@ class AndroidAlarmScheduler(
 
     override fun schedule(id: AlarmId, atMillis: Long) {
         val operation = alarmIntent(id, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
-        if (canScheduleExact()) {
-            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(atMillis, openSessionPendingIntent(context)), operation)
-        } else {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
+        when {
+            !canScheduleExact() -> alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
+            id == AlarmId.Watch || id == AlarmId.SessionEnd ->
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
+            else -> alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(atMillis, openSessionPendingIntent(context)), operation)
         }
     }
 
@@ -34,7 +36,7 @@ class AndroidAlarmScheduler(
     }
 
     override fun cancelAll() {
-        (listOf(AlarmId.PreBoarding, AlarmId.SessionEnd) + (0 until MAX_ALIGHT_POINTS).map { AlarmId.Alight(it) })
+        (listOf(AlarmId.PreBoarding, AlarmId.Watch, AlarmId.SessionEnd) + (0 until MAX_ALIGHT_POINTS).map { AlarmId.Alight(it) })
             .forEach(::cancel)
     }
 

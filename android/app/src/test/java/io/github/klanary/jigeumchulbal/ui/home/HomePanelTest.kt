@@ -7,6 +7,7 @@ import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
 import io.github.klanary.jigeumchulbal.ui.linemap.HomeSheet
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +73,19 @@ class HomePanelTest {
         rule.onAllNodesWithText("출발1 → 도착1", substring = true).assertCountEquals(1) // 카드와 줄에 두 번 나오지 않는다
     }
 
+    @Test fun aLateAnswerSaysItIsLate() {
+        set(favorites = listOf(fav(1)), daily = DailyRoute(1, route, 0, stale = true))
+        rule.onNodeWithText("7분 뒤 출발").assertExists()
+        rule.onNodeWithText(Copy.STALE).assertExists()
+    }
+
+    /** 눌리지 않는 버튼은 까닭을 말한다. */
+    @Test fun anAlertThatCannotStartSaysWhy() {
+        set(favorites = listOf(fav(1)), daily = DailyRoute(1, route.copy(firstBoarding = null), 0))
+        rule.onNodeWithText(Copy.PRE_BOARDING_ALERT).assertIsNotEnabled()
+        rule.onNodeWithText(Copy.NO_REALTIME_FOR_ROUTE).assertExists()
+    }
+
     @Test fun tappingRoutineCallsOnRoutine() {
         val tapped = mutableListOf<Long>()
         set(onRoutine = { tapped += it.id })
@@ -86,7 +100,7 @@ class HomePanelTest {
         assertEquals(1, opened)
     }
 
-    /** 자주 가는 경로가 많아도 패널이 노선도를 절반 넘게 덮지 않는다(Review Focus 5). */
+    /** 즐겨찾는 경로가 많아도 패널이 노선도를 절반 넘게 덮지 않는다(Review Focus 5). */
     @Test fun panelNeverCoversHalfTheScreen() {
         set(favorites = (1L..10L).map(::fav))
         val b = rule.onNodeWithTag("panel").getUnclippedBoundsInRoot()

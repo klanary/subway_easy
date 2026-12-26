@@ -2,6 +2,7 @@ package io.github.klanary.jigeumchulbal.ui.routine
 
 import io.github.klanary.jigeumchulbal.MainDispatcherRule
 import io.github.klanary.jigeumchulbal.data.model.StationRef
+import io.github.klanary.jigeumchulbal.data.remote.ApiError
 import io.github.klanary.jigeumchulbal.data.remote.ApiResult
 import io.github.klanary.jigeumchulbal.data.remote.RoutesDto
 import io.github.klanary.jigeumchulbal.data.remote.TrainDto
@@ -12,6 +13,7 @@ import io.github.klanary.jigeumchulbal.routine.RoutineDraft
 import io.github.klanary.jigeumchulbal.routine.RoutineEntity
 import io.github.klanary.jigeumchulbal.routine.dayBit
 import io.github.klanary.jigeumchulbal.ui.common.Copy
+import io.github.klanary.jigeumchulbal.ui.common.UiState
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -36,7 +38,10 @@ class RoutineEditViewModelTest {
     private val repo = FakeRoutineRepository()
     private val routes = FakeRouteRepository().apply {
         val fb = route.firstBoarding!!
-        val scheduled = route.copy(firstBoarding = fb.copy(nextTrains = listOf(TrainDto("성수", 0, "08:14 출발"), TrainDto("성수", 0, "08:22 출발"))))
+        val scheduled = route.copy(
+            firstBoarding = fb.copy(nextTrains = listOf(TrainDto("성수", 0, "08:14 출발"), TrainDto("성수", 0, "08:22 출발"))),
+            legs = route.legs.map { leg -> leg.copy(steps = leg.steps.map { it.copy(source = "official") }) },
+        )
         result = ApiResult.Ok(RoutesDto("2026-11-13T07:00:00+09:00", routes = listOf(scheduled)))
     }
 
@@ -59,7 +64,31 @@ class RoutineEditViewModelTest {
         // 오늘(금) 08:10 + 걷기 5분 = 08:15에 역에 닿게: 서버는 departAt + 탑승 전 시간(420초) 이후 열차를 준다.
         val expected = now.withHour(8).withMinute(15).minusSeconds(420).toInstant()
         assertEquals(expected, routes.calls.last().departAt)
-        assertEquals(listOf("08:14", "08:22"), vm.state.value.preview)
+        assertEquals(UiState.Content(TrainPreview(listOf("08:14", "08:22"), Copy.BY_TIMETABLE)), vm.state.value.preview)
+    }
+
+    @Test fun previewThatFailedSaysSoAndCanBeTriedAgain() = runTest {
+        val ok = routes.result
+        routes.result = ApiResult.Err(ApiError.Offline)
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(UiState.Offline, vm.state.value.preview)
+        routes.result = ok
+        vm.refreshPreview()
+        assertEquals(UiState.Loading, vm.state.value.preview)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.preview is UiState.Content)
+    }
+
+    /** 앞에 고른 시각의 열차가 새 시각의 열차처럼 남아 있지 않는다. */
+    @Test fun previewOfAnotherTimeIsNotShown() = runTest {
+        val vm = vm()
+        advanceUntilIdle()
+        routes.result = ApiResult.Ok(RoutesDto("2026-11-13T07:00:00+09:00", routes = emptyList()))
+        vm.setTime(1430)
+        assertEquals(UiState.Loading, vm.state.value.preview)
+        advanceUntilIdle()
+        assertEquals(UiState.Empty, vm.state.value.preview)
     }
 
     @Test fun cannotEnableWithoutNotificationPermission() = runTest {

@@ -44,7 +44,7 @@ import io.github.klanary.jigeumchulbal.ui.theme.ButtonShape
 import io.github.klanary.jigeumchulbal.ui.theme.Spacing
 
 /**
- * 홈 시트의 처음 단계(한 손 배치): 검색과 현재 위치, 가장 자주 가는 경로의 지금 답([daily]), 오늘 루틴, 자주 가는 경로.
+ * 홈 시트의 처음 단계(한 손 배치): 검색과 현재 위치, 맨 앞 즐겨찾는 경로의 지금 답([daily]), 오늘 루틴, 즐겨찾는 경로.
  */
 @Composable
 internal fun HomePanel(

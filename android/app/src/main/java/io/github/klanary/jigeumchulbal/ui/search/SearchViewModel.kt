@@ -55,32 +55,30 @@ class SearchViewModel(
     private val query = MutableStateFlow("")
     private val retries = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    private val results: Flow<UiState<List<StationDto>>> =
+    /** (물은 검색어, 그 답). */
+    private val results: Flow<Pair<String, UiState<List<StationDto>>>> =
         merge(query.map { it.trim() }.debounce(DEBOUNCE_MS).distinctUntilChanged(), retries)
             // flatMapLatest: 새 검색어가 오면 이전 검색을 취소해 늦게 온 결과가 덮어쓰지 않는다.
             .flatMapLatest { q ->
-                if (q.isEmpty()) {
-                    flowOf<UiState<List<StationDto>>>(UiState.Empty)
-                } else {
-                    flow<UiState<List<StationDto>>> {
-                        emit(UiState.Loading)
-                        emit(stations.search(q).toUiState(isEmpty = { it.isEmpty() }))
-                    }
+                flow {
+                    emit(q to if (q.isEmpty()) UiState.Empty else UiState.Loading)
+                    if (q.isNotEmpty()) emit(q to stations.search(q).toUiState(isEmpty = { it.isEmpty() }))
                 }
             }
 
     val state: StateFlow<SearchUiState> = combine(
         query,
         recents.recent,
-        results.onStart { emit(UiState.Empty) },
+        results.onStart { emit("" to UiState.Empty) },
         favoriteStations?.favorites ?: flowOf(emptyList()),
         recentRoutes?.recent ?: flowOf(emptyList()),
-    ) { q, recent, found, favorites, routes ->
+    ) { q, recent, (asked, found), favorites, routes ->
         val key = q.trim()
         SearchUiState(
             query = q,
             recents = recent.filter { key.isEmpty() || key in it.name },
-            stations = found,
+            // 앞 검색어의 결과는 새 답이 올 때까지 두지만, 없다거나 실패했다는 말은 새 검색어의 것이 아니다.
+            stations = if (asked == key || found is UiState.Content) found else UiState.Loading,
             favorites = favorites,
             recentRoutes = routes,
         )

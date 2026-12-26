@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 /**
  * 알릴 열차: [alertAt]에 알리고, 열차는 [trainArrivalAt]에 탑승역에 도착할 예정이다. [trainNo]는 그 열차 번호다.
  * [liveNo]는 서버가 고른 열차로 찾은 실시간 열차의 번호다. 다음 조회에 다시 보낸다.
+ * [basis]는 도착 시각의 근거다(TrainDto.basis와 같은 값). 실시간이 아니면 화면과 알림에 표시한다(제품 원칙 2).
  */
 @Serializable
 data class TrainPlan(
@@ -15,14 +16,15 @@ data class TrainPlan(
     val destination: String?,
     val trainNo: String? = null,
     val liveNo: String? = null,
+    val basis: String = "realtime",
 )
 
 /**
  * 경로 시트에서 고른 첫 열차(열차 고르기 설계 2026-11-18 §5.4): 번호와 탈 역 출발 시각(epoch ms).
- * 대기 중 서버가 실시간에서 이 열차를 찾으면 그 시각을, 아니면 이 출발 시각을 쓴다([chosenPlan]).
+ * 대기 중 서버가 실시간에서 이 열차를 찾으면 그 시각을, 아니면 이 출발 시각을 쓴다([chosenPlan]). [basis]는 이 출발 시각의 근거다.
  */
 @Serializable
-data class ChosenTrain(val trainNo: String?, val departsAt: Long)
+data class ChosenTrain(val trainNo: String?, val departsAt: Long, val basis: String = "timetable")
 
 /** 승차 전 알림의 두 방식: 경로에서 시작하면 출발 타이밍, 역 상세(또는 첫 탑승 전 버스가 있는 경로)면 도착 N분 전. */
 @Serializable

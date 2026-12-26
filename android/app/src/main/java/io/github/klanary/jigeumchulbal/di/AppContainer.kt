@@ -91,7 +91,7 @@ class AppContainer(context: Context) {
     val routeRepository: RouteRepository = DefaultRouteRepository(api, apiCaller)
     val serverRepository: ServerRepository = DefaultServerRepository(api, apiCaller)
 
-    // 기기 저장소: 자주 가는 경로·최근 검색은 기기에만 둔다(스펙 5.4).
+    // 기기 저장소: 즐겨찾는 경로·최근 검색은 기기에만 둔다(스펙 5.4).
     val database: AppDatabase = appDatabaseBuilder(appContext, "jigeumchulbal.db").build()
 
     val settingsStore = SettingsStore(appContext.settingsDataStore)
@@ -107,6 +107,7 @@ class AppContainer(context: Context) {
     val routineRepository: RoutineRepository = DefaultRoutineRepository(
         database.routineDao(),
         AndroidRoutineAlarmScheduler(appContext, appContext.getSystemService(AlarmManager::class.java)),
+        onOff = { sessionController.endRoutine(it) },
     )
 
     // 통학 세션: 알람·알림·대기 서비스를 안드로이드 구현으로 연결한다.

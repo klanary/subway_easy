@@ -27,10 +27,15 @@ class PaletteContrastTest {
         assertAA(c.onPrimary, c.primary, "$theme onPrimary")
         assertAA(c.onPrimaryContainer, c.primaryContainer, "$theme onPrimaryContainer")
         assertAA(c.onTertiaryContainer, c.tertiaryContainer, "$theme onTertiaryContainer")
-        assertAA(c.primary, c.surface, "$theme primary text on surface")
+        for ((name, text) in listOf("primary" to c.primary, "tertiary" to c.tertiary, "error" to c.error)) {
+            assertAA(text, c.surface, "$theme $name text on surface")
+            assertAA(text, c.background, "$theme $name text on background")
+        }
         // 스위치·버튼 테두리·꺼진 상태 표시는 글자가 아닌 요소라 3:1(WCAG 1.4.11, 최종 리뷰)
-        val r = contrastRatio(c.outline, c.surface)
-        assertTrue("$theme outline ${"%.2f".format(r)}", r >= 3.0)
+        for ((name, bg) in listOf("surface" to c.surface, "background" to c.background, "surfaceVariant" to c.surfaceVariant)) {
+            val r = contrastRatio(c.outline, bg)
+            assertTrue("$theme outline/$name ${"%.2f".format(r)}", r >= 3.0)
+        }
     }
 
     @Test fun lightTextIsReadable() = checkAll(LightColors, "light")

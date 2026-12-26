@@ -5,6 +5,7 @@ import io.github.klanary.jigeumchulbal.data.remote.CandidateDto
 import io.github.klanary.jigeumchulbal.data.remote.RouteDto
 import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
+import io.github.klanary.jigeumchulbal.ui.common.Copy
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -47,7 +48,7 @@ fun pickTrains(route: RouteDto, choices: List<SegmentChoice>): List<PickedSegmen
         val pinned = choice.pinned
         val train = pinned ?: after?.let { base -> filtered.firstOrNull { !instant(it.departsAt).isBefore(base) } }
         val warning = if (pinned != null && k > 0 && after != null && instant(pinned.departsAt).isBefore(after)) {
-            "앞 열차가 ${hhmm(previous?.arrivesAt ?: previous?.departsAt)}에 도착해요. 이 열차는 ${hhmm(pinned.departsAt)}에 떠나요"
+            Copy.missesTransfer(arrives = hhmm(previous?.arrivesAt ?: previous?.departsAt), leaves = hhmm(pinned.departsAt))
         } else {
             null
         }

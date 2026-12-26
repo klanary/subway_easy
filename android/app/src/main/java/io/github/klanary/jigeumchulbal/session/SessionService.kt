@@ -44,6 +44,9 @@ class SessionService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Android 15부터 dataSync 서비스는 하루 6시간까지이고, 멈추지 않으면 시스템이 앱을 죽인다. 걸어 둔 알람은 그대로 울린다. */
+    override fun onTimeout(startId: Int, fgsType: Int) = stopSelf()
+
     override fun onDestroy() {
         scope.cancel()
         // 서비스가 멈추면 시스템이 서비스 알림(id 1)을 지운다. 같은 id에 쓴 진행 중 알림까지 지워지지 않도록

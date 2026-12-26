@@ -19,6 +19,9 @@ import org.robolectric.RobolectricTestRunner
 
 class FakeRoutineScheduler : RoutineAlarmScheduler {
     val scheduled = mutableMapOf<Long, Long>()
+    var exact = false
+
+    override fun canScheduleExact() = exact
 
     override fun schedule(routineId: Long, atMillis: Long) {
         scheduled[routineId] = atMillis
@@ -33,6 +36,7 @@ class FakeRoutineScheduler : RoutineAlarmScheduler {
 class RoutineRepositoryTest {
     private lateinit var db: AppDatabase
     private val scheduler = FakeRoutineScheduler()
+    private val ended = mutableListOf<Long>()
     private val kst = ZoneId.of("Asia/Seoul")
     private var now = ZonedDateTime.of(2026, 11, 13, 7, 0, 0, 0, kst) // 금요일
     private lateinit var repo: RoutineRepository
@@ -40,7 +44,7 @@ class RoutineRepositoryTest {
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java)
             .allowMainThreadQueries().build()
-        repo = DefaultRoutineRepository(db.routineDao(), scheduler) { now }
+        repo = DefaultRoutineRepository(db.routineDao(), scheduler, onOff = { ended += it }) { now }
     }
 
     @After fun tearDown() = db.close()
@@ -105,5 +109,25 @@ class RoutineRepositoryTest {
         now = now.withMinute(41) // 30분이 지나면 다음 주로 다시 건다
         repo.rescheduleOnOpen()
         assertEquals(now.plusDays(7).withMinute(10).toInstant().toEpochMilli(), scheduler.scheduled[id])
+    }
+
+    /** 정확한 알람은 늦지 않는다. 울릴 때가 막 지났는데 앱을 열었다면 알람이 사라진 것이라 다음 주로 건다. */
+    @Test fun openingTheAppRestoresAnExactAlarmLostMinutesAgo() = runTest {
+        val id = repo.save(routine())
+        scheduler.exact = true
+        scheduler.scheduled.clear()
+        now = now.withHour(8).withMinute(12)
+        repo.rescheduleOnOpen()
+        assertEquals(now.plusDays(7).withMinute(10).toInstant().toEpochMilli(), scheduler.scheduled[id])
+    }
+
+    @Test fun turningOffOrDeletingEndsTheRunningAlert() = runTest {
+        val id = repo.save(routine())
+        assertEquals(emptyList<Long>(), ended)
+        repo.setEnabled(id, false)
+        repo.setEnabled(id, true)
+        repo.save(repo.get(id)!!.copy(enabled = false))
+        repo.delete(id)
+        assertEquals(listOf(id, id, id), ended)
     }
 }

@@ -104,6 +104,17 @@ class SessionNotifierTest {
         assertTrue(newest.flags and Notification.FLAG_AUTO_CANCEL != 0)
     }
 
+    @Test fun clearingAlertsKeepsTheOngoingOneAndRoutineNews() {
+        notifier.showOngoing(waiting, now = 0)
+        notifier.alert(AlertContent.LeaveNow(3, "성수"))
+        notifier.alert(AlertContent.RoutineSkipped("등교"))
+        notifier.clearAlerts()
+        assertEquals(
+            setOf("홍대입구 2호선 합정 방면", alertText(AlertContent.RoutineSkipped("등교")).first),
+            manager.activeNotifications.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }.toSet(),
+        )
+    }
+
     @Test fun foregroundNotificationIsTheOngoingOne() {
         val n = notifier.foregroundNotification(waiting, now = 0)
         assertEquals(CHANNEL_ONGOING, n.channelId)

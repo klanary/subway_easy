@@ -8,11 +8,13 @@ import io.github.klanary.jigeumchulbal.data.remote.StepDto
 import io.github.klanary.jigeumchulbal.data.remote.StepMode
 import io.github.klanary.jigeumchulbal.data.remote.TrainDto
 import io.github.klanary.jigeumchulbal.fixtures.specRoute
+import io.github.klanary.jigeumchulbal.ui.common.formatClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.OffsetDateTime
 
 class SessionMathTest {
     private fun t(sec: Int?, dest: String = "성수") = TrainDto(dest, sec)
@@ -91,11 +93,12 @@ class SessionMathTest {
             trainNo = no, departsAt = "2026-12-25T$dep+09:00", arrivesAt = "2026-12-25T$arr+09:00",
         )
         val first = ride("K802", "05:23:00", "05:27:00", 3)
-        fun points(second: StepDto) = alightPoints(route(listOf(first), listOf(second)), 0, StartFrom.FIRST_SUBWAY, 120)
+        val boarded = at("12-25T05:23")
+        fun points(second: StepDto) = alightPoints(route(listOf(first), listOf(second)), boarded, StartFrom.FIRST_SUBWAY, 120)
 
         val only = points(ride("K802", "05:27:30", "05:29:00", 2)).single()
         assertEquals(PointKind.FINAL, only.kind)
-        assertEquals(listOf(360_000L, 240_000L, 3L), listOf(only.alightAt, only.alertAt, only.stopsToGo.toLong()))
+        assertEquals(listOf(360_000L, 240_000L, 3L), listOf(only.alightAt - boarded, only.alertAt - boarded, only.stopsToGo.toLong()))
         assertEquals(listOf(PointKind.VIA, PointKind.FINAL), points(ride("S904", "05:30:00", "05:31:30", 2)).map { it.kind })
     }
 
@@ -105,10 +108,21 @@ class SessionMathTest {
         fun ride(dep: String, arr: String) = step(StepMode.SUBWAY, 600, line = "5호선").copy(
             departsAt = "2026-11-18T$dep:00+09:00", arrivesAt = "2026-11-18T$arr:00+09:00",
         )
-        val r = route(listOf(ride("08:00", "08:10"), ride("08:20", "08:30")))
-        val points = alightPoints(r, boardedAt = 0, from = StartFrom.FIRST_SUBWAY, leadSec = 120)
-        assertEquals(listOf(600_000L, 1_800_000L), points.map { it.alightAt })
+        val r = route(listOf(ride("08:00", "08:10"), step(StepMode.WALK, 120), ride("08:20", "08:30")))
+        fun alights(boarded: String) = alightPoints(r, at(boarded), StartFrom.FIRST_SUBWAY, leadSec = 120).map { clock(it.alightAt) }
+        assertEquals(listOf("08:10", "08:30"), alights("11-18T08:00"))
+        assertEquals(listOf("08:08", "08:28"), alights("11-18T07:58")) // 앞 열차를 탔으면 갈아탈 열차도 그만큼 이르다고 본다
+        // 늦게 타도 갈아탈 열차가 같으면 도착은 그대로다(2026-12-25 점검: 5분 늦게 타면 5분 늦게 울렸다).
+        assertEquals(listOf("08:15", "08:30"), alights("11-18T08:05"))
+        // 그 열차도 놓치면 바로 다음 열차를 탄다고 본다: 늦게 울리는 것보다 일찍 울리는 편이 낫다.
+        assertEquals(listOf("08:20", "08:32"), alights("11-18T08:10"))
+        // 루틴은 만든 날의 경로로 다른 날 탄다: 그날의 기다림을 모르니 더하지 않는다.
+        assertEquals(listOf("08:10", "08:22"), alights("11-20T08:00"))
+        assertEquals(listOf("18:10", "18:22"), alights("11-17T18:00"))
     }
+
+    private fun at(time: String) = OffsetDateTime.parse("2026-$time:00+09:00").toInstant().toEpochMilli()
+    private fun clock(at: Long) = formatClock(at)
 
     @Test fun stopLabels() {
         fun pt(name: String, bus: Boolean) = AlightPoint(name, bus, PointKind.FINAL, 0, 0, 1)
@@ -156,7 +170,7 @@ class SessionMathTest {
     @Test fun chosenPlanUsesTheChosenTimeWhenTheTrainIsNotSeen() {
         listOf(FollowedTrainDto("scheduled"), null).forEach { answer -> // null: 이 답을 모르는 예전 서버
             val plan = chosenPlan(answer, 100_000, chosen, previous = null, travelSec = 120, marginSec = 60)
-            assertEquals(TrainPlan(720_000, 900_000, null, trainNo = "5301"), plan)
+            assertEquals(TrainPlan(720_000, 900_000, null, trainNo = "5301", basis = "timetable"), plan)
         }
     }
 

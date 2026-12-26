@@ -20,6 +20,9 @@ interface SessionNotifierPort {
     fun clearOngoing()
 
     fun alert(content: AlertContent)
+
+    /** 이 세션이 띄운 출발·하차 알림을 지운다. 루틴 소식은 남긴다. */
+    fun clearAlerts()
 }
 
 /** 세션 서비스(대기 단계의 도착 조회)를 켜고 끈다. [start]는 시작하지 못하면(백그라운드 시작 제한) false. */
@@ -46,6 +49,8 @@ object NoopNotifier : SessionNotifierPort {
     override fun clearOngoing() = Unit
 
     override fun alert(content: AlertContent) = Unit
+
+    override fun clearAlerts() = Unit
 }
 
 object NoopLauncher : SessionServiceLauncher {

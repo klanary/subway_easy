@@ -7,7 +7,7 @@ import io.github.klanary.jigeumchulbal.data.model.StationRef
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
-/** 자주 가는 경로(재설계 스펙 4.7, D10). 출발·경유·도착 역 id가 같으면 같은 경로다. */
+/** 즐겨찾는 경로(재설계 스펙 4.7, D10). 출발·경유·도착 역 id가 같으면 같은 경로다. */
 interface FavoriteRepository {
     val routes: Flow<List<FavoriteRouteEntity>>
 

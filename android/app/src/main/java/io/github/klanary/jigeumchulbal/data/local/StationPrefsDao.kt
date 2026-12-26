@@ -51,7 +51,7 @@ abstract class RecentRouteDao {
     }
 }
 
-/** 버전 3 → 4: 즐겨찾는 역과 최근 경로 표를 더한다. 루틴·자주 가는 경로는 그대로 둔다. */
+/** 버전 3 → 4: 즐겨찾는 역과 최근 경로 표를 더한다. 루틴·즐겨찾는 경로는 그대로 둔다. */
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(

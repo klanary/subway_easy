@@ -4,36 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>지금출발: 지금 출발하면 탈 수 있는 지하철</title>
-<meta name="description" content="지금 출발하면 어느 열차를 탈 수 있는지 알려 주는 서울 지하철 안드로이드 앱입니다. 다음 열차를 여기서 바로 찾아볼 수 있어요.">
+<meta name="description" content="지금 출발하면 어느 열차를 탈 수 있는지 알려 주는 서울 지하철 안드로이드 앱이에요. 다음 열차를 여기서 바로 찾아볼 수 있어요.">
 <!-- 메신저에 주소를 붙였을 때 보이는 미리보기. 그림은 scripts/og_image.html로 만든다. -->
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:site_name" content="지금출발">
 <meta property="og:title" content="지금출발: 지금 출발하면 어느 열차를 탈 수 있지?">
-<meta property="og:description" content="서울 지하철역의 다음 열차를 바로 찾아보세요. 설치하지 않아도 됩니다.">
+<meta property="og:description" content="서울 지하철역의 다음 열차를 바로 찾아보세요. 설치하지 않아도 돼요.">
 <meta property="og:url" content="https://jigeumchulbal-server.onrender.com/">
 <meta property="og:image" content="https://jigeumchulbal-server.onrender.com/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="지금출발 앱에서 자주 가는 경로의 다음 출발을 보여 주는 화면">
+<meta property="og:image:alt" content="지금출발 앱에서 즐겨찾는 경로의 다음 출발을 보여 주는 화면">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
   :root {
     /* 앱의 ui/theme/Palette.kt와 같은 값이다. tests/integration/test_web.py가 확인한다. */
-    --bg: #f6f7f9; --card: #ffffff; --ink: #111418; --sub: #5b6472; --line: #e6e8ec; --edge: #8a93a0;
-    --brand: #2f5bea; --on-brand: #ffffff; --soft: #e8eeff; --on-soft: #1e3fb0;
-    --warn: #fef0c7; --on-warn: #b54708;
+    --bg: #f6f7f9; --card: #ffffff; --ink: #111418; --sub: #5b6472; --line: #e6e8ec; --edge: #828b98;
+    --brand: #2f5bea; --on-brand: #ffffff; --basis: #b54708; --last: #d92d20; --on-last: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0e1116; --card: #171b22; --ink: #f2f4f7; --sub: #9aa3af; --line: #2c3340; --edge: #6b7480;
-      --brand: #7c9bff; --on-brand: #0b1b4d; --soft: #1f2e66; --on-soft: #dce4ff;
-      --warn: #3d2a0a; --on-warn: #fdb022;
+      --brand: #7c9bff; --on-brand: #0b1b4d; --basis: #fdb022; --last: #ff6b6b; --on-last: #3a0b0b;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
+  body { margin: 0; background: var(--bg); color: var(--ink); font-variant-numeric: tabular-nums;
     font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
   main { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -47,6 +45,7 @@
     background: var(--brand); color: var(--on-brand); font: inherit; font-size: 16px; font-weight: 700;
     text-decoration: none; cursor: pointer; }
   .more { display: inline-flex; align-items: center; min-height: 48px; padding: 0 12px; color: var(--brand); }
+  .link { min-height: 48px; padding: 0 12px; border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; }
   .search { position: relative; }
   input { width: 100%; font-size: 20px; padding: 14px 16px; border: 2px solid var(--edge);
     border-radius: 14px; background: var(--card); color: var(--ink); outline: none; }
@@ -67,22 +66,23 @@
     padding: 14px 16px; margin-bottom: 12px; }
   .ghead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
   .badge { font-weight: 700; font-size: 14px; padding: 3px 10px; border-radius: 999px; }
-  .towards { font-size: 18px; font-weight: 700; }
-  .src { margin-left: auto; font-size: 12px; color: var(--sub); border: 1px solid var(--line);
-    border-radius: 999px; padding: 2px 8px; }
-  .train { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; }
-  .train + .train { border-top: 1px dashed var(--line); }
-  .when { font-size: 26px; font-weight: 800; min-width: 92px; }
-  .dest { font-size: 17px; }
-  .tag { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-left: 4px; }
-  .tag.last { background: var(--warn); color: var(--on-warn); }
-  .tag.exp { background: var(--soft); color: var(--on-soft); }
-  .tag.basis { color: var(--sub); border: 1px solid var(--line); }
+  .towards { font-size: 16px; font-weight: 700; }
+  .src { margin-left: auto; font-size: 12px; color: var(--sub); }
+  .train { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+  .train + .train { border-top: 1px solid var(--line); }
+  .when { font-size: 28px; font-weight: 800; white-space: nowrap; }
+  .train + .train .when { font-size: 20px; }
+  .dest { font-size: 17px; font-weight: 700; }
+  .detail { color: var(--sub); font-size: 14px; margin-top: 2px; }
+  .tag { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 6px; }
+  .tag.last { background: var(--last); color: var(--on-last); }
+  .tag.exp { background: var(--brand); color: var(--on-brand); }
+  .tag.basis { color: var(--basis); border: 1px solid; }
   .hits .empty { padding: 14px 16px; }
   .empty { color: var(--sub); font-size: 16px; }
   .accuracy { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 16px; }
   .accuracy summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-weight: 700; }
-  .accuracy table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .accuracy table { width: 100%; border-collapse: collapse; font-size: 15px; }
   .accuracy th, .accuracy td { padding: 8px 0 8px 8px; text-align: right; border-top: 1px solid var(--line); }
   .accuracy th:first-child, .accuracy td:first-child { padding-left: 0; text-align: left; }
   .accuracy thead th { color: var(--sub); font-size: 13px; font-weight: 400; }
@@ -101,11 +101,11 @@
   </header>
 
   <section id="intro" class="intro">
-    <p>매일 지하철을 타는 사람을 위한 안드로이드 앱입니다.</p>
+    <p>매일 지하철을 타는 사람을 위한 안드로이드 앱이에요.</p>
     <ul>
-      <li>역을 누르면 다음 열차가 몇 분 뒤에 오는지 보여 줍니다.</li>
-      <li>실제로 다니는 열차를 따라 가장 빠른 길을 찾습니다.</li>
-      <li>매일 타는 길은 나갈 때가 되면 알려 줍니다.</li>
+      <li>역을 누르면 다음 열차가 몇 분 뒤에 오는지 보여 줘요.</li>
+      <li>실제로 다니는 열차를 따라 가장 빠른 길을 찾아요.</li>
+      <li>매일 타는 길은 나갈 때가 되면 알려 줘요.</li>
     </ul>
     <a class="button" href="https://github.com/klanary/subway_easy#직접-써-보기">앱 받기</a>
     <a class="more" href="https://github.com/klanary/subway_easy">어떻게 만들었나</a>
@@ -122,8 +122,8 @@
   </section>
 
   <footer>
-    데이터: 서울 열린데이터광장 — 서울시 지하철 실시간 도착정보, 서울시 역코드로 지하철역별 열차 시간표 정보.<br>
-    서울시·서울교통공사와 무관한 비공식 프로젝트이고, 시각은 실제와 다를 수 있습니다.
+    데이터: 서울 열린데이터광장의 서울시 지하철 실시간 도착정보, 서울시 지하철 실시간 열차 위치정보, 서울시 역코드로 지하철역별 열차 시간표 정보.<br>
+    서울시·서울교통공사와 무관한 비공식 프로젝트이고, 시각은 실제와 다를 수 있어요.
   </footer>
 </main>
 <script>
@@ -133,8 +133,6 @@ const LINE_COLORS = {
   "수인분당선": "#FABE00", "공항철도": "#0090D2", "신분당선": "#D4003B", "경춘선": "#0C8E72",
   "우이신설선": "#B0CE18", "신림선": "#6789CA", "서해선": "#8FC31F", "경강선": "#0054A6", "GTX-A": "#9A6292",
 };
-const SOURCE_LABEL = { realtime: "실시간", timetable: "시간표", measured: "운행 기록", none: "정보 없음" };
-
 // 검정과 흰색 가운데 바탕과 대비가 큰 쪽(앱의 badgeTextColor와 같다).
 function badgeText(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -142,37 +140,38 @@ function badgeText(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }
 const $ = (id) => document.getElementById(id);
-let timer = null, current = null, searchSeq = 0, asking = null;
+let timer = null, current = null, searchSeq = 0, asking = null, last = null;
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+const LOADING_TEXT = "불러오는 중이에요";
+const WAKING_TEXT = "서버를 깨우는 중이에요. 2~3분 걸릴 수 있어요";
+
 // <api>
+const SERVER_TEXT = "서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요.";
+const OFFLINE_TEXT = "인터넷에 연결되어 있지 않아요.";
+
 // 잠든 서버가 깨어나는 동안 앞단(Render)이 대신 답하는 코드. 앱(ApiResult.kt)과 같은 간격으로 2분 반까지 다시 묻는다.
 const WAKING = [429, 502, 503, 504];
 const WAKE_DELAYS_MS = [5000, 10000, 15000, 20000, 20000, 20000, 20000, 20000, 20000];
 
-// 우리 서버가 스스로 낸 오류는 본문에 error가 있다. 그때는 다시 묻지 않는다.
-async function isWaking(r) {
-  if (!WAKING.includes(r.status)) return false;
-  return !(await r.json().catch(() => null))?.error;
-}
-
 // wanted: 아직 이 답이 필요한지, onWaking: 서버를 기다리기 시작할 때마다 부른다.
 async function api(path, { wanted = () => true, onWaking = () => {} } = {}) {
   for (let i = 0; ; i++) {
-    const r = await fetch(path, { headers: { Accept: "application/json" } });
+    const r = await fetch(path, { headers: { Accept: "application/json" } }).catch(() => { throw new Error(OFFLINE_TEXT); });
     if (r.ok) return r.json();
-    if (i >= WAKE_DELAYS_MS.length || !wanted() || !(await isWaking(r))) throw new Error(String(r.status));
+    // 우리 서버가 스스로 낸 오류에는 보여 줄 말이 들어 있다. 그때는 다시 묻지 않는다.
+    const said = (await r.json().catch(() => null))?.error?.message;
+    if (said) throw new Error(said);
+    if (i >= WAKE_DELAYS_MS.length || !wanted() || !WAKING.includes(r.status)) throw new Error(SERVER_TEXT);
     onWaking();
     await new Promise((done) => setTimeout(done, WAKE_DELAYS_MS[i]));
-    if (!wanted()) throw new Error(String(r.status));
+    if (!wanted()) throw new Error(SERVER_TEXT);
   }
 }
 // </api>
-const FAILED_TEXT = "서버에 연결하지 못했어요.";
-const WAKING_TEXT = "서버를 깨우는 중이에요. 2~3분 걸릴 수 있어요";
 
 let debounce = null;
 $("q").addEventListener("input", () => {
@@ -194,7 +193,7 @@ async function search() {
       `<li><button data-id="${esc(s.id)}">${esc(s.name)}<span class="lines">${esc(s.lines.join(" · "))}</span></button></li>`
     ).join("") || `<li class="empty">검색 결과가 없어요. 역 이름이나 초성을 확인해 주세요</li>`;
   } catch (e) {
-    if (seq === searchSeq) $("hits").innerHTML = `<li><button data-retry>${FAILED_TEXT} <b>다시 시도</b></button></li>`;
+    if (seq === searchSeq) $("hits").innerHTML = `<li><button data-retry>${esc(e.message)} <b>다시 시도</b></button></li>`;
   }
 }
 
@@ -207,35 +206,67 @@ $("hits").addEventListener("click", (e) => {
   openStation(b.dataset.id);
 });
 
-function whenText(t, source) {
-  if (source === "timetable") return t.message.replace(/ 출발$/, "");
-  if (t.remainingSec == null) return t.message;
-  if (t.remainingSec < 60) return "곧";
-  return Math.round(t.remainingSec / 60) + "분";
+// <view>
+const LABEL = { realtime: "실시간", position: "위치 계산", timetable: "시간표", measured: "운행 기록", none: "정보 없음" };
+
+// 앱의 stationName(LineMapData.kt)과 같다.
+const nameOf = (id) => (id === "서울" ? "서울역" : id.replace(/\(.*$/, ""));
+
+// 앱의 formatRemaining(Format.kt)과 같다. 분은 내림이라 곧 올 열차를 늦게 보이게 하지 않는다.
+function whenText(sec) {
+  if (sec == null) return "정보 없음";
+  if (sec < 60) return "곧 도착";
+  const hours = Math.floor(sec / 3600), minutes = Math.floor(sec / 60) % 60;
+  return [hours && hours + "시간", minutes && minutes + "분"].filter(Boolean).join(" ");
+}
+
+// 방향에 적은 말은 열차마다 되풀이하지 않는다.
+const basisTag = (basis, source) => (basis === source ? "" : LABEL[basis] ?? "");
+
+// 조회가 실패하면 지난 답을 그새 지난 시간만큼 당겨 보인다. 이미 떠난 열차와 언제 올지 모르는 열차는 지운다.
+function aged(data, passedSec) {
+  const groups = data.groups.map((g) => ({
+    ...g, trains: g.trains.map((t) => ({ ...t, remainingSec: (t.remainingSec ?? -1) - passedSec })).filter((t) => t.remainingSec >= 0),
+  }));
+  return groups.some((g) => g.trains.length) ? { ...data, groups, stale: true } : null;
+}
+// </view>
+
+// 열차 시각이라 보는 사람의 시간대와 상관없이 서울 시각이다.
+const clock = (time, more = {}) => new Date(time).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...more });
+
+function trainHtml(t, i, source) {
+  const order = ["이번 열차", "다음 열차"][i];
+  const arrives = t.remainingSec == null ? "" : clock(Date.now() + t.remainingSec * 1000) + " 도착";
+  const basis = basisTag(t.basis, source);
+  return `<div class="train"><div>
+      <div class="dest">${t.destination ? esc(t.destination) + "행" : ""}${t.isExpress ? ' <span class="tag exp">급행</span>' : ""}${t.isLast ? ' <span class="tag last">막차</span>' : ""}</div>
+      <div class="detail">${[order, arrives].filter(Boolean).join(" · ")}${basis && ` <span class="tag basis">${basis}</span>`}</div>
+    </div><span class="when">${whenText(t.remainingSec)}</span></div>`;
 }
 
 function render(data) {
-  const time = new Date(data.updatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   const groups = data.groups.map((g) => {
-    const source = g.source || "realtime";
     const color = LINE_COLORS[g.line] || "#6b7280";
-    const trains = g.trains.length
-      ? g.trains.map((t) => `<div class="train"><span class="when">${esc(whenText(t, source))}</span>
-          <span class="dest">${t.destination ? esc(t.destination) + "행" : ""}${t.isLast ? '<span class="tag last">막차</span>' : ""}${t.isExpress ? '<span class="tag exp">급행</span>' : ""}${t.basis === "position" ? '<span class="tag basis">위치 계산</span>' : ""}</span></div>`).join("")
-      : `<p class="empty">지금은 열차 정보가 없어요.</p>`;
+    const trains = g.trains.map((t, i) => trainHtml(t, i, g.source)).join("")
+      || `<p class="empty">${g.source === "none" ? "실시간 정보를 제공하지 않는 노선이에요" : "이 시각 뒤 열차 정보가 없어요"}</p>`;
     return `<div class="group"><div class="ghead"><span class="badge" style="background:${color};color:${badgeText(color)}">${esc(g.line)}</span>
-      <span class="towards">${g.towards ? esc(g.towards) + " 방면" : ""}</span><span class="src">${SOURCE_LABEL[source] || ""}</span></div>${trains}</div>`;
+      <span class="towards">${esc([g.direction, g.towards && g.towards + " 방면"].filter(Boolean).join(" · "))}</span>
+      <span class="src">${g.source === "realtime" ? LABEL.realtime : `<span class="tag basis">${LABEL[g.source]}</span>`}</span></div>${trains}</div>`;
   }).join("");
-  $("station").innerHTML = `<h2>${esc(data.stationId)}</h2>
-    <div class="meta">${time} 기준${data.stale ? " · 정보가 늦어지고 있어요" : ""}</div>${groups || '<p class="empty">이 역의 열차 정보가 없어요.</p>'}`;
+  show(data.stationId, `<div class="meta">${clock(data.updatedAt, { second: "2-digit" })} 기준${data.stale ? ' · 정보가 늦어지고 있어요 <button class="link" data-retry>다시 시도</button>' : ""}</div>
+    ${groups || '<p class="empty">열차 정보가 없어요</p>'}`);
 }
+
+const show = (id, html) => { $("station").innerHTML = `<h2>${esc(nameOf(id))}</h2>${html}`; };
 
 async function openStation(id) {
   current = id;
   clearInterval(timer);
   $("intro").hidden = true;
   history.replaceState(null, "", "?station=" + encodeURIComponent(id));
-  $("station").innerHTML = `<h2>${esc(id)}</h2><p class="empty">불러오는 중…</p>`;
+  last = null;
+  show(id, `<p class="empty">${LOADING_TEXT}</p>`);
   await refresh();
   timer = setInterval(refresh, 20000);
 }
@@ -247,18 +278,28 @@ async function refresh() {
   try {
     const data = await api("/v1/stations/" + encodeURIComponent(id) + "/arrivals", {
       wanted: () => id === current,
-      onWaking: () => { $("station").innerHTML = `<h2>${esc(id)}</h2><p class="empty">${WAKING_TEXT}</p>`; },
+      onWaking: () => showLastOr(id, `<p class="empty">${WAKING_TEXT}</p>`),
     });
-    if (id === current) render(data);
+    if (id !== current) return;
+    last = { data, at: Date.now() };
+    render(data);
   } catch (e) {
-    if (id === current) $("station").innerHTML = `<h2>${esc(id)}</h2><p class="empty">열차 정보를 불러오지 못했어요.</p><button class="button" data-retry>다시 시도</button>`;
+    if (id === current) showLastOr(id, `<p class="empty">${esc(e.message)}</p><button class="button" data-retry>다시 시도</button>`);
   } finally {
     if (asking === id) asking = null;
   }
 }
 
+function showLastOr(id, html) {
+  const old = last && aged(last.data, (Date.now() - last.at) / 1000);
+  if (old) render(old);
+  else show(id, html);
+}
+
 $("station").addEventListener("click", (e) => {
-  if (e.target.closest("[data-retry]")) openStation(current);
+  if (!e.target.closest("[data-retry]")) return;
+  if (last) refresh();
+  else openStation(current);
 });
 
 const percent = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0) + "%";
